@@ -20,6 +20,19 @@ A Django-based market monitoring platform that ingests market, economic, and cen
 
 **Runtime shape:** Django web app → Celery Beat → Redis → Celery workers. Domain logic lives in Django apps; visualization and analysis compose those domains rather than owning their own primary datasets.
 
+## Documentation
+
+Methodology and catalog notes live under [`docs/`](docs/README.md):
+
+| Doc | Topic |
+| --- | --- |
+| [Calculation methodology](docs/CALCULATION_METHODOLOGY.md) | Sector math, indicator modes, fixed-income price / yield |
+| [Probability matrix](docs/PROBABILITY_MATRIX_METHODOLOGY.md) | STIR futures → CB meeting probabilities |
+| [Bond auction conventions](docs/BOND_AUCTION_CONVENTIONS.md) | US / FR / JP auction field mapping |
+| [Economic indicators](docs/ECONOMIC_INDICATORS.md) | Seeded series catalog |
+| [Data sources](docs/DATA_SOURCES.md) | External price / economic / wrap sources |
+| [Market-wrap articles](docs/MARKET_WRAP_ARTICLES.md) | News scraper session matching |
+
 ## Dates and timezones
 
 Market Watch keeps a single clock story end to end:
@@ -173,6 +186,10 @@ The application includes comprehensive OpenAPI documentation:
 
 The application includes automated data ingestion and maintenance tasks using Celery and Redis:
 Django Web App ==> Celery Beat (Scheduler) ==> Redis (Broker) ==> Worker Process
+
+### Daily glance (Flower)
+
+After the morning Beat window (around 08:00–08:40 Europe/Paris), open Tasks status (Management page button next to Database Information, or [http://localhost:5555/tasks](http://localhost:5555/tasks)) and check for **FAILURE**. Unexpected ingest errors are re-raised so Celery marks them failed; lock-held skips still return `skipped` as SUCCESS. Override the UI base URL with `FLOWER_URL` if needed (default `http://localhost:5555`).
 
 ### Scheduled Tasks Overview
 
@@ -338,7 +355,8 @@ Catalogs equities, rates, FX, crypto, and commodities; ingests daily prices from
 - **Models:** `AssetModel` (metadata, ticker, source, location, class); `MarketPriceModel` (per-asset daily price, unique on asset+date); `PriceUpdateLogModel`; `HolidayModel`.
 - **Services:** `price_ingestion` — orchestrate and ingest closes via `market_overview/services/scrapers/` (Yahoo, US Treasury, NY Fed, Webstat, Bundesbank, BoJ, BB, GlobalRates); `market_data` — queries, missing prices, bulk/CSV updates, log cleanup; `holidays` — public holidays via Nager.Date API for supported countries.
 - **Data sources:** `data_sources/market_data.json` (seed assets), `data_sources/single_names.json`.
-- **HTTP (`/markets/`):** `asset/*` (generate base data, names, details); `prices/*` (ingest, batch ingest, list, missing prices, bulk/CSV update, logs, mark-as-holiday); `holidays/*`.
+- **Bond auctions:** US / FR / JP calendars and results (`BondAuctionModel`); country conventions in [`docs/BOND_AUCTION_CONVENTIONS.md`](docs/BOND_AUCTION_CONVENTIONS.md).
+- **HTTP (`/markets/`):** `asset/*` (generate base data, names, details); `prices/*` (ingest, batch ingest, list, missing prices, bulk/CSV update, logs, mark-as-holiday); `holidays/*`; `bond-auctions` (+ ingest).
 - **Tasks:** `scheduled_market_data_ingestion` (then queues market analysis); `scheduled_price_update_logs_cleanup`; `scheduled_holidays_ingestion`.
 - **Relations:** Feeds visualization recaps/charts; rate scrapers reused by central banks; successful ingestion triggers `market_analysis`.
 

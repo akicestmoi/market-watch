@@ -4,6 +4,7 @@ import json
 from datetime import date, datetime, timezone
 from unittest.mock import patch
 
+import pytest
 from django.test import TestCase
 from freezegun import freeze_time
 
@@ -214,7 +215,7 @@ class TestScheduledEconomicDataAndScheduleUpdate(TestCase):
         """
         GIVEN an error occurs during data ingestion
         WHEN scheduled_economic_data_and_schedule_update is called
-        THEN the task should return an error status and no data should be saved
+        THEN the exception is re-raised and no data should be saved
         """
         PublicationScheduleModel.objects.create(
             indicator=self.indicator,
@@ -238,12 +239,8 @@ class TestScheduledEconomicDataAndScheduleUpdate(TestCase):
         mock_requests_get.side_effect = Exception("Network error")
         mock_requests_post.return_value = self.mock_publication_response
 
-        result = tasks.scheduled_economic_data_and_schedule_update()
-        assert result == {
-            "status": "error",
-            "date": "2025-12-15",
-            "message": "Error: Network error",
-        }
+        with pytest.raises(Exception, match="Network error"):
+            tasks.scheduled_economic_data_and_schedule_update()
         assert (
             parse_query_for_testing(PublicationScheduleModel.objects.all())
             == initial_publication_data
@@ -447,17 +444,12 @@ class TestScheduledEconomicDataUpdateLogsCleanup(TestCase):
         """
         GIVEN an error occurs during log cleanup
         WHEN scheduled_economic_data_update_logs_cleanup is called
-        THEN the task should return an error status
+        THEN the exception is re-raised so Celery marks the task as FAILURE
         """
-        logs_date = date(2025, 11, 1)
         mock_delete.side_effect = Exception("Database error")
 
-        result = tasks.scheduled_economic_data_update_logs_cleanup()
-        assert result == {
-            "date": logs_date.isoformat(),
-            "message": "Error: Database error",
-            "status": "error",
-        }
+        with pytest.raises(Exception, match="Database error"):
+            tasks.scheduled_economic_data_update_logs_cleanup()
 
 
 class TestScheduledIndustryProfitabilityIngest(TestCase):

@@ -6,8 +6,8 @@ from unittest.mock import Mock, patch
 from django.test import TestCase
 
 from data_visualization.services.sector_analysis import (
+    SectorAnalysisPageData,
     _get_sector_day_slices_from_subsector_moves,
-    _SectorAnalysisPageData,
     get_sector_analysis_page_data,
 )
 from market_overview.models.common import EquityIndexChoices, LocationChoices
@@ -94,9 +94,9 @@ def _create_technology_and_energy_moves() -> None:
     )
 
 
-def _get_expected_page_with_biggest_contributor() -> _SectorAnalysisPageData:
+def _get_expected_page_with_biggest_contributor() -> SectorAnalysisPageData:
     """Return the page payload that selects software as the biggest contributor."""
-    return _SectorAnalysisPageData(
+    return SectorAnalysisPageData(
         location=LocationChoices.US,
         equity_index=EquityIndexChoices.SPX,
         as_of="2026-11-19",
@@ -171,6 +171,10 @@ class TestGetSectorAnalysisPageData(TestCase):
     """Test cases for 'get_sector_analysis_page_data'."""
 
     @patch(
+        "data_visualization.services.sector_analysis."
+        "list_earnings_watchlist_companies_for_location"
+    )
+    @patch(
         "data_visualization.services.sector_analysis.set_cached_sector_analysis_page"
     )
     @patch(
@@ -180,6 +184,7 @@ class TestGetSectorAnalysisPageData(TestCase):
         self,
         mock_get_cached_sector_analysis_page: Mock,
         mock_set_cached_sector_analysis_page: Mock,
+        mock_list_earnings_watchlist_companies_for_location: Mock,
     ):
         """
         GIVEN no stored subsector moves for the target date
@@ -187,13 +192,14 @@ class TestGetSectorAnalysisPageData(TestCase):
         THEN an empty page payload is returned for that region and date
         """
         mock_get_cached_sector_analysis_page.return_value = None
+        mock_list_earnings_watchlist_companies_for_location.return_value = []
 
         result = get_sector_analysis_page_data(
             LocationChoices.US,
             date(2026, 11, 19),
         )
 
-        assert result == _SectorAnalysisPageData(
+        assert result == SectorAnalysisPageData(
             location=LocationChoices.US,
             equity_index=EquityIndexChoices.SPX,
             as_of="2026-11-19",
@@ -211,6 +217,10 @@ class TestGetSectorAnalysisPageData(TestCase):
         )
 
     @patch(
+        "data_visualization.services.sector_analysis."
+        "list_earnings_watchlist_companies_for_location"
+    )
+    @patch(
         "data_visualization.services.sector_analysis.set_cached_sector_analysis_page"
     )
     @patch(
@@ -220,6 +230,7 @@ class TestGetSectorAnalysisPageData(TestCase):
         self,
         mock_get_cached_sector_analysis_page: Mock,
         mock_set_cached_sector_analysis_page: Mock,
+        mock_list_earnings_watchlist_companies_for_location: Mock,
     ):
         """
         GIVEN two subsectors with different absolute contributions
@@ -227,6 +238,7 @@ class TestGetSectorAnalysisPageData(TestCase):
         THEN selected sector and subsector follow the biggest contributor
         """
         mock_get_cached_sector_analysis_page.return_value = None
+        mock_list_earnings_watchlist_companies_for_location.return_value = []
         _create_technology_and_energy_moves()
 
         result = get_sector_analysis_page_data(

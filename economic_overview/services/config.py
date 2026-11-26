@@ -6,6 +6,7 @@ from typing import NamedTuple, NotRequired, Required, TypedDict
 
 from economic_overview.models.common import (
     EconomicDataLocationChoices,
+    EconomicDataSourceChoices,
     IndicatorBaseCurrencyChoices,
     IndicatorBaseUnitChoices,
 )
@@ -2797,6 +2798,14 @@ INDUSTRY_PROFITABILITY_CURRENCY_BY_LOCATION: dict[
 # ---------------------------------------------------------------------------
 # Merchandise + energy customs trade rankings (charts only)
 # ---------------------------------------------------------------------------
+
+TRADE_SOURCE_BY_LOCATION: dict[
+    EconomicDataLocationChoices, EconomicDataSourceChoices
+] = {
+    EconomicDataLocationChoices.FR: EconomicDataSourceChoices.EUROSTAT,
+    EconomicDataLocationChoices.US: EconomicDataSourceChoices.CENSUS,
+    EconomicDataLocationChoices.JP: EconomicDataSourceChoices.JP_CUSTOMS,
+}
 
 TRADE_RANKING_LOCATIONS: list[EconomicDataLocationChoices] = [
     EconomicDataLocationChoices.US,

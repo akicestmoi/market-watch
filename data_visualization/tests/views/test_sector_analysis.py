@@ -1,11 +1,14 @@
 """Tests for the sector-analysis page view."""
 
+from unittest.mock import patch
+
 from django.test import Client, TestCase
 from django.urls import resolve
 from freezegun import freeze_time
 
 from core.testing import read_file_content
-from data_visualization.services.sector_analysis import _SectorAnalysisPageData
+from data_visualization.services.cache import bump_sector_analysis_page_cache
+from data_visualization.services.sector_analysis import SectorAnalysisPageData
 from data_visualization.views.sector_analysis import (
     _SectorAnalysisPageContext,
     sector_analysis_view,
@@ -31,7 +34,7 @@ def _get_empty_page_context(
         region=location.value,
         reference_date=reference_date,
         default_reference_date=default_reference_date,
-        page_data=_SectorAnalysisPageData(
+        page_data=SectorAnalysisPageData(
             location=location,
             equity_index=equity_index,
             as_of=reference_date,
@@ -51,15 +54,23 @@ class TestSectorAnalysisView(TestCase):
 
     def setUp(self):
         """Set up test fixtures."""
+        bump_sector_analysis_page_cache()
         self.client = Client()
         self.base_url = "/sector-analysis/"
 
-    def test_sector_analysis_view_success(self):
+    @patch(
+        "data_visualization.services.sector_analysis."
+        "list_earnings_watchlist_companies_for_location"
+    )
+    def test_sector_analysis_view_success(
+        self, mock_list_earnings_watchlist_companies_for_location
+    ):
         """
         GIVEN the sector analysis page with no stored subsector moves
         WHEN accessing the view with defaults
         THEN the empty US page renders for the market-watch as-of date
         """
+        mock_list_earnings_watchlist_companies_for_location.return_value = []
         response = self.client.get(self.base_url)
 
         assert resolve(self.base_url).func is sector_analysis_view
@@ -77,12 +88,19 @@ class TestSectorAnalysisView(TestCase):
         )
         assert response.content == _EXPECTED_US_HTML
 
-    def test_sector_analysis_view_region_and_date(self):
+    @patch(
+        "data_visualization.services.sector_analysis."
+        "list_earnings_watchlist_companies_for_location"
+    )
+    def test_sector_analysis_view_region_and_date(
+        self, mock_list_earnings_watchlist_companies_for_location
+    ):
         """
         GIVEN a FR region and explicit target date with no stored moves
         WHEN accessing the view
         THEN the page context and HTML use that region and date
         """
+        mock_list_earnings_watchlist_companies_for_location.return_value = []
         response = self.client.get(
             self.base_url,
             {"region": "FR", "reference_date": "2026-11-19"},

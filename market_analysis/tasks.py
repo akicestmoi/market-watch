@@ -37,11 +37,7 @@ def scheduled_analysis_pipeline(
         return result
     except Exception as exc:
         logger.error("Market analysis pipeline failed for %s: %s", reporting_date, exc)
-        return MarketAnalysisResult(
-            status="error",
-            reporting_date=reporting_date,
-            message=str(exc),
-        )
+        raise
 
 
 def schedule_market_analysis_after_ingestion(price_date: date) -> None:

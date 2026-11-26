@@ -130,6 +130,13 @@ function toggleRemoveButton(btnId, hasComparison) {
 /**
  * Create a line chart with optional comparison line
  */
+// Multi-series line hover: only the nearest curve point, not every series at that date.
+const NEAREST_POINT_HOVER = {
+  mode: "nearest",
+  intersect: false,
+  axis: "xy",
+};
+
 function createLineChart(
   assetId,
   data,
@@ -211,11 +218,13 @@ function createLineChart(
       datasets: datasets,
     },
     options: {
+      interaction: { ...NEAREST_POINT_HOVER },
       plugins: {
         legend: {
           display: true,
           position: "top",
         },
+        tooltip: { ...NEAREST_POINT_HOVER },
       },
       responsive: true,
       maintainAspectRatio: false,
@@ -269,7 +278,11 @@ function createYieldCurveChart(
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      plugins: { legend: { display: true } },
+      interaction: { ...NEAREST_POINT_HOVER },
+      plugins: {
+        legend: { display: true },
+        tooltip: { ...NEAREST_POINT_HOVER },
+      },
       scales: {
         x: { title: { display: true, text: "Maturity (Years)" } },
         y: { title: { display: true, text: "Yield (%)" } },
@@ -316,7 +329,11 @@ function createYieldSpreadChart(
       ],
     },
     options: {
-      plugins: { legend: { display: false } },
+      interaction: { ...NEAREST_POINT_HOVER },
+      plugins: {
+        legend: { display: false },
+        tooltip: { ...NEAREST_POINT_HOVER },
+      },
       responsive: true,
       maintainAspectRatio: false,
       scales: {
@@ -762,6 +779,14 @@ function initializeCustomFieldHandlers() {
   });
 }
 
+function submitHeaderDateForm() {
+  const form =
+    document.querySelector(".header-date-form") || document.querySelector("form");
+  if (form) {
+    form.submit();
+  }
+}
+
 /**
  * Initialize Last button handler
  */
@@ -772,10 +797,23 @@ function initializeLastButton() {
       const referenceDateInput = document.getElementById("reference_date");
       if (referenceDateInput) {
         referenceDateInput.value = window.defaultReferenceDate;
-        document.querySelector("form").submit();
+        submitHeaderDateForm();
       }
     });
   }
+}
+
+function initializeDateAutoSubmit() {
+  const referenceDateInput = document.getElementById("reference_date");
+  if (!referenceDateInput) {
+    return;
+  }
+  referenceDateInput.addEventListener("change", () => {
+    if (!referenceDateInput.value) {
+      return;
+    }
+    submitHeaderDateForm();
+  });
 }
 
 // Initialize region buttons when the page loads
@@ -786,3 +824,4 @@ initializeCustomFieldHandlers();
 
 // Initialize Last button when the page loads
 initializeLastButton();
+initializeDateAutoSubmit();

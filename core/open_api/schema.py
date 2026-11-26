@@ -28,6 +28,7 @@ class ApiTags(str, Enum):
     HOLIDAYS = "Holidays"
     MARKET_ANALYSIS = "Market Analysis"
     SECTOR_ANALYSIS = "Sector Analysis"
+    BOND_AUCTIONS = "Bond Auctions"
 
 
 # Stock OpenAPI example messages for known client-error status codes.

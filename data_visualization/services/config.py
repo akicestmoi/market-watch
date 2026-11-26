@@ -21,6 +21,8 @@ ECONOMIC_EVENTS_LOCATIONS: list[EconomicDataLocationChoices] = [
     EconomicDataLocationChoices.JP,
     EconomicDataLocationChoices.EU,
 ]
+# Focus week plus the next seven ISO weeks (Mon–Fri slots only).
+MAX_UPCOMING_EVENT_WEEKS = 8
 
 # ---------------------------------------------------------------------------
 # Economic recap
@@ -94,6 +96,10 @@ CHART_PERIOD_WINDOW_YEARS: dict[ChartPeriodWindow, int | None] = {
     ChartPeriodWindow.TEN_YEARS: 10,
     ChartPeriodWindow.MAX: None,
 }
+
+# Industry profitability ranking chart defaults.
+INDUSTRY_PROFITABILITY_DEFAULT_LINE_TOP_N = 5
+INDUSTRY_PROFITABILITY_DEFAULT_BAR_TOP_N = 20
 
 YTD_CHART_MODES: frozenset[IndicatorDisplayModeChoices] = frozenset(
     {

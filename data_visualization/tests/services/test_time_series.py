@@ -4,7 +4,7 @@ from datetime import date
 
 from django.test import SimpleTestCase
 
-from core.services.time_series_calculation import (
+from core.services.calculations.time_series import (
     TimeSeriesPoint,
     ValueChangeType,
     calculate_value_change,

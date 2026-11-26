@@ -27,11 +27,10 @@
                     <button class="region-btn" data-region="JP">JP</button>
                 </div>
             </div>
-            <form method="get">
+            <form method="get" class="header-date-form">
                 <label for="reference_date">Target Date:</label>
                 <input type="date" id="reference_date" name="reference_date"
                     value="{{ reference_date|default:default_reference_date }}">
-                <button type="submit" class="btn-primary">Update</button>
                 <button type="button" class="btn-primary" id="lastBtn">Last</button>
             </form>
         </div>

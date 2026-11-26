@@ -16,13 +16,13 @@ from central_banks_overview.services.central_banks_data import (
     get_decision_day_key_rates,
     list_central_banks_with_meetings_at_date,
 )
+from core.services.calculations.time_series import (
+    ValueChangeType,
+    calculate_value_change,
+)
 from core.services.calendar import (
     convert_to_display_timezone,
     get_previous_business_day,
-)
-from core.services.time_series_calculation import (
-    ValueChangeType,
-    calculate_value_change,
 )
 from data_visualization.services.central_banks_recap import (
     get_formatted_probability_matrix_changes,
@@ -34,7 +34,10 @@ from data_visualization.services.economic_recap.table_content import (
     format_indicator_value,
     get_shared_amount_magnitude,
 )
-from data_visualization.services.market_recap import FxMatrixEntry, get_fx_prices_matrix
+from data_visualization.services.market_recap.prices import (
+    FxMatrixEntry,
+    get_fx_prices_matrix,
+)
 from economic_overview.models.common import (
     EconomicDataLocationChoices,
     IndicatorBaseUnitChoices,
@@ -73,6 +76,11 @@ from market_analysis.services.article_extraction import (
     ArticleExtractionResult,
 )
 from market_analysis.services.cache import get_cached_analysis, set_cached_analysis
+from market_analysis.services.config import (
+    CENTRAL_BANKS_FOR_CONTEXT,
+    MARKET_CONTEXT_IGNORE_MARKERS,
+    MAX_MARKET_CONTEXT_DAYS,
+)
 from market_overview.models.market_prices import (
     AssetClassChoices,
     AssetModel,
@@ -82,14 +90,6 @@ from market_overview.models.market_prices import (
 )
 
 logger = logging.getLogger(__name__)
-
-MAX_MARKET_CONTEXT_DAYS = 40
-MARKET_CONTEXT_IGNORE_MARKERS = ["EURIBOR"]
-CENTRAL_BANKS_FOR_CONTEXT = (
-    CentralBankChoices.FRB,
-    CentralBankChoices.ECB,
-    CentralBankChoices.BOJ,
-)
 
 
 def get_latest_recap(

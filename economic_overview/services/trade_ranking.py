@@ -21,6 +21,7 @@ from economic_overview.services.config import (
     TRADE_RANKING_LOCATIONS,
     TRADE_RANKING_PROFILE_BY_TYPE,
     TRADE_RANKING_REFRESH_YEARS,
+    TRADE_SOURCE_BY_LOCATION,
     TradeRankingProfile,
 )
 from economic_overview.services.scrapers.census_trade import (
@@ -44,14 +45,6 @@ from economic_overview.services.scrapers.jp_customs import (
 logger = logging.getLogger(__name__)
 
 _TRADE_LABEL_MAX_LENGTH = 255
-
-TRADE_SOURCE_BY_LOCATION: dict[
-    EconomicDataLocationChoices, EconomicDataSourceChoices
-] = {
-    EconomicDataLocationChoices.FR: EconomicDataSourceChoices.EUROSTAT,
-    EconomicDataLocationChoices.US: EconomicDataSourceChoices.CENSUS,
-    EconomicDataLocationChoices.JP: EconomicDataSourceChoices.JP_CUSTOMS,
-}
 
 
 class TradeRankingIngestStatus(str, Enum):
@@ -640,6 +633,10 @@ def ingest_trade_rankings(
         if len(trade_types) == 1
         else "Trade ranking ingest"
     )
+    # Circular: trade_ranking ↔ data_visualization (page assembly).
+    from data_visualization.services.cache import bump_economic_display_cache
+
+    bump_economic_display_cache()
     return _build_trade_ranking_ingest_report(
         as_of=reference_date,
         results=results,

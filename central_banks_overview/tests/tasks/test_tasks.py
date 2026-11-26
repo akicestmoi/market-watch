@@ -3,6 +3,7 @@
 from datetime import date, datetime, timezone
 from unittest.mock import patch
 
+import pytest
 from django.test import TestCase
 from freezegun import freeze_time
 
@@ -361,17 +362,12 @@ class TestScheduledStirPricesIngestion(TestCase):
         """
         GIVEN an error occurs during scraping
         WHEN scheduled_stir_prices_ingestion is called
-        THEN the task should return an error status
+        THEN the exception is re-raised so Celery marks the task as FAILURE
         """
-        price_date = date(2025, 12, 12)
         mock_yahoo_finance.side_effect = Exception("Network error")
 
-        result = tasks.scheduled_stir_prices_ingestion(two_bdays_ago=False)
-        assert result == {
-            "date": price_date.isoformat(),
-            "message": "Error: Network error",
-            "status": "error",
-        }
+        with pytest.raises(Exception, match="Network error"):
+            tasks.scheduled_stir_prices_ingestion(two_bdays_ago=False)
 
 
 class TestScheduledStirFuturesPriceUpdateLogsCleanup(TestCase):
@@ -505,17 +501,12 @@ class TestScheduledStirFuturesPriceUpdateLogsCleanup(TestCase):
         """
         GIVEN an error occurs during log cleanup
         WHEN scheduled_stir_futures_price_update_logs_cleanup is called
-        THEN the task should return an error status
+        THEN the exception is re-raised so Celery marks the task as FAILURE
         """
-        logs_date = date(2025, 11, 1)
         mock_delete.side_effect = Exception("Database error")
 
-        result = tasks.scheduled_stir_futures_price_update_logs_cleanup()
-        assert result == {
-            "date": logs_date.isoformat(),
-            "message": "Error: Database error",
-            "status": "error",
-        }
+        with pytest.raises(Exception, match="Database error"):
+            tasks.scheduled_stir_futures_price_update_logs_cleanup()
 
 
 class TestScheduledUpdateCbInfoAndStirFuturesPricesCleanupAfterMeetings(TestCase):
@@ -1047,7 +1038,7 @@ class TestScheduledUpdateCbInfoAndStirFuturesPricesCleanupAfterMeetings(TestCase
         """
         GIVEN a past FRB meeting and key-rate ingestion that raises
         WHEN the scheduled function is called
-        THEN an error status is returned and STIR cleanup does not run
+        THEN the exception is re-raised and STIR cleanup does not run
         """
         # Create meeting record: FRB has past meeting
         CentralBankMeetingModel.objects.create(
@@ -1078,14 +1069,8 @@ class TestScheduledUpdateCbInfoAndStirFuturesPricesCleanupAfterMeetings(TestCase
 
         assert StirFuturesModel.objects.count() == 1
 
-        result = (
+        with pytest.raises(Exception, match="Ingestion error"):
             tasks.scheduled_update_cb_info_and_stir_futures_prices_cleanup_after_meetings()
-        )
-
-        assert result == {
-            "status": "error",
-            "message": "Error: Ingestion error",
-        }
         # Key-rate ingest runs before STIR cleanup, so the price remains on error.
         assert StirFuturesModel.objects.count() == 1
         mock_ingest_data.assert_called_once_with(
@@ -1124,7 +1109,7 @@ class TestScheduledUpdateCbInfoAndStirFuturesPricesCleanupAfterMeetings(TestCase
         """
         GIVEN a past FRB meeting and meetings ingestion that raises
         WHEN the scheduled function is called
-        THEN an error status is returned after key rates were stamped
+        THEN the exception is re-raised after key rates were stamped
         """
         # Create meeting record: FRB has past meeting
         CentralBankMeetingModel.objects.create(
@@ -1156,14 +1141,8 @@ class TestScheduledUpdateCbInfoAndStirFuturesPricesCleanupAfterMeetings(TestCase
 
         assert StirFuturesModel.objects.count() == 1
 
-        result = (
+        with pytest.raises(Exception, match="Meetings ingestion error"):
             tasks.scheduled_update_cb_info_and_stir_futures_prices_cleanup_after_meetings()
-        )
-
-        assert result == {
-            "status": "error",
-            "message": "Error: Meetings ingestion error",
-        }
         # Meetings ingest runs before STIR cleanup, so the price remains on error.
         assert StirFuturesModel.objects.count() == 1
         mock_ingest_data.assert_called_once_with(

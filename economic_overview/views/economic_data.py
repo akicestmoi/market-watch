@@ -193,6 +193,10 @@ class GenerateBaseEconomicIndicatorInformationView(BaseAPIView):
             # lookup creates a second empty schedule whenever dates are filled.
             PublicationScheduleModel.objects.get_or_create(indicator=indicator)
 
+        # Circular: economic views ↔ data_visualization page-assembly services.
+        from data_visualization.services.cache import bump_economic_display_cache
+
+        bump_economic_display_cache()
         return Response(
             data={
                 "message": "Economic indicator information successfully generated.",

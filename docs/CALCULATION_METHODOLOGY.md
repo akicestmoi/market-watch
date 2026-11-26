@@ -1,17 +1,45 @@
 # Calculation Methodology
 
-Formulas used for sector analysis and economic-indicator display transforms.
-Probability-matrix futures math lives separately in [`PROBABILITY_MATRIX_METHODOLOGY.md`](PROBABILITY_MATRIX_METHODOLOGY.md). Indicator catalog / units live in [`ECONOMIC_INDICATORS.md`](ECONOMIC_INDICATORS.md).
+Formulas used for sector analysis, economic-indicator display transforms, and
+fixed-income price / yield helpers.
+Probability-matrix futures math lives separately in [`PROBABILITY_MATRIX_METHODOLOGY.md`](PROBABILITY_MATRIX_METHODOLOGY.md). Indicator catalog / units live in [`ECONOMIC_INDICATORS.md`](ECONOMIC_INDICATORS.md). Auction field mapping (which published rate / price lands where) lives in [`BOND_AUCTION_CONVENTIONS.md`](BOND_AUCTION_CONVENTIONS.md).
 
 Code references:
 
 - Sector day aggregates (ingest): `market_overview/services/sector_analysis.py`
 - Single-name weights (scrapers): `market_overview/services/scrapers/weights/`
 - Sector page payload (UI): `data_visualization/services/sector_analysis.py`
-- Generic series helpers: `core/services/time_series_calculation.py`
+- Generic series helpers: `core/services/calculations/time_series.py`
+- Fixed-income bill price / bond yield: `core/services/calculations/fixed_income.py`
 - Indicator mode maps: `data_visualization/services/time_series.py`
 - Rel / Contr (charts): `data_visualization/services/economic_charts/indicator_breakdown.py`
 - Rel / Contr (recap UI): `data_visualization/static/data_visualization/js/economic_recap.js`
+
+## Contents
+
+1. [As-of date (shared convention)](#1-as-of-date-shared-convention)
+2. [Sector analysis](#2-sector-analysis)
+   1. [Single-name day inputs](#21-single-name-day-inputs)
+   2. [Subsector day aggregates](#22-subsector-day-aggregates)
+   3. [Sector day aggregates](#23-sector-day-aggregates)
+   4. [Holding-period return (Best / Worst performers)](#24-holding-period-return-best--worst-performers)
+3. [Economic indicators — stored levels](#3-economic-indicators--stored-levels)
+4. [Economic indicators — period-over-period modes](#4-economic-indicators--period-over-period-modes)
+5. [Economic indicators — YTD modes](#5-economic-indicators--ytd-modes)
+   1. [YTD ladder (cumulative sum)](#51-ytd-ladder-cumulative-sum)
+   2. [YTD display modes](#52-ytd-display-modes)
+6. [Economic indicators — vsGDP](#6-economic-indicators--vsgdp)
+7. [Economic indicators — Share (Rel) / Contribution (Contr)](#7-economic-indicators--share-rel--contribution-contr)
+   1. [Share — Rel modes](#71-share--rel-modes)
+   2. [Contribution — Contr modes](#72-contribution--contr-modes)
+   3. [YTD Rel / Contr](#73-ytd-rel--contr)
+   4. [Worked mini-example](#74-worked-mini-example)
+8. [Fixed income — bills and annual coupon bonds](#8-fixed-income--bills-and-annual-coupon-bonds)
+   1. [ACT/360 prepaid bill → clean price](#81-act360-prepaid-bill--clean-price)
+   2. [Annual Act/Act ICMA bond yield from clean price](#82-annual-actact-icma-bond-yield-from-clean-price)
+   3. [Newton yield solve](#83-newton-yield-solve)
+9. [Market chart period windows (equities / rates UI)](#9-market-chart-period-windows-equities--rates-ui)
+10. [Worked examples](#10-worked-examples)
 
 ---
 
@@ -337,7 +365,137 @@ One quarter later: \(x^{\text{child}}_t = 22\), \(x^{\text{parent}}_{t-k} = 100\
 
 ---
 
-## 8. Market chart period windows (equities / rates UI)
+## 8. Fixed income — bills and annual coupon bonds
+
+Helpers in `core/services/calculations/fixed_income.py`. Auction scrapers call
+these when a source publishes a rate that must become a clean price, or a clean
+price that must become a yield (see [`BOND_AUCTION_CONVENTIONS.md`](BOND_AUCTION_CONVENTIONS.md)).
+
+### 8.1 ACT/360 prepaid bill → clean price
+
+Short bills quoted as a **prepaid ACT/360 money-market rate** (e.g. French BTF)
+convert to a clean price per 100 face.
+
+| Symbol | Meaning |
+| --- | --- |
+| \(r\) | Money-market rate in **percent** |
+| \(d\) | Exact calendar day count from settlement to maturity (ACT/360 numerator) |
+| \(P\) | Clean price per 100 face |
+
+\[
+P = \frac{100}{1 + \dfrac{r}{100}\cdot\dfrac{d}{360}}
+\]
+
+Rounded commercially to **7** decimal places
+(`get_act_360_bill_clean_price_pct_from_rate`).
+
+### 8.2 Annual Act/Act ICMA bond yield from clean price
+
+For annual fixed-coupon bonds (usual OAT convention), solve the flat annually
+compounded yield so the discounted cashflows match **dirty** price. Mirrors
+QuantLib `bondYield(cleanPrice, ActualActual(ISMA), Compounded, Annual)`
+(`get_annual_bond_yield_pct_from_clean_price`).
+
+| Symbol | Meaning |
+| --- | --- |
+| \(P_{\text{clean}}\) | Clean price per 100 face |
+| \(c\) | Annual coupon rate in **percent** (coupon cash amount on 100 face is \(c\)) |
+| \(t_s\) | Settlement date |
+| \(t_m\) | Maturity date (also the final coupon / redemption date) |
+| \(t_0\) | Previous coupon anniversary (strictly before settlement) |
+| \(t_1, t_2, \ldots, t_n\) | Remaining annual coupon dates strictly after settlement; \(t_n = t_m\) |
+| \(AI\) | Accrued interest from \(t_0\) to \(t_s\) |
+| \(P_{\text{dirty}}\) | Dirty price: \(P_{\text{clean}} + AI\) |
+| \(y\) | Flat annually compounded yield as a **decimal** (code returns \(y \times 100\) percent) |
+| \(CF_i\) | Cashflow on date \(t_i\): coupon \(c\) on each date; final cashflow also adds 100 redemption |
+
+**Day-count (Act/Act ICMA, annual frequency).** Inside one coupon period
+\([t_{i-1}, t_i]\), a stub from \(a\) to \(b\) has year fraction:
+
+\[
+w(a,b; t_{i-1}, t_i) = \frac{(b - a)\text{ in days}}{(t_i - t_{i-1})\text{ in days}}
+\]
+
+**Accrued interest** on 100 face:
+
+\[
+AI = c \cdot w(t_0, t_s; t_0, t_1)
+\]
+
+**Dirty price from a trial yield.** Let
+\(w_1 = w(t_s, t_1; t_0, t_1)\) be the stub fraction from settlement to the
+next coupon. Discount remaining cashflows at flat annual compounding:
+
+\[
+P_{\text{dirty}}(y) =
+\sum_{i=1}^{n}
+\frac{CF_i}{(1 + y)^{\,w_1 + (i-1)}}
+\]
+
+No curve bootstrap or spline — one constant yield discounts every cashflow.
+The unknown is \(y\) such that \(P_{\text{dirty}}(y)\) equals the target dirty
+price; that root is found with Newton’s method (§8.3).
+
+### 8.3 Newton yield solve
+
+Target dirty price:
+
+\[
+P^{\star} = P_{\text{clean}} + AI
+\]
+
+Define the pricing error as a function of the trial yield \(y\):
+
+\[
+f(y) = P_{\text{dirty}}(y) - P^{\star}
+\]
+
+We need the root \(f(y) = 0\). Newton’s method updates a guess \(y_k\) by
+following the local tangent of \(f\):
+
+\[
+y_{k+1} = y_k - \frac{f(y_k)}{f'(y_k)}
+\]
+
+**Why Newton.** \(P_{\text{dirty}}(y)\) is smooth and strictly decreasing in
+\(y\) for \(y > -1\) (higher yield → lower present value), so there is a
+unique sensible root and the Newton step converges quickly from a decent
+start.
+
+**Derivative.** There is no closed-form \(f'(y)\) in code. Approximate it with
+a small forward bump \(\varepsilon\):
+
+\[
+\varepsilon = \max\big(|y| \cdot 10^{-6},\, 10^{-8}\big),
+\qquad
+f'(y) \approx \frac{P_{\text{dirty}}(y + \varepsilon) - P_{\text{dirty}}(y)}{\varepsilon}
+\]
+
+If the bump derivative is exactly \(0\), the solve aborts (flat pricing
+surface — should not happen for a normal coupon bond).
+
+**Initial guess.**
+
+\[
+y_0 = \max\Big(\frac{c}{\max(P_{\text{clean}},\, 1)},\, -0.5 + 10^{-6}\Big)
+\]
+
+That is roughly “coupon over price”, floored so compounding stays away from
+the singularity at \(y = -1\).
+
+**Stopping rules**
+
+| Rule | Detail |
+| --- | --- |
+| Success | \(\lvert f(y_k)\rvert \le 10^{-10}\) (default `accuracy`) |
+| Failure | More than 100 iterations (default `max_iterations`) without hitting the tolerance |
+| Clamp | After each step, if \(y \le -1\), reset to \(-1 + 10^{-6}\) so \((1+y)\) stays positive |
+
+The public helper returns the converged yield in **percent**: \(y \times 100\).
+
+---
+
+## 9. Market chart period windows (equities / rates UI)
 
 Separate from sector Best/Worst toggles. Chart range chips typically mean:
 
@@ -350,7 +508,7 @@ Same rule: the UI date is the **end** of the plotted window.
 
 ---
 
-## 9. Worked examples
+## 10. Worked examples
 
 ### Sector share and contribution (one day)
 
@@ -387,3 +545,18 @@ If daily percent returns \(r_t\) between those closes compound to the same path,
 \[
 \text{YTDYoY} = \Big(\frac{S_{2026,11}}{S_{2025,11}} - 1\Big) \times 100
 \]
+
+### ACT/360 bill clean price
+
+Settlement 2026-11-04, maturity 2027-02-03 → \(d = 91\) days. Rate \(r = 2.795\%\):
+
+\[
+P = \frac{100}{1 + 0.02795 \cdot 91/360} = 99.2984427
+\]
+
+### Annual Act/Act ICMA yield from clean price
+
+OAT-like annual coupon \(c = 3.70\), clean price \(P_{\text{clean}} = 91.81\),
+settlement 2026-11-09, maturity 2036-11-25. Solving §8.2 yields about
+\(4.74\%\) (within 1 bp of a published weighted-average auction rate for that
+print).

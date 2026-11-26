@@ -1,10 +1,10 @@
-"""Tests for generic dated math in 'core.services.time_series_calculation'."""
+"""Tests for generic dated math in 'core.services.calculations.time_series'."""
 
 from datetime import date
 
 from django.test import SimpleTestCase
 
-from core.services.time_series_calculation import (
+from core.services.calculations.time_series import (
     TimeSeriesPoint,
     ValueChangeType,
     YearToDateStep,

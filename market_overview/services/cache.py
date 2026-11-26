@@ -3,35 +3,39 @@
 import hashlib
 from typing import TypeVar
 
-from django.db.models import Count, Max
 from pydantic import TypeAdapter
 
-from core.services.cache import UI_CACHE_TTL_SECONDS, get_cached_json, set_cached_json
+from core.services.cache import (
+    UI_CACHE_TTL_SECONDS,
+    RedisCacheLogLabel,
+    bump_redis_cache_version,
+    delete_redis_keys_with_prefix,
+    get_cached_json,
+    get_redis_cache_version,
+    set_cached_json,
+)
 from market_overview.models.common import LocationChoices
-from market_overview.models.earnings import EarningsWatchlistModel
 
 _KEY_PREFIX = "market_overview:earnings_watchlist_companies"
+_VERSION_KEY = f"{_KEY_PREFIX}:version"
 _TTL_SECONDS = UI_CACHE_TTL_SECONDS
-_LOG_LABEL = "Earnings watchlist companies cache"
+_LOG_LABEL = RedisCacheLogLabel.EARNINGS_WATCHLIST_COMPANIES
 
 T = TypeVar("T")
 
 
 def get_cache_version_for_earnings_watchlist() -> str:
-    """Build a cache version stamp from earnings-watchlist table state."""
-    earnings_stats = EarningsWatchlistModel.objects.aggregate(
-        watchlist_count=Count("id"),
-        latest_id=Max("id"),
-        latest_modified=Max("last_modified"),
-    )
-    latest_modified = earnings_stats["latest_modified"]
-    latest_modified_token = (
-        latest_modified.isoformat() if latest_modified is not None else "none"
-    )
-    return (
-        f"watchlists{earnings_stats['watchlist_count']}:"
-        f"id{earnings_stats['latest_id'] or 0}:"
-        f"mod{latest_modified_token}"
+    """Return the Redis version stamp for earnings-watchlist company payloads."""
+    return get_redis_cache_version(_VERSION_KEY, log_label=_LOG_LABEL)
+
+
+def bump_earnings_watchlist_companies_cache() -> None:
+    """Bump the earnings-watchlist version and delete cached payload keys."""
+    bump_redis_cache_version(_VERSION_KEY, log_label=_LOG_LABEL)
+    delete_redis_keys_with_prefix(
+        _KEY_PREFIX,
+        keep_keys=frozenset({_VERSION_KEY}),
+        log_label=_LOG_LABEL,
     )
 
 

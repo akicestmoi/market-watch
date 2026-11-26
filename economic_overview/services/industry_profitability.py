@@ -241,6 +241,10 @@ def ingest_industry_profitability(
         f"{len(failed)} failed."
     )
     logger.info(message)
+    # Circular: industry_profitability ↔ data_visualization (page assembly).
+    from data_visualization.services.cache import bump_economic_display_cache
+
+    bump_economic_display_cache()
     return IndustryProfitabilityIngestReport(
         as_of=reference_date.isoformat(),
         status=(

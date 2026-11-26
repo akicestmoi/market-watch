@@ -15,51 +15,62 @@
 
     <div class="management-container">
         <div class="management-categories">
-            <!-- Database Information Section -->
+            <!-- Monitoring & Operations: DB snapshot, quick actions, Flower glance -->
             <div class="category-section">
-                <h2 class="category-title">Database Information</h2>
-                <div class="database-info-container" id="database-info-container">
-                    <!-- Database information will be populated by JavaScript -->
+                <div class="category-title-row">
+                    <h2 class="category-title">Monitoring &amp; Operations</h2>
+                    <a
+                        class="flower-tasks-button"
+                        href="{{ flower_url }}/tasks"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Open Flower task status (daily glance for FAILURE)"
+                    >Celery Tasks Status</a>
+                </div>
+                <div class="management-subcards management-subcards-horizontal">
+                    <div class="category-subcard">
+                        <h3 class="subcategory-title">Database Information</h3>
+                        <div class="database-info-container" id="database-info-container">
+                            <!-- Database information will be populated by JavaScript -->
+                        </div>
+                    </div>
+                    <div class="category-subcard">
+                        <h3 class="subcategory-title">Quick Actions</h3>
+                        <div class="endpoints-grid" id="quick-actions-endpoints">
+                            <!-- Endpoints will be populated by JavaScript -->
+                        </div>
+                    </div>
                 </div>
             </div>
 
-            <!-- Quick Actions Section -->
+            <!-- API endpoints grouped by domain -->
             <div class="category-section">
-                <h2 class="category-title">Quick Actions</h2>
-                <div class="endpoints-grid" id="quick-actions-endpoints">
-                    <!-- Endpoints will be populated by JavaScript -->
-                </div>
-            </div>
-
-            <!-- Market Data Section -->
-            <div class="category-section">
-                <h2 class="category-title">Market Data</h2>
-                <div class="endpoints-grid" id="market-data-endpoints">
-                    <!-- Endpoints will be populated by JavaScript -->
-                </div>
-            </div>
-
-            <!-- Economic Data Section -->
-            <div class="category-section">
-                <h2 class="category-title">Economic Data</h2>
-                <div class="endpoints-grid" id="economic-data-endpoints">
-                    <!-- Endpoints will be populated by JavaScript -->
-                </div>
-            </div>
-
-            <!-- Central Bank Data Section -->
-            <div class="category-section">
-                <h2 class="category-title">Central Bank Data</h2>
-                <div class="endpoints-grid" id="central-bank-data-endpoints">
-                    <!-- Endpoints will be populated by JavaScript -->
-                </div>
-            </div>
-
-            <!-- Market Analysis Section -->
-            <div class="category-section">
-                <h2 class="category-title">Market Analysis</h2>
-                <div class="endpoints-grid" id="market-analysis-endpoints">
-                    <!-- Endpoints will be populated by JavaScript -->
+                <h2 class="category-title">Endpoints</h2>
+                <div class="management-subcards">
+                    <div class="category-subcard">
+                        <h3 class="subcategory-title">Market Data</h3>
+                        <div class="endpoints-grid" id="market-data-endpoints">
+                            <!-- Endpoints will be populated by JavaScript -->
+                        </div>
+                    </div>
+                    <div class="category-subcard">
+                        <h3 class="subcategory-title">Economic Data</h3>
+                        <div class="endpoints-grid" id="economic-data-endpoints">
+                            <!-- Endpoints will be populated by JavaScript -->
+                        </div>
+                    </div>
+                    <div class="category-subcard">
+                        <h3 class="subcategory-title">Central Bank Data</h3>
+                        <div class="endpoints-grid" id="central-bank-data-endpoints">
+                            <!-- Endpoints will be populated by JavaScript -->
+                        </div>
+                    </div>
+                    <div class="category-subcard">
+                        <h3 class="subcategory-title">Market Analysis</h3>
+                        <div class="endpoints-grid" id="market-analysis-endpoints">
+                            <!-- Endpoints will be populated by JavaScript -->
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>

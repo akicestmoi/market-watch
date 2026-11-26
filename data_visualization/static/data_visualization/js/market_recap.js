@@ -118,12 +118,54 @@ function saveAgentChatMessages() {
   }
 }
 
-function initializeComparisonPeriod() {
-  if (window.ComparisonPeriod) {
-    window.ComparisonPeriod.initializeComparisonPeriodSelect({
-      formSelector: ".header-date-form",
-    });
+function submitHeaderDateForm() {
+  const form = document.querySelector(".header-date-form");
+  if (form) {
+    form.submit();
   }
+}
+
+function initializeLastButton() {
+  const lastBtn = document.getElementById("lastBtn");
+  if (!lastBtn || !window.defaultReferenceDate) {
+    return;
+  }
+  lastBtn.addEventListener("click", () => {
+    const referenceDateInput = document.getElementById("reference_date");
+    const previousDateInput = document.getElementById("previous_date");
+    if (!referenceDateInput) {
+      return;
+    }
+    if (window.ComparisonPeriod) {
+      window.ComparisonPeriod.setSelectedPeriod(
+        window.ComparisonPeriod.PERIOD_DAY,
+      );
+    }
+    referenceDateInput.value = window.defaultReferenceDate;
+    if (previousDateInput) {
+      previousDateInput.value =
+        window.defaultPreviousDate ||
+        (window.ComparisonPeriod &&
+          window.ComparisonPeriod.previousBusinessDayIso &&
+          window.ComparisonPeriod.previousBusinessDayIso(
+            window.defaultReferenceDate,
+          )) ||
+        previousDateInput.value;
+    }
+    submitHeaderDateForm();
+  });
+}
+
+function initializeComparisonPeriod() {
+  if (!window.ComparisonPeriod) {
+    return;
+  }
+  window.ComparisonPeriod.initializeComparisonPeriodSelect({
+    formSelector: ".header-date-form",
+  });
+  window.ComparisonPeriod.initializeRecapDateInputs({
+    formSelector: ".header-date-form",
+  });
 }
 
 function getReportingDate() {
@@ -191,7 +233,7 @@ function renderDailyRecapUnavailableForComparison() {
     contentEl.style.whiteSpace = "normal";
     contentEl.textContent =
       "The written daily recap covers a single session day. " +
-      "It is only available for day comparisons — choose Day under Comparison Date to view or generate it.";
+      "It is only available for day comparisons — choose Day under Compared to to view or generate it.";
   }
   const detailEl = getDailyRecapDetailEl();
   if (detailEl) {
@@ -1113,5 +1155,6 @@ function initializeDailyRecapControls() {
 }
 
 initializeComparisonPeriod();
+initializeLastButton();
 initializeDailyRecapControls();
 renderFxMatrix();

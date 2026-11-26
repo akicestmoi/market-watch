@@ -1,9 +1,48 @@
-"""Daily subsector weight, return, and contribution for equity-index sector analysis."""
+"""Single-name catalog and daily subsector moves for equity-index sector analysis."""
 
 from django.db import models
 
 from core.models import BaseModel
 from market_overview.models.common import EquityIndexChoices
+
+
+class SingleNameModel(BaseModel):
+    """One company in an equity-index single-name catalog."""
+
+    company = models.CharField(
+        max_length=255,
+        help_text="Company display name used on sector-analysis pages.",
+    )
+    ticker = models.CharField(
+        max_length=64,
+        help_text="Yahoo / weight-source ticker for this name (for example AAPL or AC.PA).",
+    )
+    sector = models.CharField(
+        max_length=100,
+        help_text="Parent sector name for this company in the index.",
+    )
+    subsector = models.CharField(
+        max_length=100,
+        help_text="Subsector name for this company in the index.",
+    )
+    equity_index = models.CharField(
+        max_length=16,
+        choices=EquityIndexChoices.choices,
+        help_text=(
+            "Equity index this catalog entry belongs to "
+            "(S&P 500, CAC 40, or Nikkei 225)."
+        ),
+    )
+
+    class Meta:
+        """One ticker per equity index in the single-name catalog."""
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["equity_index", "ticker"],
+                name="unique_single_name_catalog_equity_index_ticker",
+            )
+        ]
 
 
 class IndexSubsectorDailyMoveModel(BaseModel):

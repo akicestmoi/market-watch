@@ -11,11 +11,11 @@ from central_banks_overview.services.central_banks_data import get_central_bank_
 from central_banks_overview.services.central_banks_inference import (
     CentralBankProbabilityMatrix,
 )
-from core.services.calendar import convert_to_display_timezone
-from core.services.time_series_calculation import (
+from core.services.calculations.time_series import (
     ValueChangeType,
     calculate_value_change,
 )
+from core.services.calendar import convert_to_display_timezone
 from economic_overview.models.common import EconomicDataLocationChoices
 from economic_overview.models.economic_indicators import (
     EconomicDataCategoryChoices,

@@ -14,6 +14,8 @@ from central_banks_overview.models import (
 from central_banks_overview.services.cache import (
     _format_probability_matrix_cache_key,
     build_probability_matrix_cache_fingerprint,
+    bump_probability_matrix_cache,
+    get_cache_version_for_probability_matrix,
     get_cached_probability_matrix,
     set_cached_probability_matrix,
 )
@@ -64,13 +66,30 @@ class TestProbabilityMatrixCache(TestCase):
         assert first_fingerprint == second_fingerprint
         assert first_fingerprint.startswith("ECB|2025-12-15|")
 
-    def test_format_probability_matrix_cache_key_uses_digest(self):
+    @patch("core.services.cache.get_redis_client")
+    def test_format_probability_matrix_cache_key_includes_version(
+        self, mock_get_redis_client
+    ):
         """
-        GIVEN a fingerprint string
+        GIVEN a fingerprint string and a Redis version stamp
         WHEN building a Redis key
-        THEN the key uses the probability-matrix prefix and a digest
+        THEN the key includes the version and a digest
         """
+
+        class FakeRedis:
+            """Minimal Redis stand-in for version GET."""
+
+            def get(self, key: str) -> str | None:
+                """Return a fixed version for the probability-matrix stamp."""
+                if key == "central_banks_overview:probability_matrix:version":
+                    return "7"
+                return None
+
+        mock_get_redis_client.return_value = FakeRedis()
         key = _format_probability_matrix_cache_key("ECB|2025-12-15|probe")
+        version = get_cache_version_for_probability_matrix()
+        assert version == "7"
+        assert version in key
         assert key.startswith("central_banks_overview:probability_matrix:")
         assert len(key.split(":")[-1]) == 32
 
@@ -84,7 +103,7 @@ class TestProbabilityMatrixCache(TestCase):
         stored: dict[str, str] = {}
 
         class FakeRedis:
-            """Minimal Redis stand-in for setex / get."""
+            """Minimal Redis stand-in for setex / get / incr / scan."""
 
             def setex(self, key: str, _ttl: int, value: str) -> None:
                 """Store a value under key."""
@@ -93,6 +112,22 @@ class TestProbabilityMatrixCache(TestCase):
             def get(self, key: str) -> str | None:
                 """Return a previously stored value."""
                 return stored.get(key)
+
+            def incr(self, key: str) -> int:
+                """Increment an integer version stamp."""
+                stored[key] = str(int(stored.get(key, "0")) + 1)
+                return int(stored[key])
+
+            def scan_iter(self, match: str, count: int = 200):
+                """Yield stored keys matching a simple prefix* pattern."""
+                prefix = match.removesuffix("*")
+                for key in list(stored):
+                    if key.startswith(prefix):
+                        yield key
+
+            def delete(self, key: str) -> int:
+                """Delete one key."""
+                return int(stored.pop(key, None) is not None)
 
         mock_get_redis_client.return_value = FakeRedis()
         payload = CentralBankProbabilityMatrix(
@@ -109,3 +144,66 @@ class TestProbabilityMatrixCache(TestCase):
 
         assert result == payload
         assert stored
+
+    @patch("core.services.cache.get_redis_client")
+    def test_bump_probability_matrix_cache_bumps_version_and_deletes_payloads(
+        self, mock_get_redis_client
+    ):
+        """
+        GIVEN a cached probability matrix payload
+        WHEN bump_probability_matrix_cache runs
+        THEN the version bumps and the payload key is deleted
+        """
+        stored: dict[str, str] = {}
+
+        class FakeRedis:
+            """Minimal Redis stand-in for version bump + delete-by-prefix."""
+
+            def setex(self, key: str, _ttl: int, value: str) -> None:
+                """Store a value under key."""
+                stored[key] = value
+
+            def get(self, key: str) -> str | None:
+                """Return a previously stored value."""
+                return stored.get(key)
+
+            def incr(self, key: str) -> int:
+                """Increment an integer version stamp."""
+                stored[key] = str(int(stored.get(key, "0")) + 1)
+                return int(stored[key])
+
+            def scan_iter(self, match: str, count: int = 200):
+                """Yield stored keys matching a simple prefix* pattern."""
+                prefix = match.removesuffix("*")
+                for key in list(stored):
+                    if key.startswith(prefix):
+                        yield key
+
+            def delete(self, key: str) -> int:
+                """Delete one key."""
+                return int(stored.pop(key, None) is not None)
+
+        mock_get_redis_client.return_value = FakeRedis()
+        payload = CentralBankProbabilityMatrix(
+            central_bank=CentralBankChoices.ECB,
+            meeting_dates=[date(2026, 1, 22)],
+            probability_matrix=[
+                _ProbabilitiesByStep(expected_rate_step=0, probabilities=[0.6]),
+                _ProbabilitiesByStep(expected_rate_step=-25, probabilities=[0.4]),
+            ],
+        )
+        set_cached_probability_matrix("ecb-probe", payload)
+        assert any(
+            key.startswith("central_banks_overview:probability_matrix:")
+            and not key.endswith(":version")
+            for key in stored
+        )
+
+        bump_probability_matrix_cache()
+
+        assert stored.get("central_banks_overview:probability_matrix:version") == "1"
+        assert not any(
+            key.startswith("central_banks_overview:probability_matrix:")
+            and not key.endswith(":version")
+            for key in stored
+        )

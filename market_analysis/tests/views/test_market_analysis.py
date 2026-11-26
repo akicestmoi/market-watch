@@ -3,6 +3,7 @@
 from datetime import date
 
 from django.test import Client, TestCase
+from django.utils.timezone import localtime
 
 from market_analysis.models import DailyRecapModel
 
@@ -34,11 +35,21 @@ class GetDailyRecapViewTests(TestCase):
         """
         response = self.client.get("/analysis/recap")
         assert response.status_code == 200
-        data = response.json()
-        assert data["title"].startswith("2 January 2024")
-        assert data["main_summary"].startswith("Worldwide")
-        assert "US mixed" in data["us_summary"]
-        assert data["reporting_date"] == "2024-01-02"
+        recap = DailyRecapModel.objects.get(reporting_date=date(2024, 1, 2))
+        assert response.json() == {
+            "id": recap.pk,
+            "reporting_date": "2024-01-02",
+            "title": "2 January 2024: Quiet session",
+            "main_summary": "Worldwide quiet session.",
+            "us_summary": "- Stocks: US mixed.\n- Uncertainties: None.",
+            "eur_summary": "- Rates: EUR yields steady.\n- Uncertainties: None.",
+            "jp_summary": "- Stocks: Nikkei soft.\n- Uncertainties: None.",
+            "additional_summary": "- Commodities: Oil soft.\n- Uncertainties: None.",
+            "source_urls": ["https://example.com/a"],
+            "model_name": "gpt-6-luna",
+            "prompt_version": "market_analysis.v1",
+            "date_added": localtime(recap.date_added).isoformat(),
+        }
 
     def test_get_recap_by_date(self):
         """

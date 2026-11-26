@@ -6,6 +6,41 @@ Organized by **category → subcategory → series label**. Each series opens wi
 
 Sources and publication calendars: [`DATA_SOURCES.md`](DATA_SOURCES.md).
 
+## Contents
+
+1. [Raw level conventions (flows)](#raw-level-conventions-flows)
+2. [`vsGDP` scale rules](#vsgdp-scale-rules)
+3. [Macroeconomics](#macroeconomics)
+   1. [Growth](#growth)
+   2. [Trade](#trade)
+   3. [Confidence](#confidence)
+4. [Household](#household)
+   1. [Labour](#labour)
+   2. [Inequality](#inequality)
+   3. [Income](#income)
+   4. [Saving](#saving)
+   5. [Debt](#debt)
+   6. [Sales](#sales)
+   7. [Prices](#prices)
+   8. [Housing](#housing)
+   9. [Confidence](#confidence-1)
+5. [Business](#business)
+   1. [Income](#income-1)
+   2. [Debt](#debt-1)
+   3. [Prices](#prices-1)
+   4. [Confidence](#confidence-2)
+   5. [Investment](#investment)
+   6. [Cost](#cost)
+   7. [Production](#production)
+6. [Government](#government)
+   1. [Debt](#debt-2)
+   2. [Budget](#budget)
+   3. [Financing](#financing)
+7. [Industry profitability (Economic Charts)](#industry-profitability-economic-charts)
+8. [Trade rankings (Economic Charts)](#trade-rankings-economic-charts)
+
+---
+
 ## Raw level conventions (flows)
 
 A quarterly (or monthly) **flow** has one printed level per period; sources disagree on scale:

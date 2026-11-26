@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from django.test import SimpleTestCase, TestCase
 
-from core.services.time_series_calculation import TimeSeriesPoint
+from core.services.calculations.time_series import TimeSeriesPoint
 from data_visualization.services.config import ChartPeriodWindow
 from data_visualization.services.economic_charts.indicator_breakdown import (
     get_composition_chart_panels,

@@ -266,3 +266,29 @@ class GetEarningsWatchlistSerializer(serializers.Serializer):
         choices=_SECTOR_ANALYSIS_LOCATION_CHOICES,
         required=True,
     )
+
+
+class IngestBondAuctionsSerializer(serializers.Serializer):
+    """Ingest bond auctions for an optional location and optional date window."""
+
+    location = serializers.ChoiceField(
+        choices=_SECTOR_ANALYSIS_LOCATION_CHOICES,
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+    )
+    start_date = serializers.DateField(required=False)
+    end_date = serializers.DateField(required=False)
+
+
+class GetBondAuctionsSerializer(serializers.Serializer):
+    """List stored bond auctions filtered by location and optional date window."""
+
+    location = serializers.ChoiceField(
+        choices=_SECTOR_ANALYSIS_LOCATION_CHOICES,
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+    )
+    start_date = serializers.DateField(required=False)
+    end_date = serializers.DateField(required=False)

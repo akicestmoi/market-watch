@@ -183,11 +183,37 @@ class TestAssetsViews(TestCase):
         response = self.client.post(f"{self.base_url}{self.GENERATE_BASE_ASSETS_URL}")
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
-        response_payload = response.json()
-        assert response_payload["error"] == "Validation"
-        assert response_payload["status_code"] == 400
-        assert "Invalid market_data.json" in response_payload["message"]
-        assert "short_name" in response_payload["message"]
+        assert response.json() == {
+            "error": "Validation",
+            "status_code": 400,
+            "message": (
+                "Invalid market_data.json: 8 validation errors for list[_AssetJsonRecord]\n"
+                "0.short_name\n"
+                "  Field required [type=missing, input_value={'id': 1}, input_type=dict]\n"
+                "    For further information visit https://errors.pydantic.dev/2.14/v/missing\n"
+                "0.asset_class\n"
+                "  Field required [type=missing, input_value={'id': 1}, input_type=dict]\n"
+                "    For further information visit https://errors.pydantic.dev/2.14/v/missing\n"
+                "0.location\n"
+                "  Field required [type=missing, input_value={'id': 1}, input_type=dict]\n"
+                "    For further information visit https://errors.pydantic.dev/2.14/v/missing\n"
+                "0.full_name\n"
+                "  Field required [type=missing, input_value={'id': 1}, input_type=dict]\n"
+                "    For further information visit https://errors.pydantic.dev/2.14/v/missing\n"
+                "0.maturity\n"
+                "  Field required [type=missing, input_value={'id': 1}, input_type=dict]\n"
+                "    For further information visit https://errors.pydantic.dev/2.14/v/missing\n"
+                "0.asset_type\n"
+                "  Field required [type=missing, input_value={'id': 1}, input_type=dict]\n"
+                "    For further information visit https://errors.pydantic.dev/2.14/v/missing\n"
+                "0.ticker\n"
+                "  Field required [type=missing, input_value={'id': 1}, input_type=dict]\n"
+                "    For further information visit https://errors.pydantic.dev/2.14/v/missing\n"
+                "0.source\n"
+                "  Field required [type=missing, input_value={'id': 1}, input_type=dict]\n"
+                "    For further information visit https://errors.pydantic.dev/2.14/v/missing"
+            ),
+        }
 
     def test_get_asset_names_success(self):
         """

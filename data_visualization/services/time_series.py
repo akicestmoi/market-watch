@@ -1,13 +1,13 @@
 """Economic display transforms for charts and recap (YTD, vsGDP, MoM/YoY).
 
 Maps publication frequency and indicator display modes onto the generic
-helpers in 'core.services.time_series_calculation'.
+helpers in 'core.services.calculations.time_series'.
 """
 
 from datetime import date
 from typing import NamedTuple
 
-from core.services.time_series_calculation import (
+from core.services.calculations.time_series import (
     TimeSeriesPoint,
     YearToDateStep,
     average_points_by_calendar_year,
@@ -15,10 +15,10 @@ from core.services.time_series_calculation import (
     build_ratio_percent_time_series,
     build_same_period_year_over_year_percent_time_series,
 )
-from core.services.time_series_calculation import (
+from core.services.calculations.time_series import (
     build_year_to_date_cumulative_time_series as build_ytd_cumulative_with_step,
 )
-from core.services.time_series_calculation import (
+from core.services.calculations.time_series import (
     collapse_to_latest_point_per_calendar_year,
     convert_annualized_levels_to_period_amounts,
     scale_value_by_thousand_powers,
@@ -157,7 +157,7 @@ def build_ytd_yoy_time_series(
     return build_same_period_year_over_year_percent_time_series(ytd_points)
 
 
-def _required_observations_for_complete_calendar_year(
+def _get_complete_calendar_year_observation_count(
     period_points: list[TimeSeriesPoint],
 ) -> int | None:
     """Infer 4 (quarterly) or 12 (monthly) complete-year observation counts."""
@@ -211,9 +211,7 @@ def _get_vs_gdp_denominator_context(
     use_calendar_year_average_gdp = (
         outstanding_is_annual_frequency and not outstanding_is_stock and gdp_annualized
     )
-    required_observations = _required_observations_for_complete_calendar_year(
-        gdp_points
-    )
+    required_observations = _get_complete_calendar_year_observation_count(gdp_points)
     if use_calendar_year_gdp:
         matched_gdp_points = sum_points_by_calendar_year(
             gdp_points, required_observations=required_observations

@@ -9,7 +9,7 @@ from urllib.parse import quote
 from django.utils import timezone as dj_timezone
 from pydantic import TypeAdapter
 
-from core.services.cache import get_cached_json, get_redis_client
+from core.services.cache import RedisCacheLogLabel, get_cached_json, get_redis_client
 from market_analysis.llm.config import PROMPT_VERSION
 from market_analysis.llm.schemas import EventType, Sentiment
 from market_analysis.models import ArticleRegionChoices
@@ -133,7 +133,7 @@ def get_cached_analysis(
     wire = get_cached_json(
         _format_analysis_cache_entry_key(reporting_date, source_url),
         _CACHED_ANALYSIS_WIRE_ADAPTER,
-        log_label="Article analysis cache",
+        log_label=RedisCacheLogLabel.ARTICLE_ANALYSIS,
     )
     if wire is None:
         return None

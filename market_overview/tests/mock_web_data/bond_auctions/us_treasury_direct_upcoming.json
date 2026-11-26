@@ -1,0 +1,32 @@
+[
+  {
+    "cusip": "91282CSA0",
+    "type": "Note",
+    "securityType": "Note",
+    "securityTerm": "7-Year",
+    "competitiveAuctionCloseDate": "2026-11-25T00:00:00",
+    "maturityDate": "2033-11-30T00:00:00",
+    "offeringAmount": "44000000000",
+    "floatingRate": "No"
+  },
+  {
+    "cusip": "912797XK8",
+    "type": "Bill",
+    "securityType": "Bill",
+    "securityTerm": "17-Week",
+    "competitiveAuctionCloseDate": "2026-11-25T00:00:00",
+    "maturityDate": "2027-03-30T00:00:00",
+    "offeringAmount": "75000000000",
+    "floatingRate": ""
+  },
+  {
+    "cusip": "912828ZZ9",
+    "type": "Note",
+    "securityType": "Note",
+    "securityTerm": "2-Year",
+    "competitiveAuctionCloseDate": "2026-11-26T00:00:00",
+    "maturityDate": "2028-11-30T00:00:00",
+    "offeringAmount": "60000000000",
+    "floatingRate": "Yes"
+  }
+]

@@ -6,10 +6,13 @@ from collections import defaultdict
 from datetime import date
 from typing import NamedTuple, TypedDict
 
-from pydantic import TypeAdapter
+from pydantic import TypeAdapter, ValidationError
 
 from market_overview.models.common import EquityIndexChoices, LocationChoices
-from market_overview.models.sector_analysis import IndexSubsectorDailyMoveModel
+from market_overview.models.sector_analysis import (
+    IndexSubsectorDailyMoveModel,
+    SingleNameModel,
+)
 from market_overview.services.config import EQUITY_INDEX_BY_LOCATION, SINGLE_NAMES_JSON
 from market_overview.services.scrapers.weights.cac import (
     get_cac_weights_from_whichindex,
@@ -56,29 +59,60 @@ class SingleNameCatalogEntry(TypedDict):
     equity_index: EquityIndexChoices
 
 
+_SINGLE_NAME_CATALOG_JSON_ADAPTER = TypeAdapter(list[SingleNameCatalogEntry])
+
+
+def seed_single_name_catalog_from_json() -> int:
+    """Upsert every entry from 'single_names.json' into the Postgres catalog.
+
+    Returns how many catalog entries were written. After the first seed, edit
+    the database (or re-run this seed) rather than reading the JSON at ingest.
+    """
+    with open(SINGLE_NAMES_JSON) as catalog_file:
+        raw_catalog = json.load(catalog_file)
+    try:
+        catalog_entries = _SINGLE_NAME_CATALOG_JSON_ADAPTER.validate_python(raw_catalog)
+    except ValidationError as exc:
+        raise ValueError(f"Invalid single_names.json: {exc}") from exc
+
+    for catalog_entry in catalog_entries:
+        SingleNameModel.objects.update_or_create(
+            equity_index=catalog_entry["equity_index"],
+            ticker=catalog_entry["ticker"],
+            defaults={
+                "company": catalog_entry["company"],
+                "sector": catalog_entry["sector"],
+                "subsector": catalog_entry["subsector"],
+            },
+        )
+    return len(catalog_entries)
+
+
 def list_single_name_catalog_entries(
     equity_index: EquityIndexChoices | None = None,
 ) -> list[SingleNameCatalogEntry]:
-    """Load single-name catalog entries, optionally filtered to one equity index."""
-    with open(SINGLE_NAMES_JSON) as catalog_file:
-        raw_catalog = json.load(catalog_file)
+    """Load single-name catalog entries from Postgres, optionally one equity index."""
+    catalog_query = SingleNameModel.objects.all().order_by(
+        "equity_index", "sector", "subsector", "company"
+    )
+    if equity_index is not None:
+        catalog_query = catalog_query.filter(equity_index=equity_index)
     catalog_entries = [
         SingleNameCatalogEntry(
-            company=catalog_entry["company"],
-            ticker=catalog_entry["ticker"],
-            sector=catalog_entry["sector"],
-            subsector=catalog_entry["subsector"],
-            equity_index=EquityIndexChoices(catalog_entry["equity_index"]),
+            company=catalog_row.company,
+            ticker=catalog_row.ticker,
+            sector=catalog_row.sector,
+            subsector=catalog_row.subsector,
+            equity_index=EquityIndexChoices(catalog_row.equity_index),
         )
-        for catalog_entry in raw_catalog
+        for catalog_row in catalog_query
     ]
-    if equity_index is None:
-        return catalog_entries
-    return [
-        catalog_entry
-        for catalog_entry in catalog_entries
-        if catalog_entry["equity_index"] == equity_index
-    ]
+    if not catalog_entries:
+        raise ValueError(
+            "Single-name catalog is empty. "
+            "POST /markets/sector-analysis/generate-base-catalog first."
+        )
+    return catalog_entries
 
 
 class SubsectorTopMover(TypedDict):
@@ -350,6 +384,10 @@ def ingest_equity_index_subsector_daily_moves_for_date_range(
         )
         if result is not None:
             results.append(result)
+    # Circular: sector_analysis ↔ data_visualization (page assembly imports helpers).
+    from data_visualization.services.cache import bump_sector_analysis_page_cache
+
+    bump_sector_analysis_page_cache()
     return results
 
 

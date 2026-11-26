@@ -767,6 +767,13 @@ function renderCrossRegionCountryLegend() {
   });
 }
 
+// Multi-series line hover: only the nearest curve point, not every series at that date.
+const NEAREST_POINT_HOVER = {
+  mode: "nearest",
+  intersect: false,
+  axis: "xy",
+};
+
 function getLineChartTooltipCallbacks() {
   return {
     label(context) {
@@ -784,6 +791,13 @@ function getLineChartTooltipCallbacks() {
       }
       return `${context.dataset.label}: ${formattedValue} ${unitLabel}`;
     },
+  };
+}
+
+function getLineChartTooltipOptions() {
+  return {
+    ...NEAREST_POINT_HOVER,
+    callbacks: getLineChartTooltipCallbacks(),
   };
 }
 
@@ -1456,15 +1470,14 @@ function renderChartCard(category, subcategory, slotKey) {
         type: "line",
         data: chartData,
         options: {
+          interaction: { ...NEAREST_POINT_HOVER },
           plugins: {
             legend: {
               // Cross-Region uses the shared country legend under the top toolbar.
               display: !isCrossRegion,
               position: "top",
             },
-            tooltip: {
-              callbacks: getLineChartTooltipCallbacks(),
-            },
+            tooltip: getLineChartTooltipOptions(),
           },
           responsive: true,
           maintainAspectRatio: false,
@@ -1577,14 +1590,13 @@ function renderCompositionLineChart(
     type: "line",
     data: chartData,
     options: {
+      interaction: { ...NEAREST_POINT_HOVER },
       plugins: {
         legend: {
           display: true,
           position: "top",
         },
-        tooltip: {
-          callbacks: getLineChartTooltipCallbacks(),
-        },
+        tooltip: getLineChartTooltipOptions(),
       },
       responsive: true,
       maintainAspectRatio: false,
@@ -2478,13 +2490,12 @@ function renderIndustryProfitabilityLineChart(
     type: "line",
     data: chartData,
     options: {
+      interaction: { ...NEAREST_POINT_HOVER },
       plugins: {
         legend: {
           display: false,
         },
-        tooltip: {
-          callbacks: getLineChartTooltipCallbacks(),
-        },
+        tooltip: getLineChartTooltipOptions(),
       },
       responsive: true,
       maintainAspectRatio: false,
@@ -3289,13 +3300,12 @@ function renderTradeRankingLineChart(panel, canvas, lineData, colorByLabel) {
     type: "line",
     data: chartData,
     options: {
+      interaction: { ...NEAREST_POINT_HOVER },
       plugins: {
         legend: {
           display: false,
         },
-        tooltip: {
-          callbacks: getLineChartTooltipCallbacks(),
-        },
+        tooltip: getLineChartTooltipOptions(),
       },
       responsive: true,
       maintainAspectRatio: false,

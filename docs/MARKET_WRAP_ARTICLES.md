@@ -7,6 +7,24 @@ Dispatch: `SOURCE_SCRAP_MAP` in `market_analysis/services/article_extraction.py`
 Shared helpers: `market_analysis/services/scrapers/common.py`  
 URLs / title cues: `market_analysis/services/config.py`
 
+## Contents
+
+1. [What `reporting_date` means](#what-reporting_date-means)
+2. [Shared pipeline](#shared-pipeline)
+3. [By source](#by-source)
+   1. [Swissinfo — Bloomberg Markets Wrap](#swissinfo--bloomberg-markets-wrap-swissinfo_market_wrap)
+   2. [The Edge — Global Markets](#the-edge--global-markets-the_edge_global_markets)
+   3. [CNBC — Stock Market Daily Recap](#cnbc--stock-market-daily-recap-cnbc_stock_market_daily_recap)
+   4. [Newsquawk — US Market Wrap](#newsquawk--us-market-wrap-newsquawk_us_market_wrap)
+   5. [TBS Bloomberg — 米国市況 / 日本市況](#tbs-bloomberg--米国市況--日本市況-tbs_us_markets--tbs_japan_markets)
+   6. [Tokyo Closing Bell](#tokyo-closing-bell-tokyo_closing_bell)
+   7. [Boursier — Clôture Paris](#boursier--clôture-paris-boursier_cloture_paris)
+   8. [Boursorama](#boursorama-boursorama)
+   9. [Zonebourse](#zonebourse-zonebourse)
+4. [Quick reference](#quick-reference)
+
+---
+
 ## What `reporting_date` means
 
 `reporting_date` is the **market session day** the recap is about (usually the Market Watch as-of / previous business day), not “when the HTML page was generated” and not always the publisher’s local calendar day.

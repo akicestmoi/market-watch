@@ -7,6 +7,10 @@ from market_overview.views.assets import (
     GenerateBaseAssetsDataView,
     GetAssetNamesView,
 )
+from market_overview.views.bond_auctions import (
+    GetBondAuctionsView,
+    IngestBondAuctionsView,
+)
 from market_overview.views.earnings import (
     GetEarningsWatchlistView,
     IngestEarningsWatchlistView,
@@ -25,6 +29,7 @@ from market_overview.views.market_prices import (
     MarkAsHolidayView,
 )
 from market_overview.views.sector_analysis import (
+    GenerateBaseSingleNameCatalogView,
     GetSectorAnalysisView,
     IngestSectorAnalysisView,
 )
@@ -47,9 +52,15 @@ urlpatterns = [
     path("prices/mark-as-holiday", MarkAsHolidayView.as_view()),
     path("holidays/ingest", IngestHolidaysView.as_view()),
     path("holidays", HolidaysDetailsView.as_view()),
+    path(
+        "sector-analysis/generate-base-catalog",
+        GenerateBaseSingleNameCatalogView.as_view(),
+    ),
     path("sector-analysis/ingest", IngestSectorAnalysisView.as_view()),
     path("sector-analysis", GetSectorAnalysisView.as_view()),
     path("earnings/ingest", IngestEarningsWatchlistView.as_view()),
     path("earnings/refresh", RefreshEarningsWatchlistView.as_view()),
     path("earnings", GetEarningsWatchlistView.as_view()),
+    path("bond-auctions/ingest", IngestBondAuctionsView.as_view()),
+    path("bond-auctions", GetBondAuctionsView.as_view()),
 ]

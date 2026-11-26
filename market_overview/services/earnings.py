@@ -13,6 +13,7 @@ from core.services.calendar import get_market_watch_as_of_date
 from market_overview.models.common import EquityIndexChoices, LocationChoices
 from market_overview.models.earnings import EarningsWatchlistModel
 from market_overview.services.cache import (
+    bump_earnings_watchlist_companies_cache,
     get_cached_earnings_watchlist_companies,
     set_cached_earnings_watchlist_companies,
 )
@@ -231,7 +232,7 @@ def list_earnings_watchlist_companies_for_location(
 ) -> list[EarningsWatchlistCompany]:
     """Return stored watchlist companies for one region (GET / domain lookup).
 
-    Results are Redis-cached and versioned by earnings-watchlist table state.
+    Results are Redis-cached; ingest and refresh bump the cache version on write.
     """
     cached = get_cached_earnings_watchlist_companies(
         location,
@@ -751,7 +752,7 @@ def _run_earnings_watchlist_update(
 ) -> EarningsWatchlistRunResult:
     """Run a Yahoo earnings pass and a weight refresh for one update mode."""
     effective_as_of = as_of or get_market_watch_as_of_date()
-    return _get_earnings_watchlist_run_result(
+    run_result = _get_earnings_watchlist_run_result(
         effective_as_of,
         _update_earnings_watchlist_companies_from_yahoo(
             effective_as_of,
@@ -760,6 +761,12 @@ def _run_earnings_watchlist_update(
         ),
         _refresh_earnings_watchlist_weights(effective_as_of, equity_index),
     )
+    # Circular: earnings ↔ data_visualization (page assembly imports earnings helpers).
+    from data_visualization.services.cache import bump_sector_analysis_page_cache
+
+    bump_earnings_watchlist_companies_cache()
+    bump_sector_analysis_page_cache()
+    return run_result
 
 
 def refresh_earnings_watchlist(

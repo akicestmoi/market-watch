@@ -1,9 +1,58 @@
 // Central Banks Recap JavaScript
 
-document.addEventListener("DOMContentLoaded", function() {
-  if (window.ComparisonPeriod) {
-    window.ComparisonPeriod.initializeComparisonPeriodSelect();
+function submitHeaderDateForm() {
+  const form = document.querySelector(".header-date-form");
+  if (form) {
+    form.submit();
   }
+}
+
+function initializeLastButton() {
+  const lastBtn = document.getElementById("lastBtn");
+  if (!lastBtn || !window.defaultReferenceDate) {
+    return;
+  }
+  lastBtn.addEventListener("click", () => {
+    const referenceDateInput = document.getElementById("reference_date");
+    const previousDateInput = document.getElementById("previous_date");
+    if (!referenceDateInput) {
+      return;
+    }
+    if (window.ComparisonPeriod) {
+      window.ComparisonPeriod.setSelectedPeriod(
+        window.ComparisonPeriod.PERIOD_DAY,
+      );
+    }
+    referenceDateInput.value = window.defaultReferenceDate;
+    if (previousDateInput) {
+      previousDateInput.value =
+        window.defaultPreviousDate ||
+        (window.ComparisonPeriod &&
+          window.ComparisonPeriod.previousBusinessDayIso &&
+          window.ComparisonPeriod.previousBusinessDayIso(
+            window.defaultReferenceDate,
+          )) ||
+        previousDateInput.value;
+    }
+    submitHeaderDateForm();
+  });
+}
+
+function initializeComparisonPeriod() {
+  if (!window.ComparisonPeriod) {
+    return;
+  }
+  window.ComparisonPeriod.initializeComparisonPeriodSelect({
+    formSelector: ".header-date-form",
+  });
+  window.ComparisonPeriod.initializeRecapDateInputs({
+    formSelector: ".header-date-form",
+  });
+}
+
+document.addEventListener("DOMContentLoaded", function() {
+  initializeComparisonPeriod();
+  initializeLastButton();
 
   // Highlight max and second max values in probability matrix
   highlightProbabilityMatrix();
@@ -76,4 +125,3 @@ function calculateProbabilityDiffs() {
     });
   });
 }
-

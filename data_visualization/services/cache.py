@@ -5,23 +5,26 @@ from datetime import date
 from enum import Enum
 from typing import TypeVar
 
-from django.db.models import Count, Max
 from pydantic import TypeAdapter
 
-from core.services.cache import UI_CACHE_TTL_SECONDS, get_cached_json, set_cached_json
-from economic_overview.models.economic_indicators import (
-    EconomicDataModel,
-    EconomicIndicatorInformationModel,
+from core.services.cache import (
+    UI_CACHE_TTL_SECONDS,
+    RedisCacheLogLabel,
+    bump_redis_cache_version,
+    delete_redis_keys_with_prefix,
+    get_cached_json,
+    get_redis_cache_version,
+    set_cached_json,
 )
 from market_overview.models.common import LocationChoices
-from market_overview.models.earnings import EarningsWatchlistModel
-from market_overview.models.sector_analysis import IndexSubsectorDailyMoveModel
 
 _ECONOMIC_KEY_PREFIX = "data_visualization:economic_display"
+_ECONOMIC_VERSION_KEY = f"{_ECONOMIC_KEY_PREFIX}:version"
 _SECTOR_ANALYSIS_KEY_PREFIX = "data_visualization:sector_analysis_page"
+_SECTOR_ANALYSIS_VERSION_KEY = f"{_SECTOR_ANALYSIS_KEY_PREFIX}:version"
 _TTL_SECONDS = UI_CACHE_TTL_SECONDS
-_ECONOMIC_LOG_LABEL = "Economic display cache"
-_SECTOR_ANALYSIS_LOG_LABEL = "Sector analysis page cache"
+_ECONOMIC_LOG_LABEL = RedisCacheLogLabel.ECONOMIC_DISPLAY
+_SECTOR_ANALYSIS_LOG_LABEL = RedisCacheLogLabel.SECTOR_ANALYSIS_PAGE
 
 T = TypeVar("T")
 
@@ -34,35 +37,21 @@ class EconomicDisplayCacheType(str, Enum):
 
 
 def get_cache_version_for_economic_display() -> str:
-    """Build a cache version stamp from indicator / economic-data table state.
+    """Return the Redis version stamp for economic display payloads.
 
-    When economic data is ingested or indicators are reseeded, the stamp changes
-    and old Redis keys miss without an explicit invalidate call. Code-only
-    payload shape changes rely on the normal TTL instead.
+    Ingest paths bump this stamp (and drop old payload keys) so pages miss
+    stale entries without scanning economic tables on every read.
     """
-    economic_data_stats = EconomicDataModel.objects.aggregate(
-        value_count=Count("id"),
-        latest_id=Max("id"),
-        latest_modified=Max("last_modified"),
-    )
-    indicator_stats = EconomicIndicatorInformationModel.objects.aggregate(
-        indicator_count=Count("id"),
-        latest_modified=Max("last_modified"),
-    )
-    latest_modified = economic_data_stats["latest_modified"]
-    latest_token = (
-        latest_modified.isoformat() if latest_modified is not None else "none"
-    )
-    indicator_modified = indicator_stats["latest_modified"]
-    indicator_modified_token = (
-        indicator_modified.isoformat() if indicator_modified is not None else "none"
-    )
-    latest_id = economic_data_stats["latest_id"]
-    return (
-        f"ind{indicator_stats['indicator_count']}:"
-        f"indmod{indicator_modified_token}:"
-        f"vals{economic_data_stats['value_count']}:"
-        f"id{latest_id or 0}:{latest_token}"
+    return get_redis_cache_version(_ECONOMIC_VERSION_KEY, log_label=_ECONOMIC_LOG_LABEL)
+
+
+def bump_economic_display_cache() -> None:
+    """Bump the economic display version and delete cached payload keys."""
+    bump_redis_cache_version(_ECONOMIC_VERSION_KEY, log_label=_ECONOMIC_LOG_LABEL)
+    delete_redis_keys_with_prefix(
+        _ECONOMIC_KEY_PREFIX,
+        keep_keys=frozenset({_ECONOMIC_VERSION_KEY}),
+        log_label=_ECONOMIC_LOG_LABEL,
     )
 
 
@@ -103,38 +92,25 @@ def set_cached_economic_display(
 
 
 def get_cache_version_for_sector_analysis_page() -> str:
-    """Build a cache version stamp from sector-move / earnings table state.
+    """Return the Redis version stamp for sector-analysis page payloads.
 
-    When ingestion upserts moves or the earnings watchlist changes, the stamp
-    changes and old Redis keys miss without an explicit invalidate call.
+    Sector-move and earnings ingest bump this stamp so pages miss stale
+    entries without aggregating move / watchlist tables on every read.
     """
-    move_stats = IndexSubsectorDailyMoveModel.objects.aggregate(
-        move_count=Count("id"),
-        latest_id=Max("id"),
-        latest_date=Max("date"),
-        latest_modified=Max("last_modified"),
+    return get_redis_cache_version(
+        _SECTOR_ANALYSIS_VERSION_KEY, log_label=_SECTOR_ANALYSIS_LOG_LABEL
     )
-    earnings_stats = EarningsWatchlistModel.objects.aggregate(
-        watchlist_count=Count("id"),
-        latest_modified=Max("last_modified"),
+
+
+def bump_sector_analysis_page_cache() -> None:
+    """Bump the sector-analysis page version and delete cached payload keys."""
+    bump_redis_cache_version(
+        _SECTOR_ANALYSIS_VERSION_KEY, log_label=_SECTOR_ANALYSIS_LOG_LABEL
     )
-    move_modified = move_stats["latest_modified"]
-    move_modified_token = (
-        move_modified.isoformat() if move_modified is not None else "none"
-    )
-    latest_date = move_stats["latest_date"]
-    latest_date_token = latest_date.isoformat() if latest_date is not None else "none"
-    earnings_modified = earnings_stats["latest_modified"]
-    earnings_modified_token = (
-        earnings_modified.isoformat() if earnings_modified is not None else "none"
-    )
-    return (
-        f"moves{move_stats['move_count']}:"
-        f"id{move_stats['latest_id'] or 0}:"
-        f"date{latest_date_token}:"
-        f"mod{move_modified_token}:"
-        f"earn{earnings_stats['watchlist_count']}:"
-        f"earnmod{earnings_modified_token}"
+    delete_redis_keys_with_prefix(
+        _SECTOR_ANALYSIS_KEY_PREFIX,
+        keep_keys=frozenset({_SECTOR_ANALYSIS_VERSION_KEY}),
+        log_label=_SECTOR_ANALYSIS_LOG_LABEL,
     )
 
 

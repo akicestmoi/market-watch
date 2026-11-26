@@ -2,6 +2,14 @@
 
 This document lists all external data sources used in the Market Watch project, organized by category.
 
+## Contents
+
+1. [Price Data Sources](#price-data-sources)
+2. [Economic Data Sources](#economic-data-sources)
+3. [Market-wrap news scrapers](#market-wrap-news-scrapers)
+
+---
+
 ## Price Data Sources
 
 ### - Yahoo Finance

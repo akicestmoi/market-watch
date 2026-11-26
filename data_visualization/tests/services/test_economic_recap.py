@@ -6,6 +6,7 @@ from unittest.mock import patch
 from django.test import SimpleTestCase, TestCase
 from freezegun import freeze_time
 
+from data_visualization.services.cache import bump_economic_display_cache
 from data_visualization.services.economic_recap.final_data import (
     get_economic_recap_data,
 )
@@ -54,6 +55,9 @@ class TestEconomicRecapServices(TestCase):
 
     def setUp(self):
         """Set up test fixtures."""
+        bump_economic_display_cache()
+        EconomicDataModel.objects.all().delete()
+        EconomicIndicatorInformationModel.objects.all().delete()
         self.indicator = EconomicIndicatorInformationModel.objects.create(
             id=1,
             location=EconomicDataLocationChoices.FR,

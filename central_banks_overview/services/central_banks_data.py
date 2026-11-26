@@ -14,12 +14,13 @@ from central_banks_overview.models import (
     CentralBankDataModel,
     CentralBankMeetingModel,
 )
+from central_banks_overview.services.cache import bump_probability_matrix_cache
 from central_banks_overview.services.config import CENTRAL_BANKS_DATA_JSON
-from core.services.calendar import convert_to_display_timezone
-from core.services.time_series_calculation import (
+from core.services.calculations.time_series import (
     ValueChangeType,
     calculate_value_change,
 )
+from core.services.calendar import convert_to_display_timezone
 from market_overview.models.market_prices import PriceSourceChoices
 from market_overview.services.scrapers.common import ScrapingResult
 from market_overview.services.scrapers.global_rates import scrap_from_global_rates
@@ -155,6 +156,7 @@ def ingest_central_bank_data(
                 data_name=series_info["full_name"], date=date_to_ingest
             )
         )
+    bump_probability_matrix_cache()
     return central_bank_data_updated
 
 

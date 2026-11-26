@@ -4,9 +4,10 @@ import logging
 from collections.abc import Hashable
 from datetime import date, datetime
 from io import BytesIO
-from typing import Literal, TypedDict
+from typing import Literal, NamedTuple, TypedDict
 
 import pandas as pd
+from django.utils import timezone
 
 import core.services.orm as core_services
 from central_banks_overview.models import (
@@ -14,6 +15,7 @@ from central_banks_overview.models import (
     StirFuturesModel,
     StirFuturesPriceUpdateLogModel,
 )
+from central_banks_overview.services.cache import bump_probability_matrix_cache
 from central_banks_overview.services.scrapers.common import StirFutures
 from central_banks_overview.services.scrapers.fedfunds_futures import (
     get_fedfunds_futures_prices,
@@ -60,39 +62,123 @@ def extract_all_stir_futures_prices(price_date: date) -> list[StirFutures]:
     return stir_futures_prices
 
 
+class _StirFuturesIdentity(NamedTuple):
+    """Natural key used to match scraped STIR contracts to stored prices."""
+
+    central_bank: str
+    full_name: str
+    price_date: date
+    short_name: str
+    maturity: str | None
+    first_accrual_date: date | None
+    last_accrual_date: date | None
+    source: str
+
+
+def _get_stir_futures_identity(stir_future_price: StirFutures) -> _StirFuturesIdentity:
+    """Build the natural key for one scraped STIR futures price."""
+    return _StirFuturesIdentity(
+        central_bank=stir_future_price["central_bank"],
+        full_name=stir_future_price["full_name"],
+        price_date=stir_future_price["date"],
+        short_name=stir_future_price["short_name"],
+        maturity=stir_future_price["maturity"],
+        first_accrual_date=stir_future_price["first_accrual_date"],
+        last_accrual_date=stir_future_price["last_accrual_date"],
+        source=stir_future_price["source"],
+    )
+
+
+def _get_stir_futures_identity_from_model(
+    stir_futures: StirFuturesModel,
+) -> _StirFuturesIdentity:
+    """Build the natural key for one stored STIR futures price."""
+    return _StirFuturesIdentity(
+        central_bank=stir_futures.central_bank,
+        full_name=stir_futures.full_name,
+        price_date=stir_futures.date,
+        short_name=stir_futures.short_name,
+        maturity=stir_futures.maturity,
+        first_accrual_date=stir_futures.first_accrual_date,
+        last_accrual_date=stir_futures.last_accrual_date,
+        source=stir_futures.source,
+    )
+
+
+def _list_existing_stir_futures_by_identity(
+    stir_futures_prices: list[StirFutures],
+) -> dict[_StirFuturesIdentity, StirFuturesModel]:
+    """Load stored STIR prices that may match 'stir_futures_prices' identities."""
+    if not stir_futures_prices:
+        return {}
+    price_dates = {
+        stir_future_price["date"] for stir_future_price in stir_futures_prices
+    }
+    short_names = {
+        stir_future_price["short_name"] for stir_future_price in stir_futures_prices
+    }
+    return {
+        _get_stir_futures_identity_from_model(stir_futures): stir_futures
+        for stir_futures in StirFuturesModel.objects.filter(
+            date__in=price_dates,
+            short_name__in=short_names,
+        )
+    }
+
+
 def ingest_stir_futures_prices(
     stir_futures_prices: list[StirFutures],
 ) -> list[StirFutures]:
-    """Ingest Stir Futures Prices."""
+    """Ingest STIR futures prices with one prefetch plus bulk create/update.
+
+    Automated scrapes skip per-row change logs; manual CSV bulk updates still
+    use 'update_with_logs'.
+    """
+    existing_by_identity = _list_existing_stir_futures_by_identity(stir_futures_prices)
+    now = timezone.now()
+    stir_futures_to_create: list[StirFuturesModel] = []
+    stir_futures_to_update: list[StirFuturesModel] = []
     stir_futures_updated: list[StirFutures] = []
     for stir_future_price in stir_futures_prices:
-        date = stir_future_price["date"]
-        maturity = stir_future_price["maturity"]
-        name = stir_future_price["short_name"]
+        identity = _get_stir_futures_identity(stir_future_price)
         price = stir_future_price["price"]
-        core_services.upsert_with_logs(
-            model=StirFuturesModel,
-            log_model=StirFuturesPriceUpdateLogModel,
-            lookup_kwargs={
-                "central_bank": stir_future_price["central_bank"],
-                "full_name": stir_future_price["full_name"],
-                "date": date,
-                "short_name": name,
-                "maturity": maturity,
-                "first_accrual_date": stir_future_price["first_accrual_date"],
-                "last_accrual_date": stir_future_price["last_accrual_date"],
-                "source": stir_future_price["source"],
-            },
-            updates={
-                "logs": f"Automated price update on {name} of maturity: {maturity} to price: {price}.",
-                "price": price,
-                "comment": stir_future_price["comment"],
-            },
-            logging_on_fields=["price"],
-            none_skip_fields=["price"],
-        )
+        comment = stir_future_price["comment"]
+        existing_stir_futures = existing_by_identity.get(identity)
+        if existing_stir_futures is None:
+            stir_futures_to_create.append(
+                StirFuturesModel(
+                    central_bank=identity.central_bank,
+                    full_name=identity.full_name,
+                    date=identity.price_date,
+                    short_name=identity.short_name,
+                    maturity=identity.maturity,
+                    first_accrual_date=identity.first_accrual_date,
+                    last_accrual_date=identity.last_accrual_date,
+                    source=identity.source,
+                    price=price,
+                    comment=comment,
+                )
+            )
+        elif price is None and existing_stir_futures.price is not None:
+            # Same guard as none_skip_fields=["price"] on the old logged upsert.
+            continue
+        elif existing_stir_futures.price != price or (
+            existing_stir_futures.comment or None
+        ) != (comment or None):
+            existing_stir_futures.price = price
+            existing_stir_futures.comment = comment
+            existing_stir_futures.last_modified = now
+            stir_futures_to_update.append(existing_stir_futures)
         if price:
             stir_futures_updated.append(stir_future_price)
+    if stir_futures_to_create:
+        StirFuturesModel.objects.bulk_create(stir_futures_to_create)
+    if stir_futures_to_update:
+        StirFuturesModel.objects.bulk_update(
+            stir_futures_to_update,
+            ["price", "comment", "last_modified"],
+        )
+    bump_probability_matrix_cache()
     return stir_futures_updated
 
 
@@ -111,6 +197,7 @@ def delete_stir_futures_prices(ids: list[int]) -> int:
     futures_queryset = StirFuturesModel.objects.filter(pk__in=ids)
     deleted_count = futures_queryset.count()
     futures_queryset.delete()
+    bump_probability_matrix_cache()
     return deleted_count
 
 
@@ -148,6 +235,7 @@ def bulk_update_futures_prices(
                 none_skip_fields=["price"],
             )
         )
+    bump_probability_matrix_cache()
     return updated_futures
 
 
@@ -199,3 +287,4 @@ def delete_stir_futures_prices_before_date(
     StirFuturesModel.objects.filter(
         central_bank=central_bank, date__lt=price_date
     ).delete()
+    bump_probability_matrix_cache()

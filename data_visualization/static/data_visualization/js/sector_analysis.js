@@ -28,20 +28,33 @@ const PERFORMERS_HISTORY_PALETTE = [
   "rgb(8, 145, 178)",
 ];
 
-// Historical sector performance — cyan family.
-const HISTORICAL_LINE_PALETTE = [
-  "rgb(6, 182, 212)",
-  "rgb(8, 145, 178)",
-  "rgb(14, 116, 144)",
-  "rgb(34, 211, 238)",
-  "rgb(22, 78, 99)",
-  "rgb(103, 232, 249)",
-  "rgb(21, 94, 117)",
-  "rgb(165, 243, 252)",
-  "rgb(7, 89, 133)",
-  "rgb(56, 189, 248)",
-  "rgb(12, 74, 110)",
-];
+// Historical sector performance — golden-angle hues + alternating lightness
+// so neighboring series stay far apart on the wheel.
+const HISTORICAL_LINE_PALETTE = (() => {
+  const colors = [];
+  const seriesCount = 24;
+  for (let index = 0; index < seriesCount; index += 1) {
+    const hue = (index * 137.508) % 360;
+    const saturation = index % 2 === 0 ? 90 : 72;
+    const lightness = [38, 52, 32][index % 3];
+    colors.push(`hsl(${hue.toFixed(1)} ${saturation}% ${lightness}%)`);
+  }
+  return colors;
+})();
+
+// Multi-series line hover near a curve (tooltip without needing the exact point).
+const NEAREST_POINT_HOVER = {
+  mode: "nearest",
+  intersect: false,
+  axis: "xy",
+};
+
+// Tooltip only when the cursor is on a drawn point (Historical Performance).
+const POINT_INTERSECT_HOVER = {
+  mode: "nearest",
+  intersect: true,
+  axis: "xy",
+};
 
 const SECTOR_PERFORMERS_COUNT = 3;
 const PERFORMERS_PERIOD_WEEK = "week";
@@ -52,7 +65,7 @@ const PERFORMERS_PERIOD_OPTIONS = [
   { value: PERFORMERS_PERIOD_WEEK, label: "Week" },
   { value: PERFORMERS_PERIOD_MONTH, label: "Month" },
   { value: PERFORMERS_PERIOD_YTD, label: "YTD" },
-  { value: PERFORMERS_PERIOD_CUSTOM, label: "Period" },
+  { value: PERFORMERS_PERIOD_CUSTOM, label: "Custom" },
 ];
 
 const chartInstances = [];
@@ -481,6 +494,8 @@ function buildLineDatasetStyle(sectorName, index, palette) {
     tension: 0.3,
     fill: false,
     pointRadius: 3,
+    pointHoverRadius: 5,
+    pointHitRadius: 6,
   };
 }
 
@@ -1027,13 +1042,14 @@ function renderPerformersHistoryChart(canvas, windowPoints, sectorNames, startDa
       responsive: true,
       maintainAspectRatio: false,
       resizeDelay: 50,
-      interaction: { mode: "index", intersect: false },
+      interaction: { ...NEAREST_POINT_HOVER },
       plugins: {
         legend: {
           display: true,
           position: "bottom",
           labels: { boxWidth: 10, font: { size: 10 } },
         },
+        tooltip: { ...NEAREST_POINT_HOVER },
       },
       scales: {
         x: { ticks: { maxTicksLimit: 6 } },
@@ -1136,13 +1152,14 @@ function refreshHistoricalLineChart(sectorNames) {
         responsive: true,
         maintainAspectRatio: false,
         resizeDelay: 50,
-        interaction: { mode: "index", intersect: false },
+        interaction: { ...POINT_INTERSECT_HOVER },
         plugins: {
           legend: {
             display: true,
             position: "bottom",
             labels: { boxWidth: 10, font: { size: 10 } },
           },
+          tooltip: { ...POINT_INTERSECT_HOVER },
         },
         scales: {
           x: { ticks: { maxTicksLimit: 6 } },
@@ -1189,7 +1206,7 @@ function createPeriodControls(activePeriod, customStart, onChange, options = {})
 
   const select = document.createElement("select");
   select.className = "sector-analysis-chart-select";
-  select.setAttribute("aria-label", "Period");
+  select.setAttribute("aria-label", "Window");
   PERFORMERS_PERIOD_OPTIONS.forEach((option) => {
     const optionNode = document.createElement("option");
     optionNode.value = option.value;
@@ -1201,15 +1218,13 @@ function createPeriodControls(activePeriod, customStart, onChange, options = {})
   const dateInput = document.createElement("input");
   dateInput.type = "date";
   dateInput.className = "sector-analysis-chart-select";
-  dateInput.setAttribute("aria-label", "Period start date");
+  dateInput.setAttribute("aria-label", "Custom start date");
   if (pageAsOfDate) {
     dateInput.max = pageAsOfDate;
   }
   // Mirror the active preset window (YTD/Week/Month) in the date field.
   dateInput.value = resolveDisplayedPeriodStart(activePeriod, customStart);
-  if (!alwaysShowDate) {
-    dateInput.hidden = activePeriod !== PERFORMERS_PERIOD_CUSTOM;
-  }
+  dateInput.hidden = !alwaysShowDate && activePeriod !== PERFORMERS_PERIOD_CUSTOM;
 
   const emitChange = () => {
     onChange({
@@ -1229,9 +1244,12 @@ function createPeriodControls(activePeriod, customStart, onChange, options = {})
     emitChange();
   });
   dateInput.addEventListener("change", () => {
-    // Picking a start date selects the free Period window.
+    // Picking a start date selects the free Custom window.
     if (select.value !== PERFORMERS_PERIOD_CUSTOM) {
       select.value = PERFORMERS_PERIOD_CUSTOM;
+    }
+    if (!alwaysShowDate) {
+      dateInput.hidden = false;
     }
     emitChange();
   });
@@ -1535,7 +1553,6 @@ function createPerformersBarCard() {
       performersBarCustomStart = customStart;
       refreshPerformersBarChart();
     },
-    { alwaysShowDate: true },
   );
   cardParts.header.appendChild(createHeaderControlsRow(periodControls.controls));
   return { ...cardParts, periodControls };
@@ -1570,7 +1587,6 @@ function createPerformersHistoryCard() {
       performersHistoryCustomStart = customStart;
       refreshPerformersHistoryChart();
     },
-    { alwaysShowDate: true },
   );
   cardParts.header.appendChild(
     createHeaderControlsRow(modeSelect, periodControls.controls),
@@ -2369,6 +2385,13 @@ function initializeRegionButtons() {
   });
 }
 
+function submitSectorAnalysisDateForm() {
+  const form = document.getElementById("sector-analysis-date-form");
+  if (form) {
+    form.submit();
+  }
+}
+
 function initializeLastButton() {
   const lastBtn = document.getElementById("lastBtn");
   if (!lastBtn || !window.defaultReferenceDate) {
@@ -2376,14 +2399,27 @@ function initializeLastButton() {
   }
   lastBtn.addEventListener("click", function onLastClick() {
     const referenceDateInput = document.getElementById("reference_date");
-    const form = document.getElementById("sector-analysis-date-form");
-    if (referenceDateInput && form) {
+    if (referenceDateInput) {
       referenceDateInput.value = window.defaultReferenceDate;
-      form.submit();
+      submitSectorAnalysisDateForm();
     }
+  });
+}
+
+function initializeDateAutoSubmit() {
+  const referenceDateInput = document.getElementById("reference_date");
+  if (!referenceDateInput) {
+    return;
+  }
+  referenceDateInput.addEventListener("change", () => {
+    if (!referenceDateInput.value) {
+      return;
+    }
+    submitSectorAnalysisDateForm();
   });
 }
 
 initializeRegionButtons();
 initializeLastButton();
+initializeDateAutoSubmit();
 renderPage(SECTOR_ANALYSIS_DATA);

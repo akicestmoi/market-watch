@@ -97,6 +97,8 @@ When an app fetches third-party HTTP / HTML / file payloads for ingestion, put *
 
 Public scraper entry points are verb-led and **without** a leading `_` when imported from other service modules (e.g. `get_data_from_insee`). Module-private parse helpers keep `_`.
 
+**Exception — market holidays stay in `market_overview/services/holidays.py`.** The Nager.Date HTTP fetch + JSON parse for public holidays lives in that domain service on purpose (ingest + query helpers together). Do **not** move it under `services/scrapers/` and do **not** treat it as a scrapers-layout violation.
+
 ### Static config lives in `<app>/services/config.py`
 
 App-wide **static** values used by services — URLs, timeouts, series/ticker maps, release-id tables, layout constants, frozen dataclass / TypedDict templates — belong in **`<app>/services/config.py`**, not scattered as globals across service modules. Import them from there.
@@ -365,7 +367,7 @@ def get_publication_datetime_on_date(publication_schedule, as_of) -> datetime | 
 def change_triplet_values_for_mode(...) -> _IndicatorValueTriplet: ...
 ```
 
-Exceptions: well-known callables expected by a framework (e.g. Django `save`, `__str__`), `@property` getters that read as attributes, and **`data_visualization` HTML page callables wired in `data_visualization/urls.py`** (keep the existing `…_view` noun form, e.g. `sector_analysis_view`, `market_recap_view` — do not rename them to verb-led names).
+Exceptions: well-known callables expected by a framework (e.g. Django `save`, `__str__`), `@property` getters that read as attributes, **`TextChoices` / `IntegerChoices` classmethods such as `ordered()`** that read as choice-set attributes, and **`data_visualization` HTML page callables wired in `data_visualization/urls.py`** (keep the existing `…_view` noun form, e.g. `sector_analysis_view`, `market_recap_view` — do not rename them to verb-led names).
 
 ### Variables and parameters are explicit
 

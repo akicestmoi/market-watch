@@ -17,6 +17,12 @@
                         aria-pressed="true">
                         Earnings
                     </button>
+                    <button type="button"
+                        class="upcoming-event-type-toggle active"
+                        data-event-type="auction"
+                        aria-pressed="true">
+                        Bond Auctions
+                    </button>
                 </div>
                 {% if upcoming_weeks|length > 2 %}
                 <div class="upcoming-week-pager" id="upcomingWeekPager">
@@ -56,7 +62,7 @@
                             <div class="upcoming-day-releases">
                                 {% for event in day.events %}
                                 {% if not event.is_holiday %}
-                                <div class="upcoming-event-row{% if event.event_type == 'earnings' %} is-earnings{% endif %}"
+                                <div class="upcoming-event-row{% if event.event_type == 'earnings' %} is-earnings{% elif event.event_type == 'auction' %} is-auction{% endif %}"
                                     data-event-type="{{ event.event_type.value }}">
                                     <span class="upcoming-event-time">{{ event.time_str }}</span>
                                     <span class="upcoming-event-location" data-location="{{ event.location }}"></span>

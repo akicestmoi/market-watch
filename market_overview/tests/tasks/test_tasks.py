@@ -3,6 +3,7 @@
 from datetime import date, datetime, timezone
 from unittest.mock import MagicMock, patch
 
+import pytest
 from django.test import TestCase
 from freezegun import freeze_time
 
@@ -201,18 +202,13 @@ class TestScheduledMarketDataIngestion(TestCase):
         """
         GIVEN an error occurs during scraping
         WHEN scheduled_market_data_ingestion is called
-        THEN the task should return an error status
+        THEN the exception is re-raised so Celery marks the task as FAILURE
         """
         mock_lock.return_value = _mock_ingestion_lock()
-        price_date = date(2025, 12, 12)
         mock_get_market_data.side_effect = Exception("Network error")
 
-        result = tasks.scheduled_market_data_ingestion(two_bdays_ago=False)
-        assert result == {
-            "status": "error",
-            "message": "Error: Network error",
-            "date": price_date.isoformat(),
-        }
+        with pytest.raises(Exception, match="Network error"):
+            tasks.scheduled_market_data_ingestion(two_bdays_ago=False)
         mock_schedule_analysis.assert_not_called()
 
     @freeze_time("2025-12-15")
@@ -384,17 +380,12 @@ class TestScheduledPriceUpdateLogsCleanup(TestCase):
         """
         GIVEN an error occurs during log cleanup
         WHEN scheduled_price_update_logs_cleanup is called
-        THEN the task should return an error status
+        THEN the exception is re-raised so Celery marks the task as FAILURE
         """
-        logs_date = date(2025, 11, 1)
         mock_delete.side_effect = Exception("Database error")
 
-        result = tasks.scheduled_price_update_logs_cleanup()
-        assert result == {
-            "date": logs_date.isoformat(),
-            "message": "Error: Database error",
-            "status": "error",
-        }
+        with pytest.raises(Exception, match="Database error"):
+            tasks.scheduled_price_update_logs_cleanup()
 
 
 class TestScheduledHolidaysIngestion(TestCase):
@@ -477,11 +468,9 @@ class TestScheduledHolidaysIngestion(TestCase):
         """
         GIVEN an error occurs during holidays scraping
         WHEN scheduled_holidays_ingestion is called
-        THEN the task should return an error status
+        THEN the exception is re-raised so Celery marks the task as FAILURE
         """
         mock_requests_get.side_effect = Exception("API error")
 
-        result = tasks.scheduled_holidays_ingestion()
-
-        assert result["status"] == "error"
-        assert "Error: API error" in result["message"]
+        with pytest.raises(Exception, match="API error"):
+            tasks.scheduled_holidays_ingestion()

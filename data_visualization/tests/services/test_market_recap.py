@@ -11,12 +11,16 @@ from central_banks_overview.models import (
     CentralBankMeetingModel,
 )
 from data_visualization.services.config import FX_MATRIX_ORDER
-from data_visualization.services.market_recap import (
-    _DayEvent,
-    _DayEventChangeClass,
-    _get_day_earnings_events,
-    format_market_prices_for_recap_display,
+from data_visualization.services.market_recap.common import (
+    DayEvent,
+    DayEventChangeClass,
+)
+from data_visualization.services.market_recap.day_events_recap import (
     get_day_events_grouped_by_location,
+)
+from data_visualization.services.market_recap.earnings import get_day_earnings_events
+from data_visualization.services.market_recap.prices import (
+    format_market_prices_for_recap_display,
     get_fx_prices_matrix,
 )
 from economic_overview.models.common import (
@@ -32,8 +36,15 @@ from economic_overview.models.economic_indicators import (
     EconomicIndicatorInformationModel,
     EconomicPublicationFrequencyChoices,
     IndicatorDisplayModeChoices,
+    IndicatorMeasureTypeChoices,
 )
 from economic_overview.models.publication import PublicationScheduleModel
+from market_overview.models.bond_auctions import (
+    BondAuctionBondTypeChoices,
+    BondAuctionModel,
+    BondAuctionStatusChoices,
+    BondAuctionTenorBucketChoices,
+)
 from market_overview.models.common import EquityIndexChoices, LocationChoices
 from market_overview.models.earnings import EarningsWatchlistModel
 from market_overview.models.market_prices import (
@@ -660,7 +671,7 @@ class TestDayEvents(TestCase):
                         "value": "",
                         "previous": "",
                         "change": "",
-                        "change_class": _DayEventChangeClass.NONE,
+                        "change_class": DayEventChangeClass.NONE,
                         "is_holiday": True,
                     },
                     {
@@ -670,7 +681,7 @@ class TestDayEvents(TestCase):
                         "value": "3.20",
                         "previous": "3.00",
                         "change": "+0.20",
-                        "change_class": _DayEventChangeClass.POSITIVE,
+                        "change_class": DayEventChangeClass.POSITIVE,
                         "is_holiday": False,
                     },
                 ],
@@ -748,7 +759,7 @@ class TestDayEvents(TestCase):
                         "value": "2.00 %",
                         "previous": "2.00 %",
                         "change": "(unch)",
-                        "change_class": _DayEventChangeClass.UNCHANGED,
+                        "change_class": DayEventChangeClass.UNCHANGED,
                         "is_holiday": False,
                     },
                     {
@@ -758,7 +769,7 @@ class TestDayEvents(TestCase):
                         "value": "2.15 %",
                         "previous": "2.15 %",
                         "change": "(unch)",
-                        "change_class": _DayEventChangeClass.UNCHANGED,
+                        "change_class": DayEventChangeClass.UNCHANGED,
                         "is_holiday": False,
                     },
                     {
@@ -768,7 +779,7 @@ class TestDayEvents(TestCase):
                         "value": "2.15 %",
                         "previous": "2.40 %",
                         "change": "-0.25 %",
-                        "change_class": _DayEventChangeClass.NEGATIVE,
+                        "change_class": DayEventChangeClass.NEGATIVE,
                         "is_holiday": False,
                     },
                 ],
@@ -813,7 +824,7 @@ class TestDayEvents(TestCase):
                         "value": "3.20",
                         "previous": "3.00",
                         "change": "+0.20",
-                        "change_class": _DayEventChangeClass.POSITIVE,
+                        "change_class": DayEventChangeClass.POSITIVE,
                         "is_holiday": False,
                     },
                 ],
@@ -896,7 +907,246 @@ class TestDayEvents(TestCase):
                         "value": "10.00 %",
                         "previous": "10.00 %",
                         "change": "(unch)",
-                        "change_class": _DayEventChangeClass.UNCHANGED,
+                        "change_class": DayEventChangeClass.UNCHANGED,
+                        "is_holiday": False,
+                    },
+                ],
+            }
+        ]
+
+    def test_get_day_events_ytd_vs_gdp_shows_share_of_gdp(self):
+        """
+        GIVEN an Annual Government Expenditures release whose default mode is YTDvsGDP
+        WHEN getting day events for that publication date
+        THEN the card shows % of GDP shares, not raw billion levels as percents
+        """
+        expenditures = EconomicIndicatorInformationModel.objects.create(
+            id=3,
+            location=EconomicDataLocationChoices.US,
+            category=EconomicDataCategoryChoices.GOVERNMENT,
+            subcategory=EconomicDataSubcategoryChoices.BUDGET,
+            series_label="Annual Government Expenditures",
+            full_name="United States Annual Government Current Expenditures",
+            technical_name="gov_exp",
+            frequency=EconomicPublicationFrequencyChoices.ANNUAL,
+            source=EconomicDataSourceChoices.BEA,
+            ticker="bea_t31600_total",
+            base_unit=IndicatorBaseUnitChoices.B,
+            base_currency=IndicatorBaseCurrencyChoices.USD,
+            default_mode=IndicatorDisplayModeChoices.YTD_VS_GDP,
+            measure_type=IndicatorMeasureTypeChoices.FLOW,
+        )
+        nominal_gdp = EconomicIndicatorInformationModel.objects.create(
+            id=4,
+            location=EconomicDataLocationChoices.US,
+            category=EconomicDataCategoryChoices.MACROECONOMICS,
+            subcategory=EconomicDataSubcategoryChoices.GROWTH,
+            series_label="Nominal GDP",
+            full_name="United States Nominal GDP",
+            technical_name="gdp",
+            frequency=EconomicPublicationFrequencyChoices.QUARTERLY,
+            source=EconomicDataSourceChoices.FRED,
+            ticker="GDP",
+            base_unit=IndicatorBaseUnitChoices.B,
+            base_currency=IndicatorBaseCurrencyChoices.USD,
+            default_mode=IndicatorDisplayModeChoices.ANNUAL,
+            measure_type=IndicatorMeasureTypeChoices.FLOW,
+            is_hidden=True,
+        )
+        PublicationScheduleModel.objects.create(
+            indicator=expenditures,
+            current_publication_date=datetime(
+                2025, 12, 15, 13, 30, 0, tzinfo=timezone.utc
+            ),
+        )
+        EconomicDataModel.objects.create(
+            indicator=expenditures,
+            period=date(2023, 1, 1),
+            data_value=100.0,
+        )
+        EconomicDataModel.objects.create(
+            indicator=expenditures,
+            period=date(2024, 1, 1),
+            data_value=110.0,
+        )
+        for year in (2023, 2024):
+            for month in (1, 4, 7, 10):
+                EconomicDataModel.objects.create(
+                    indicator=nominal_gdp,
+                    period=date(year, month, 1),
+                    data_value=1000.0,
+                )
+
+        result = get_day_events_grouped_by_location(self.event_date)
+        assert result == [
+            {
+                "location": "United States",
+                "events": [
+                    {
+                        "name": "Annual Government Expenditures",
+                        "location": "United States",
+                        "mode": "YTDvsGDP",
+                        "value": "11.00 %",
+                        "previous": "10.00 %",
+                        "change": "+1.00 %",
+                        "change_class": DayEventChangeClass.POSITIVE,
+                        "is_holiday": False,
+                    },
+                ],
+            }
+        ]
+
+    def test_get_day_events_rel_yoy_shows_share_of_parent(self):
+        """
+        GIVEN a Business Investment release whose default mode is Rel YoY
+        WHEN getting day events for that publication date
+        THEN the card shows % of Real GDP shares, not raw billion levels as percents
+        """
+        real_gdp = EconomicIndicatorInformationModel.objects.create(
+            id=5,
+            location=EconomicDataLocationChoices.US,
+            category=EconomicDataCategoryChoices.MACROECONOMICS,
+            subcategory=EconomicDataSubcategoryChoices.GROWTH,
+            series_label="Real GDP",
+            full_name="United States Real GDP",
+            technical_name="gdp",
+            frequency=EconomicPublicationFrequencyChoices.QUARTERLY,
+            source=EconomicDataSourceChoices.FRED,
+            ticker="GDPC1",
+            base_unit=IndicatorBaseUnitChoices.B,
+            base_currency=IndicatorBaseCurrencyChoices.USD,
+            default_mode=IndicatorDisplayModeChoices.ANNUAL,
+            measure_type=IndicatorMeasureTypeChoices.FLOW,
+        )
+        business_investment = EconomicIndicatorInformationModel.objects.create(
+            id=6,
+            location=EconomicDataLocationChoices.US,
+            category=EconomicDataCategoryChoices.MACROECONOMICS,
+            subcategory=EconomicDataSubcategoryChoices.GROWTH,
+            series_label="Business Investment",
+            full_name="United States Business Investment",
+            technical_name="gdi",
+            frequency=EconomicPublicationFrequencyChoices.QUARTERLY,
+            source=EconomicDataSourceChoices.FRED,
+            ticker="GPDIC1",
+            base_unit=IndicatorBaseUnitChoices.B,
+            base_currency=IndicatorBaseCurrencyChoices.USD,
+            default_mode=IndicatorDisplayModeChoices.REL_YOY,
+            measure_type=IndicatorMeasureTypeChoices.FLOW,
+            parent_series_label="Real GDP",
+        )
+        PublicationScheduleModel.objects.create(
+            indicator=business_investment,
+            current_publication_date=datetime(
+                2025, 12, 15, 13, 30, 0, tzinfo=timezone.utc
+            ),
+        )
+        for period, gdp_level, investment_level in (
+            (date(2025, 4, 1), 1000.0, 180.0),
+            (date(2025, 7, 1), 1000.0, 200.0),
+        ):
+            EconomicDataModel.objects.create(
+                indicator=real_gdp,
+                period=period,
+                data_value=gdp_level,
+            )
+            EconomicDataModel.objects.create(
+                indicator=business_investment,
+                period=period,
+                data_value=investment_level,
+            )
+
+        result = get_day_events_grouped_by_location(self.event_date)
+        assert result == [
+            {
+                "location": "United States",
+                "events": [
+                    {
+                        "name": "Business Investment",
+                        "location": "United States",
+                        "mode": "Rel YoY",
+                        "value": "20.00 %",
+                        "previous": "18.00 %",
+                        "change": "+2.00 %",
+                        "change_class": DayEventChangeClass.POSITIVE,
+                        "is_holiday": False,
+                    },
+                ],
+            }
+        ]
+
+    def test_get_day_events_skips_derived_estimated_annual_gdp_growth(self):
+        """
+        GIVEN Estimated Annual GDP Growth scheduled on the recap date
+        WHEN getting day events for that date
+        THEN the derived series is omitted from the day-event strip
+        """
+        EconomicIndicatorInformationModel.objects.create(
+            id=7,
+            location=EconomicDataLocationChoices.US,
+            category=EconomicDataCategoryChoices.MACROECONOMICS,
+            subcategory=EconomicDataSubcategoryChoices.GROWTH,
+            series_label="Estimated Annual GDP Growth",
+            full_name="United States Estimated Annual GDP Growth",
+            technical_name="derived",
+            frequency=EconomicPublicationFrequencyChoices.QUARTERLY,
+            source=EconomicDataSourceChoices.FRED,
+            ticker="derived_annual_gdp_growth",
+            base_unit=IndicatorBaseUnitChoices.PERCENT,
+            default_mode=IndicatorDisplayModeChoices.RAW,
+            measure_type=IndicatorMeasureTypeChoices.DERIVED,
+        )
+        PublicationScheduleModel.objects.create(
+            indicator_id=7,
+            previous_publication_date=datetime(
+                2025, 12, 15, 13, 30, 0, tzinfo=timezone.utc
+            ),
+        )
+
+        assert get_day_events_grouped_by_location(self.event_date) == []
+
+    def test_get_day_events_includes_bond_auction_bid_to_cover(self):
+        """
+        GIVEN a completed bond auction and its prior same-tenor result on the recap date
+        WHEN getting day events for that auction date
+        THEN the card shows tenor-bucket BTC with the prior-tenor change
+        """
+        BondAuctionModel.objects.create(
+            location=LocationChoices.US,
+            auction_date=date(2025, 11, 15),
+            maturity_date=date(2035, 11, 15),
+            security_identifier="912810PRIOR",
+            announced_tenor_label="10-Year",
+            tenor_bucket=BondAuctionTenorBucketChoices.TEN_YEAR,
+            bond_type=BondAuctionBondTypeChoices.BOND,
+            status=BondAuctionStatusChoices.COMPLETED,
+            bid_to_cover=2.10,
+        )
+        BondAuctionModel.objects.create(
+            location=LocationChoices.US,
+            auction_date=self.event_date,
+            maturity_date=date(2035, 12, 15),
+            security_identifier="912810CURR",
+            announced_tenor_label="9-Year 10-Month",
+            tenor_bucket=BondAuctionTenorBucketChoices.TEN_YEAR,
+            bond_type=BondAuctionBondTypeChoices.BOND,
+            status=BondAuctionStatusChoices.COMPLETED,
+            bid_to_cover=2.40,
+        )
+
+        result = get_day_events_grouped_by_location(self.event_date)
+        assert result == [
+            {
+                "location": "United States",
+                "events": [
+                    {
+                        "name": "10Y auction",
+                        "location": "United States",
+                        "mode": "BTC",
+                        "value": "2.40",
+                        "previous": "2.10",
+                        "change": "+0.30",
+                        "change_class": DayEventChangeClass.POSITIVE,
                         "is_holiday": False,
                     },
                 ],
@@ -911,7 +1161,7 @@ class TestEarningsOnMarketRecap(TestCase):
     def test_get_day_earnings_events(self):
         """
         GIVEN an upcoming watchlist earnings call on the recap date
-        WHEN _get_day_earnings_events is called
+        WHEN get_day_earnings_events is called
         THEN one EPS day event with expected only is returned
         """
         EarningsWatchlistModel.objects.create(
@@ -924,17 +1174,17 @@ class TestEarningsOnMarketRecap(TestCase):
             upcoming_eps_expected=1.00,
         )
 
-        result = _get_day_earnings_events(date(2026, 11, 19))
+        result = get_day_earnings_events(date(2026, 11, 19))
 
         assert result == [
-            _DayEvent(
+            DayEvent(
                 name="Nvidia earnings",
                 location="United States",
                 mode="EPS",
                 value="",
                 previous="1.00",
                 change="",
-                change_class=_DayEventChangeClass.NONE,
+                change_class=DayEventChangeClass.NONE,
                 is_holiday=False,
             )
         ]

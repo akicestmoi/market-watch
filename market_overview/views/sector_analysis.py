@@ -4,6 +4,8 @@ from datetime import date
 from typing import NotRequired, TypedDict
 
 from rest_framework import status
+from rest_framework.exceptions import ValidationError
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 import market_overview.services.sector_analysis as sector_analysis
@@ -26,6 +28,36 @@ from market_overview.open_api.response_serializers import (
     GetSectorAnalysisResponseSerializer,
     IngestSectorAnalysisResponseSerializer,
 )
+
+
+class GenerateBaseSingleNameCatalogView(BaseAPIView):
+    """Seed the Postgres single-name catalog from 'single_names.json'."""
+
+    @open_api(
+        tags=[ApiTags.SECTOR_ANALYSIS],
+        summary="Generate base single-name catalog",
+        description=(
+            "Upsert every entry from 'single_names.json' into the Postgres "
+            "single-name catalog used by sector-analysis ingest."
+        ),
+        response=OkOpenApiResponse(),
+        error_responses=[
+            BadRequestOpenApiResponse("Invalid single_names.json"),
+        ],
+    )
+    def post(self, _request: Request) -> Response:
+        """Seed the single-name catalog from the JSON file."""
+        try:
+            catalog_entry_count = sector_analysis.seed_single_name_catalog_from_json()
+        except ValueError as exc:
+            raise ValidationError(detail=str(exc)) from exc
+        return Response(
+            data={
+                "message": "Single-name catalog successfully generated.",
+                "catalog_entries": catalog_entry_count,
+            },
+            status=status.HTTP_200_OK,
+        )
 
 
 class _IngestSectorAnalysisValidatedData(TypedDict):

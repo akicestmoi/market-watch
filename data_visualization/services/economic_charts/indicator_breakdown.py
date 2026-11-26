@@ -5,7 +5,7 @@ from typing import NamedTuple, TypedDict
 
 from dateutil.relativedelta import relativedelta
 
-from core.services.time_series_calculation import TimeSeriesPoint
+from core.services.calculations.time_series import TimeSeriesPoint
 from data_visualization.services.config import (
     ECONOMIC_CHARTS_CROSS_REGION_LOCATIONS,
     ChartPeriodWindow,

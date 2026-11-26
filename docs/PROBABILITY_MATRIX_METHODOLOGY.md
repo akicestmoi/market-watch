@@ -4,7 +4,7 @@ This document provides a detailed mathematical explanation of how probability ma
 
 The probabilities are derived directly from Short-Term Interest Rate Futures (or STIR futures), namely the **1-Month Fedfunds futures** for FRB, **3-Month ESTR futures** for ECB and **3-Month TONA futures** for BOJ, listed respectively on CME, ICE and TFX.
 
-## Table of Contents
+## Contents
 
 1. [Base Modelling Assumptions](#base-modelling-assumptions)
 2. [STIR Futures Contracts Pricing](#stir-futures-contracts-pricing)
@@ -12,16 +12,16 @@ The probabilities are derived directly from Short-Term Interest Rate Futures (or
    2. [3-Month ESTR Futures](#3-month-estr-futures)
    3. [3-Month TONA Futures](#3-month-tona-futures)
 3. [FRB Probability Matrix Methodology](#frb-probability-matrix-methodology)
-    1. [General Framework](#general-framework)
-    2. [Step 0: Validation of Meeting Coverage by Futures](#step-0-validation-of-meeting-coverage-by-futures)
-    3. [Step 1: Fill Start/End Prices For Periods Without Meeting](#step-1-fill-startend-prices-for-periods-without-meeting)
-    4. [Step 2: Infer Implied Rates At Meeting Date](#step-2-infer-implied-rates-at-meeting-date)
-    5. [Step 3: Linear Interpolation](#step-3-linear-interpolation)
-    6. [Step 4: Probability Convolution For Cumulative Probabilities](#step-4-probability-convolution-for-cumulative-probabilities)
+   1. [General Framework](#general-framework)
+   2. [Step 0: Validation of Meeting Coverage by Futures](#step-0-validation-of-meeting-coverage-by-futures)
+   3. [Step 1: Fill Start/End Prices For Periods Without Meeting](#step-1-fill-startend-prices-for-periods-without-meeting)
+   4. [Step 2: Infer Implied Rates At Meeting Date](#step-2-infer-implied-rates-at-meeting-date)
+   5. [Step 3: Linear Interpolation](#step-3-linear-interpolation)
+   6. [Step 4: Probability Convolution For Cumulative Probabilities](#step-4-probability-convolution-for-cumulative-probabilities)
 4. [ECB and BOJ Probability Matrix Methodology](#ecb-and-boj-probability-matrix-methodology)
    1. [General Framework](#general-framework-1)
    2. [Step 1: Infer Single meeting implied rates](#step-1-infer-single-meeting-implied-rates)
-   3. [Step 2: Generate all meetings scenario](#step-2-generate-all-meetings-scenario)
+   3. [Step 2: Generate All Meeting Scenarios](#step-2-generate-all-meeting-scenarios)
    4. [Step 3: Calculate Scenario Prices](#step-3-calculate-scenario-prices)
    5. [Step 4: Inverse Distance Weighting (Joint Probability Calculation)](#step-4-inverse-distance-weighting-joint-probability-calculation)
    6. [Step 5: Aggregate Individual Meeting Probabilities (Marginalization)](#step-5-aggregate-individual-meeting-probabilities-marginalization)

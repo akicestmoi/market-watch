@@ -1,6 +1,19 @@
 """Static paths and URLs for market-analysis article extraction."""
 
+from central_banks_overview.models import CentralBankChoices
 from market_analysis.models import ArticleRegionChoices, NewsSourceChoices
+
+# ---------------------------------------------------------------------------
+# LLM market-recap context windows
+# ---------------------------------------------------------------------------
+
+MAX_MARKET_CONTEXT_DAYS = 40
+MARKET_CONTEXT_IGNORE_MARKERS = ["EURIBOR"]
+CENTRAL_BANKS_FOR_CONTEXT = (
+    CentralBankChoices.FRB,
+    CentralBankChoices.ECB,
+    CentralBankChoices.BOJ,
+)
 
 # ---------------------------------------------------------------------------
 # News source registry

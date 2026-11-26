@@ -259,6 +259,16 @@ body {
     color: #155e75;
 }
 
+.upcoming-event-row.is-auction {
+    background-color: #f5f3ff;
+    border-color: #c4b5fd;
+    border-left: 3px solid #6d28d9;
+}
+
+.upcoming-event-row.is-auction .upcoming-event-time {
+    color: #5b21b6;
+}
+
 .upcoming-event-time {
     font-weight: 700;
     color: #0f172a;

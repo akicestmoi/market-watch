@@ -25,15 +25,18 @@
                     <label for="previous_date">Previous Date:</label>
                     <input type="date" id="previous_date" name="previous_date"
                         value="{{ previous_date|default:default_previous_date }}">
-                    <button type="submit" class="btn-primary">Update</button>
-                    <select id="comparisonPeriod" class="comparison-period-select"
-                        aria-label="Comparison Date">
-                        <option value="" selected disabled>Comparison Date</option>
-                        <option value="day">Day</option>
-                        <option value="week">Week</option>
-                        <option value="month">Month</option>
-                        <option value="year">Year</option>
+                    <button type="button" class="btn-primary" id="lastBtn">Last</button>
+                    {% with comparison_period=request.GET.comparison_period|default:"day" %}
+                    <label for="comparisonPeriod">Compared to:</label>
+                    <select id="comparisonPeriod" name="comparison_period"
+                        class="comparison-period-select" aria-label="Compared to">
+                        <option value="day"{% if comparison_period == "day" %} selected{% endif %}>Day</option>
+                        <option value="week"{% if comparison_period == "week" %} selected{% endif %}>Week</option>
+                        <option value="month"{% if comparison_period == "month" %} selected{% endif %}>Month</option>
+                        <option value="year"{% if comparison_period == "year" %} selected{% endif %}>Year</option>
+                        <option value="custom"{% if comparison_period == "custom" %} selected{% endif %}>Custom</option>
                     </select>
+                    {% endwith %}
                 </form>
             </div>
         </div>

@@ -12,6 +12,7 @@ from central_banks_overview.models import CentralBankChoices
 from central_banks_overview.services.central_banks_inference import (
     CentralBankProbabilityMatrix,
 )
+from core.services.calendar import get_local_today
 from data_visualization.services.central_banks_recap import CentralBankRecapFigure
 from data_visualization.views.common import (
     get_recap_dates_base_context,
@@ -94,9 +95,10 @@ def central_banks_recap_view(request: HttpRequest) -> HttpResponse:
     errors: dict[str, str] = {}
 
     base_context = get_recap_dates_base_context(recap_dates)
-    if recap_dates.reference_date >= date.today():
+    paris_today = get_local_today()
+    if recap_dates.reference_date >= paris_today:
         errors["reference_date"] = (
-            f"Reference date: {recap_dates.reference_date} must be before today: {date.today()}."
+            f"Reference date: {recap_dates.reference_date} must be before today: {paris_today}."
         )
 
     # Usage of dict: keys are CentralBankChoices; values are page payloads.

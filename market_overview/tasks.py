@@ -7,12 +7,14 @@ from typing import Required, TypedDict
 from celery import shared_task
 
 import market_analysis.tasks as market_analysis_tasks
+import market_overview.services.bond_auctions as bond_auctions
 import market_overview.services.earnings as earnings
 import market_overview.services.holidays as holidays
 import market_overview.services.market_data as market_data
 import market_overview.services.price_ingestion as price_ingestion
 import market_overview.services.sector_analysis as sector_analysis
 from core.services.calendar import (
+    get_local_today,
     get_market_watch_as_of_date,
     get_previous_business_day,
 )
@@ -74,11 +76,7 @@ def scheduled_market_data_ingestion(two_bdays_ago: bool = False) -> _CeleryTaskR
 
     except Exception as e:
         logger.error(f"Error in market data ingestion task: {str(e)}")
-        return _CeleryTaskResult(
-            status="error",
-            message=f"Error: {str(e)}",
-            date=price_date.isoformat(),
-        )
+        raise
     finally:
         release_redis_lock(lock, lock_key)
 
@@ -105,11 +103,7 @@ def scheduled_price_update_logs_cleanup() -> _CeleryTaskResult:
         )
     except Exception as e:
         logger.error(f"Error in price update logs cleanup task: {str(e)}")
-        return _CeleryTaskResult(
-            status="error",
-            message=f"Error: {str(e)}",
-            date=logs_date.isoformat(),
-        )
+        raise
 
 
 @shared_task
@@ -162,11 +156,7 @@ def scheduled_sector_analysis_ingestion(
         )
     except Exception as e:
         logger.error("Error in sector analysis ingestion task: %s", str(e))
-        return _CeleryTaskResult(
-            status="error",
-            message=f"Error: {str(e)}",
-            date=price_date.isoformat(),
-        )
+        raise
     finally:
         release_redis_lock(lock, lock_key)
 
@@ -199,11 +189,95 @@ def scheduled_earnings_watchlist_ingestion() -> _CeleryTaskResult:
         )
     except Exception as e:
         logger.error("Error in earnings watchlist ingestion task: %s", str(e))
+        raise
+    finally:
+        release_redis_lock(lock, lock_key)
+
+
+@shared_task
+def scheduled_bond_auction_calendar_ingestion() -> _CeleryTaskResult:
+    """
+    Refresh upcoming US / FR / JP auction calendars and announcements.
+
+    Runs every weekday morning before the results lookback ingest.
+    """
+    today = get_local_today()
+    start_date = today
+    end_date = bond_auctions.get_window_end_for_bond_auction_calendar(today)
+    lock_key = bond_auctions.get_lock_key_for_bond_auction_ingestion()
+    lock = try_acquire_redis_lock(lock_key)
+    if lock is None:
+        logger.warning("Skipping bond auction calendar ingestion: already in progress.")
         return _CeleryTaskResult(
-            status="error",
-            message=f"Error: {str(e)}",
+            status="skipped",
+            message="Bond auction ingestion already in progress.",
+            date=today.isoformat(),
+        )
+    try:
+        logger.info(
+            "Ingesting bond auction calendars from %s to %s",
+            start_date,
+            end_date,
+        )
+        run_result = bond_auctions.ingest_bond_auctions(
+            start_date=start_date,
+            end_date=end_date,
+        )
+        return _CeleryTaskResult(
+            status="success",
+            message=(
+                "Bond auction calendars ingested successfully "
+                f"({len(run_result['results'])} locations)."
+            ),
+            date=today.isoformat(),
+        )
+    except Exception as error:
+        logger.error("Error in bond auction calendar ingestion task: %s", error)
+        raise
+    finally:
+        release_redis_lock(lock, lock_key)
+
+
+@shared_task
+def scheduled_bond_auction_results_ingestion() -> _CeleryTaskResult:
+    """
+    Pull recent auction results for the prior business day plus a short lookback.
+
+    Runs every weekday morning after the calendar ingest so official revisions stick.
+    """
+    as_of = get_market_watch_as_of_date()
+    start_date = bond_auctions.get_lookback_start_for_bond_auction_results(as_of)
+    end_date = as_of
+    lock_key = bond_auctions.get_lock_key_for_bond_auction_ingestion()
+    lock = try_acquire_redis_lock(lock_key)
+    if lock is None:
+        logger.warning("Skipping bond auction results ingestion: already in progress.")
+        return _CeleryTaskResult(
+            status="skipped",
+            message="Bond auction ingestion already in progress.",
             date=as_of.isoformat(),
         )
+    try:
+        logger.info(
+            "Ingesting bond auction results from %s to %s",
+            start_date,
+            end_date,
+        )
+        run_result = bond_auctions.ingest_bond_auctions(
+            start_date=start_date,
+            end_date=end_date,
+        )
+        return _CeleryTaskResult(
+            status="success",
+            message=(
+                "Bond auction results ingested successfully "
+                f"({len(run_result['results'])} locations)."
+            ),
+            date=as_of.isoformat(),
+        )
+    except Exception as error:
+        logger.error("Error in bond auction results ingestion task: %s", error)
+        raise
     finally:
         release_redis_lock(lock, lock_key)
 
@@ -226,7 +300,4 @@ def scheduled_holidays_ingestion() -> _CeleryTaskResult:
         )
     except Exception as e:
         logger.error(f"Error in holidays ingestion task: {str(e)}")
-        return _CeleryTaskResult(
-            status="error",
-            message=f"Error: {str(e)}",
-        )
+        raise

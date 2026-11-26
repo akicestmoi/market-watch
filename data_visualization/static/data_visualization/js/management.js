@@ -504,6 +504,45 @@ const ENDPOINTS = {
         query: [{ name: "date", type: "date", required: true }],
       },
     ],
+    "Bond Auctions": [
+      {
+        name: "Get Bond Auctions",
+        description:
+          "Return stored US / FR / JP bond auctions. Filter by location and an optional inclusive auction-date window.",
+        method: "GET",
+        path: "/markets/bond-auctions",
+        body: null,
+        query: [
+          {
+            name: "location",
+            type: "select",
+            options: ["US", "FR", "JP"],
+            required: false,
+          },
+          { name: "start_date", type: "date", required: false },
+          { name: "end_date", type: "date", required: false },
+        ],
+      },
+      {
+        name: "Ingest Bond Auctions",
+        description:
+          "Scrape official US / FR / JP auction calendars and results, then upsert stored auctions.",
+        help: "Location can be left empty to ingest all three countries. Dates can be left empty for the short T+1 results lookback through the calendar forward window.",
+        method: "POST",
+        path: "/markets/bond-auctions/ingest",
+        body: [
+          {
+            name: "location",
+            type: "select",
+            options: ["US", "FR", "JP"],
+            required: false,
+          },
+          { name: "start_date", type: "date", required: false },
+          { name: "end_date", type: "date", required: false },
+        ],
+        query: null,
+      },
+    ],
     "Sector Analysis": [
       {
         name: "Get Sector Analysis",
@@ -523,10 +562,19 @@ const ENDPOINTS = {
         ],
       },
       {
+        name: "Generate Base Single-Name Catalog",
+        description:
+          "Seed the Postgres single-name catalog from single_names.json (run once, then own the catalog in the DB).",
+        method: "POST",
+        path: "/markets/sector-analysis/generate-base-catalog",
+        body: null,
+        query: null,
+      },
+      {
         name: "Ingest Sector Analysis",
         description:
           "Scrape single-name closes and index weights, then store sector / subsector day moves for every trading day in the window (SPX, CAC 40, Nikkei 225).",
-        help: "Set Start Date and End Date for the inclusive window. Equity Index can be left empty to ingest all three indexes.",
+        help: "Set Start Date and End Date for the inclusive window. Equity Index can be left empty to ingest all three indexes. Requires the single-name catalog to be seeded first.",
         method: "POST",
         path: "/markets/sector-analysis/ingest",
         body: [
@@ -1011,6 +1059,23 @@ document.addEventListener("keydown", function(event) {
   }
 });
 
+function formatDatabaseSizeBytes(sizeBytes) {
+  if (!sizeBytes || sizeBytes <= 0) {
+    return "0 bytes";
+  }
+  if (sizeBytes < 1024) {
+    return `${sizeBytes} bytes`;
+  }
+  if (sizeBytes < 1024 * 1024) {
+    // Whole kB only — decimals start at MB.
+    return `${Math.round(sizeBytes / 1024)} kB`;
+  }
+  if (sizeBytes < 1024 * 1024 * 1024) {
+    return `${(sizeBytes / (1024 * 1024)).toFixed(2)} MB`;
+  }
+  return `${(sizeBytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
 function renderDatabaseInformation() {
   const container = document.getElementById("database-info-container");
   if (!container) return;
@@ -1022,32 +1087,13 @@ function renderDatabaseInformation() {
     return;
   }
 
-  // Calculate totals
   const totalCount = databaseInfo.reduce((sum, table) => sum + (table.count || 0), 0);
-  const totalSizeBytes = databaseInfo.reduce((sum, table) => sum + (table.size_bytes || 0), 0);
+  const totalSizeBytes = databaseInfo.reduce(
+    (sum, table) => sum + (table.size_bytes || 0),
+    0,
+  );
+  const totalSizeStr = formatDatabaseSizeBytes(totalSizeBytes);
 
-  // Format total size (we'll get it from the backend or calculate)
-  // For now, we'll sum the size_bytes and format it
-  let totalSizeStr = "0 bytes";
-  if (totalSizeBytes > 0) {
-    // Simple formatting (could be improved)
-    if (totalSizeBytes < 1024) {
-      totalSizeStr = `${totalSizeBytes} bytes`;
-    } else if (totalSizeBytes < 1024 * 1024) {
-      // Whole kB only — decimals start at MB.
-      totalSizeStr = `${Math.round(totalSizeBytes / 1024)} kB`;
-    } else if (totalSizeBytes < 1024 * 1024 * 1024) {
-      totalSizeStr = `${(totalSizeBytes / (1024 * 1024)).toFixed(2)} MB`;
-    } else {
-      totalSizeStr = `${(totalSizeBytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
-    }
-  }
-
-  // Determine how many rows to show (top 5 + total)
-  const showAll = container.dataset.expanded === "true";
-  const rowsToShow = showAll ? databaseInfo.length : Math.min(5, databaseInfo.length);
-
-  // Create table
   let html = `
         <div style="overflow-x: auto;">
             <table style="width: 100%; border-collapse: collapse; background-color: white; border-radius: 0.5rem; overflow: hidden;">
@@ -1059,12 +1105,16 @@ function renderDatabaseInformation() {
                     </tr>
                 </thead>
                 <tbody>
+            <tr style="background-color: #e0f2fe; font-weight: 600; border-bottom: 2px solid #3b82f6;">
+                <td style="padding: 0.75rem 1rem; font-size: 0.9rem;">Total</td>
+                <td style="padding: 0.75rem 1rem; text-align: right;">${totalCount.toLocaleString()}</td>
+                <td style="padding: 0.75rem 1rem; text-align: right;">${totalSizeStr}</td>
+            </tr>
     `;
 
-  // Show top rows
-  for (let i = 0; i < rowsToShow; i++) {
-    const table = databaseInfo[i];
-    const rowClass = i % 2 === 0 ? "background-color: #f8fafc;" : "background-color: white;";
+  databaseInfo.forEach((table, index) => {
+    const rowClass =
+      index % 2 === 0 ? "background-color: #f8fafc;" : "background-color: white;";
     html += `
             <tr style="${rowClass}">
                 <td style="padding: 0.75rem 1rem; border-top: 1px solid #e2e8f0; font-size: 0.9rem;">${table.display_name || table.name}</td>
@@ -1072,47 +1122,16 @@ function renderDatabaseInformation() {
                 <td style="padding: 0.75rem 1rem; border-top: 1px solid #e2e8f0; text-align: right;">${table.size || "Unknown"}</td>
             </tr>
         `;
-  }
+  });
 
-  // Add total row
   html += `
-            <tr style="background-color: #e0f2fe; font-weight: 600; border-top: 2px solid #3b82f6;">
-                <td style="padding: 0.75rem 1rem; font-size: 0.9rem;">Total</td>
-                <td style="padding: 0.75rem 1rem; text-align: right;">${totalCount.toLocaleString()}</td>
-                <td style="padding: 0.75rem 1rem; text-align: right;">${totalSizeStr}</td>
-            </tr>
         </tbody>
     </table>
+    </div>
     `;
-
-  // Add expand/collapse button if there are more than 5 tables
-  if (databaseInfo.length > 5) {
-    html += `
-            <button type="button" class="btn-submit" onclick="toggleDatabaseTable()" style="margin-top: 1rem;">
-                ${showAll ? "Collapse" : "Expand"}
-            </button>
-        `;
-  }
-
-  html += "</div>";
 
   container.innerHTML = html;
 }
-
-function toggleDatabaseTable() {
-  const container = document.getElementById("database-info-container");
-  if (!container) return;
-
-  // Toggle expanded state
-  const isExpanded = container.dataset.expanded === "true";
-  container.dataset.expanded = (!isExpanded).toString();
-
-  // Re-render
-  renderDatabaseInformation();
-}
-
-// Make it available globally
-window.toggleDatabaseTable = toggleDatabaseTable;
 
 // Initialize the management interface
 document.addEventListener("DOMContentLoaded", function () {

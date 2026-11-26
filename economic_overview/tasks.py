@@ -77,11 +77,7 @@ def scheduled_economic_data_and_schedule_update() -> _CeleryTaskResult:
         )
     except Exception as e:
         logger.error(f"Error in economic data ingestion task: {str(e)}")
-        return _CeleryTaskResult(
-            status="error",
-            message=f"Error: {str(e)}",
-            date=today.isoformat(),
-        )
+        raise
     finally:
         release_redis_lock(lock, lock_key)
 
@@ -108,11 +104,7 @@ def scheduled_economic_data_update_logs_cleanup() -> _CeleryTaskResult:
         )
     except Exception as e:
         logger.error(f"Error in economic data update logs cleanup task: {str(e)}")
-        return _CeleryTaskResult(
-            status="error",
-            message=f"Error: {str(e)}",
-            date=logs_date.isoformat(),
-        )
+        raise
 
 
 @shared_task
@@ -139,15 +131,7 @@ def scheduled_economic_monthly_publication_update() -> MonthlyUpdateReport:
         return publication_update.run_monthly_publication_update()
     except Exception as exc:
         logger.error(f"Error in monthly publication update: {exc}")
-        return MonthlyUpdateReport(
-            as_of=date.today().isoformat(),
-            status="error",
-            message=f"Error: {exc}",
-            checked=0,
-            updated=[],
-            failed=[],
-            results=[],
-        )
+        raise
     finally:
         release_redis_lock(lock, lock_key)
 
@@ -173,12 +157,7 @@ def scheduled_industry_profitability_ingest() -> IndustryProfitabilityIngestRepo
         return industry_profitability.ingest_industry_profitability()
     except Exception as exc:
         logger.error(f"Error in industry profitability ingest: {exc}")
-        return IndustryProfitabilityIngestReport(
-            as_of=date.today().isoformat(),
-            status=IndustryProfitabilityIngestStatus.FAILED.value,
-            message=f"Error: {exc}",
-            results=[],
-        )
+        raise
     finally:
         release_redis_lock(lock, lock_key)
 
@@ -204,11 +183,6 @@ def scheduled_trade_ranking_ingest() -> TradeRankingIngestReport:
         return trade_ranking.ingest_trade_rankings()
     except Exception as exc:
         logger.error(f"Error in trade ranking ingest: {exc}")
-        return TradeRankingIngestReport(
-            as_of=date.today().isoformat(),
-            status=TradeRankingIngestStatus.FAILED.value,
-            message=f"Error: {exc}",
-            results=[],
-        )
+        raise
     finally:
         release_redis_lock(lock, lock_key)

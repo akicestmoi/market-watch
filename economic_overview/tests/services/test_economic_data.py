@@ -5,11 +5,11 @@ from unittest.mock import Mock, patch
 
 from django.test import SimpleTestCase, TestCase
 
-from core.services.orm import convert_query_to_dictionary_list
-from core.services.time_series_calculation import (
+from core.services.calculations.time_series import (
     ValueChangeType,
     calculate_value_change,
 )
+from core.services.orm import convert_query_to_dictionary_list
 from core.testing import parse_query_for_testing
 from economic_overview.models.common import (
     EconomicDataLocationChoices,
@@ -1278,3 +1278,52 @@ class TestEconomicDataIngest(TestCase):
                 "period": "2024-01-01/2024-12-31",
             }
         ]
+
+    @patch(
+        "economic_overview.services.economic_data.SOURCE_SCRAP_MAP",
+        new_callable=dict,
+    )
+    def test_ingest_historical_economic_data_updates_existing(
+        self, mock_source_scrap_map
+    ):
+        """
+        GIVEN an existing observation for a period in the historical window
+        WHEN ingesting historical economic data with a new value
+        THEN the observation is updated without creating a change log
+        """
+        EconomicDataModel.objects.create(
+            indicator=self.indicator,
+            period=date(2024, 1, 1),
+            data_value=90.0,
+            comment="old",
+        )
+        mock_scraper = Mock()
+        mock_scraper.return_value = [
+            {"period": date(2024, 1, 1), "data_value": 100.0, "comment": "new"},
+        ]
+        mock_source_scrap_map[EconomicDataSourceChoices.INSEE] = mock_scraper
+
+        result = ingest_historical_economic_data(
+            [self.indicator],
+            start_date=date(2024, 1, 1),
+            end_date=date(2024, 12, 31),
+        )
+
+        assert result == []
+        economic_data = EconomicDataModel.objects.filter(
+            indicator=self.indicator
+        ).order_by("period")
+        assert convert_query_to_dictionary_list(economic_data) == [
+            {
+                "indicator_id": self.indicator.id,
+                "period": date(2024, 1, 1),
+                "data_value": 100.0,
+                "comment": "new",
+            },
+        ]
+        assert (
+            EconomicDataUpdateLogModel.objects.filter(
+                economic_data__indicator=self.indicator
+            ).count()
+            == 0
+        )

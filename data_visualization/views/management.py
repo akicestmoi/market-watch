@@ -2,6 +2,7 @@
 
 import json
 
+from django.conf import settings
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
 
@@ -34,5 +35,6 @@ def management_view(request: HttpRequest) -> HttpResponse:
     context = {
         "database_info": json.dumps(database_info, default=str),
         "management_catalog": json.dumps(management_catalog),
+        "flower_url": settings.FLOWER_URL,
     }
     return render(request, "data_visualization/management.html", context)

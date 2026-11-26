@@ -9,7 +9,7 @@ from django.shortcuts import render
 import market_overview.services.sector_analysis as sector_analysis
 from core.services.calendar import get_market_watch_as_of_date
 from data_visualization.services.sector_analysis import (
-    _SectorAnalysisPageData,
+    SectorAnalysisPageData,
     get_sector_analysis_page_data,
 )
 from market_overview.models.common import LocationChoices
@@ -29,7 +29,7 @@ class _SectorAnalysisPageContext(TypedDict):
     region: str
     reference_date: str
     default_reference_date: str
-    page_data: _SectorAnalysisPageData
+    page_data: SectorAnalysisPageData
 
 
 class _SectorAnalysisPageSelection(NamedTuple):

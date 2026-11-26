@@ -1,14 +1,14 @@
 """Market recap page view."""
 
 import json
-from datetime import date
 
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
 
-import data_visualization.services.market_recap as market_recap
 import market_overview.services.market_data as market_data
+from core.services.calendar import get_local_today
 from data_visualization.services.config import FX_MATRIX_ORDER
+from data_visualization.services.market_recap import day_events_recap, prices
 from data_visualization.views.common import (
     RecapReferenceDates,
     get_recap_dates_base_context,
@@ -25,9 +25,10 @@ def _collect_market_recap_validation_errors(
     """Collect validation errors for the market recap date and price inputs."""
     # Usage of dict: template error_messages keys by field name.
     errors: dict[str, str] = {}
-    if dates.reference_date >= date.today():
+    paris_today = get_local_today()
+    if dates.reference_date >= paris_today:
         errors["reference_date"] = (
-            f"Reference date {dates.reference_date} must be before today {date.today()}."
+            f"Reference date {dates.reference_date} must be before today {paris_today}."
         )
 
     if dates.reference_date <= dates.previous_date:
@@ -64,7 +65,7 @@ def market_recap_view(request: HttpRequest) -> HttpResponse:
         previous_market_prices,
     )
 
-    data_to_display = market_recap.format_market_prices_for_recap_display(
+    data_to_display = prices.format_market_prices_for_recap_display(
         reference_market_prices, previous_market_prices
     )
 
@@ -79,10 +80,10 @@ def market_recap_view(request: HttpRequest) -> HttpResponse:
         AssetClassChoices.RATES.label,
     ]
 
-    fx_matrix = market_recap.get_fx_prices_matrix(
+    fx_matrix = prices.get_fx_prices_matrix(
         recap_dates.reference_date, recap_dates.previous_date
     )
-    day_events_by_location = market_recap.get_day_events_grouped_by_location(
+    day_events_by_location = day_events_recap.get_day_events_grouped_by_location(
         recap_dates.reference_date
     )
 

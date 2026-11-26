@@ -72,11 +72,7 @@ def scheduled_stir_prices_ingestion(two_bdays_ago: bool = False) -> _CeleryTaskR
 
     except Exception as e:
         logger.error(f"Error in STIR Futures prices ingestion task: {str(e)}")
-        return _CeleryTaskResult(
-            status="error",
-            message=f"Error: {str(e)}",
-            date=price_date.isoformat(),
-        )
+        raise
     finally:
         release_redis_lock(lock, lock_key)
 
@@ -104,11 +100,7 @@ def scheduled_stir_futures_price_update_logs_cleanup() -> _CeleryTaskResult:
         )
     except Exception as e:
         logger.error(f"Error in stir futures price update logs cleanup task: {str(e)}")
-        return _CeleryTaskResult(
-            status="error",
-            message=f"Error: {str(e)}",
-            date=logs_date.isoformat(),
-        )
+        raise
 
 
 @shared_task
@@ -157,7 +149,4 @@ def scheduled_update_cb_info_and_stir_futures_prices_cleanup_after_meetings() ->
         )
     except Exception as e:
         logger.error(f"Error in stir futures prices cleanup task: {str(e)}")
-        return _CeleryTaskResult(
-            status="error",
-            message=f"Error: {str(e)}",
-        )
+        raise

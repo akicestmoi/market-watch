@@ -10,6 +10,7 @@ from central_banks_overview.models import (
     CentralBankMeetingModel,
     CentralBankMeetingStatusChoices,
 )
+from central_banks_overview.services.cache import bump_probability_matrix_cache
 from central_banks_overview.services.config import (
     MEETING_HISTORY_LOOKBACK_DAYS,
     NB_MEETINGS_TO_INGEST,
@@ -190,6 +191,7 @@ def ingest_central_bank_meeting_dates(central_bank: CentralBankChoices) -> None:
             upcoming_meetings_to_upsert.meetings_to_update, ["status"]
         )
     _delete_unnecessary_meetings_data(central_bank, meeting_dates_to_keep)
+    bump_probability_matrix_cache()
 
 
 def ingest_all_central_bank_meeting_dates() -> None:

@@ -11,7 +11,7 @@ from central_banks_overview.models import (
     CentralBankMeetingModel,
 )
 from data_visualization.services.config import FX_MATRIX_ORDER
-from data_visualization.services.market_recap import FxMatrixEntry
+from data_visualization.services.market_recap.prices import FxMatrixEntry
 from economic_overview.models.common import (
     EconomicDataLocationChoices,
     EconomicDataSourceChoices,

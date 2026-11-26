@@ -173,6 +173,8 @@ CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_TIMEZONE = TIME_ZONE
+# Flower UI for a daily glance at Beat / worker task outcomes (Docker maps :5555).
+FLOWER_URL = os.environ.get("FLOWER_URL") or "http://localhost:5555"
 
 # ============================================================================
 # Celery Beat Schedule (Periodic Tasks)
@@ -201,6 +203,18 @@ CELERY_BEAT_SCHEDULE = {
     "scheduled-market-data-ingestion-afternoon": {
         "task": "market_overview.tasks.scheduled_market_data_ingestion",
         "schedule": crontab(day_of_week="1-5", hour="14", minute="0"),
+    },
+    # Bond auction calendars - refresh upcoming US / FR / JP announcements.
+    # Runs every weekday morning before the short results lookback.
+    "scheduled-bond-auction-calendar-ingestion": {
+        "task": "market_overview.tasks.scheduled_bond_auction_calendar_ingestion",
+        "schedule": crontab(day_of_week="1-5", hour="8", minute="20"),
+    },
+    # Bond auction results - prior business day plus a short lookback for revisions.
+    # Runs every weekday morning after the calendar refresh.
+    "scheduled-bond-auction-results-ingestion": {
+        "task": "market_overview.tasks.scheduled_bond_auction_results_ingestion",
+        "schedule": crontab(day_of_week="1-5", hour="8", minute="30"),
     },
     # Sector analysis - rebuilds SPX / CAC / Nikkei sector moves from single names.
     # Runs every weekday morning for the previous one and two business days.

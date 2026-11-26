@@ -53,7 +53,7 @@ class _SectorHistoryPoint(TypedDict):
     returns_by_sector: dict[str, float]
 
 
-class _SectorAnalysisPageData(TypedDict):
+class SectorAnalysisPageData(TypedDict):
     """Hold the display payload for one region and date on the sector page."""
 
     location: LocationChoices
@@ -67,8 +67,8 @@ class _SectorAnalysisPageData(TypedDict):
     earnings_card: list[EarningsWatchlistCompany]
 
 
-_SECTOR_ANALYSIS_PAGE_ADAPTER: TypeAdapter[_SectorAnalysisPageData] = TypeAdapter(
-    _SectorAnalysisPageData
+_SECTOR_ANALYSIS_PAGE_ADAPTER: TypeAdapter[SectorAnalysisPageData] = TypeAdapter(
+    SectorAnalysisPageData
 )
 
 
@@ -184,9 +184,9 @@ def _get_empty_sector_analysis_page_data(
     equity_index: EquityIndexChoices,
     as_of: date,
     earnings_card: list[EarningsWatchlistCompany],
-) -> _SectorAnalysisPageData:
+) -> SectorAnalysisPageData:
     """Return a page payload with no sector moves for the target date."""
-    return _SectorAnalysisPageData(
+    return SectorAnalysisPageData(
         location=location,
         equity_index=equity_index,
         as_of=as_of.isoformat(),
@@ -205,7 +205,7 @@ def _get_populated_sector_analysis_page_data(
     as_of: date,
     earnings_card: list[EarningsWatchlistCompany],
     subsector_moves: list[SubsectorDailyMove],
-) -> _SectorAnalysisPageData:
+) -> SectorAnalysisPageData:
     """Return a page payload from the subsector moves stored on the target date."""
     sector_day = _get_sector_day_slices_from_subsector_moves(subsector_moves)
     subsector_day = _list_subsector_day_slices(subsector_moves)
@@ -215,7 +215,7 @@ def _get_populated_sector_analysis_page_data(
     if selected_subsector_slice is not None:
         selected_sector = selected_subsector_slice["sector"]
         selected_subsector = selected_subsector_slice["name"]
-    return _SectorAnalysisPageData(
+    return SectorAnalysisPageData(
         location=location,
         equity_index=equity_index,
         as_of=as_of.isoformat(),
@@ -231,7 +231,7 @@ def _get_populated_sector_analysis_page_data(
 def get_sector_analysis_page_data(
     location: LocationChoices,
     as_of: date,
-) -> _SectorAnalysisPageData:
+) -> SectorAnalysisPageData:
     """Return the sector-analysis page payload for one region and target date.
 
     Results are Redis-cached and versioned by subsector-move and earnings state.

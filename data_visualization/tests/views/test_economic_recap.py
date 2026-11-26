@@ -6,6 +6,7 @@ from datetime import date, datetime, timezone
 from django.test import Client, TestCase
 from freezegun import freeze_time
 
+from data_visualization.services.cache import bump_economic_display_cache
 from economic_overview.models.common import (
     EconomicDataLocationChoices,
     EconomicDataSourceChoices,
@@ -165,6 +166,9 @@ class TestEconomicRecapView(TestCase):
 
     def setUp(self):
         """Set up test fixtures."""
+        bump_economic_display_cache()
+        EconomicDataModel.objects.all().delete()
+        EconomicIndicatorInformationModel.objects.all().delete()
         self.client = Client()
         self.base_url = "/economic-recap/"
         self.indicator_us = EconomicIndicatorInformationModel.objects.create(
@@ -394,9 +398,15 @@ class TestEconomicRecapView(TestCase):
         response = self.client.get(self.base_url, {"region": "ZZ"})
 
         assert response.status_code == 200
-        assert response.context["selected_region"] == "US"
-        assert response.context["locations"] == _EXPECTED_LOCATIONS
-        assert response.context["economic_data"] == _EXPECTED_ECONOMIC_DATA
+        assert {
+            "selected_region": response.context["selected_region"],
+            "locations": response.context["locations"],
+            "economic_data": response.context["economic_data"],
+        } == {
+            "selected_region": "US",
+            "locations": _EXPECTED_LOCATIONS,
+            "economic_data": _EXPECTED_ECONOMIC_DATA,
+        }
 
     @freeze_time("2025-08-01")
     def test_economic_recap_view_no_upcoming_events_in_context(self):

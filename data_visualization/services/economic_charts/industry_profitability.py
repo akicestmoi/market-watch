@@ -3,7 +3,12 @@
 from enum import Enum
 from typing import NamedTuple, TypedDict
 
-from data_visualization.services.config import ChartPeriodWindow
+from data_visualization.services.config import (
+    CHART_PERIOD_WINDOW_YEARS,
+    INDUSTRY_PROFITABILITY_DEFAULT_BAR_TOP_N,
+    INDUSTRY_PROFITABILITY_DEFAULT_LINE_TOP_N,
+    ChartPeriodWindow,
+)
 from economic_overview.models.common import (
     INDICATOR_CURRENCY_SYMBOL_BY_CODE,
     EconomicDataLocationChoices,
@@ -22,18 +27,6 @@ from economic_overview.services.config import (
     INDUSTRY_PROFITABILITY_CURRENCY_BY_LOCATION,
     INDUSTRY_PROFITABILITY_UNIT_BY_LOCATION,
 )
-
-DEFAULT_LINE_TOP_N = 5
-DEFAULT_BAR_TOP_N = 20
-
-# Matches ChartPeriodWindow history length (None = Max / all available years).
-_LINE_CHART_HISTORY_YEARS_BY_PERIOD_WINDOW: dict[ChartPeriodWindow, int | None] = {
-    ChartPeriodWindow.ONE_YEAR: 1,
-    ChartPeriodWindow.THREE_YEARS: 3,
-    ChartPeriodWindow.FIVE_YEARS: 5,
-    ChartPeriodWindow.TEN_YEARS: 10,
-    ChartPeriodWindow.MAX: None,
-}
 
 _VALUE_AXIS_MAGNITUDE_BY_UNIT: dict[IndicatorBaseUnitChoices, str] = {
     IndicatorBaseUnitChoices.K: "k",
@@ -130,7 +123,12 @@ def _format_profitability_value_axis_label(
 
     base_unit = INDUSTRY_PROFITABILITY_UNIT_BY_LOCATION[location]
     base_currency = INDUSTRY_PROFITABILITY_CURRENCY_BY_LOCATION[location]
-    magnitude = _VALUE_AXIS_MAGNITUDE_BY_UNIT.get(base_unit, "")
+    magnitude = _VALUE_AXIS_MAGNITUDE_BY_UNIT.get(base_unit)
+    if magnitude is None:
+        raise ValueError(
+            f"No value-axis magnitude configured for industry unit {base_unit!r} "
+            f"(location={location!r})."
+        )
     currency_symbol = INDICATOR_CURRENCY_SYMBOL_BY_CODE.get(
         IndicatorBaseCurrencyChoices(base_currency.value),
         str(base_currency.value),
@@ -202,7 +200,7 @@ def _get_line_chart_period_window_start_year(
     period_window: ChartPeriodWindow,
 ) -> int | None:
     """Earliest year included in the line chart (None keeps all years through as-of)."""
-    history_years = _LINE_CHART_HISTORY_YEARS_BY_PERIOD_WINDOW[period_window]
+    history_years = CHART_PERIOD_WINDOW_YEARS[period_window]
     if history_years is None:
         return None
     # Same cutoff rule as economic chart period windows: keep years >= as_of - N.
@@ -492,8 +490,8 @@ def _get_industry_profitability_panel(
     *,
     period_window: ChartPeriodWindow = ChartPeriodWindow.TEN_YEARS,
     as_of_year: int | None = None,
-    line_top_n: int = DEFAULT_LINE_TOP_N,
-    bar_top_n: int = DEFAULT_BAR_TOP_N,
+    line_top_n: int = INDUSTRY_PROFITABILITY_DEFAULT_LINE_TOP_N,
+    bar_top_n: int = INDUSTRY_PROFITABILITY_DEFAULT_BAR_TOP_N,
     rank_by: IndustryProfitabilityRankBy = IndustryProfitabilityRankBy.TURNOVER,
 ) -> IndustryProfitabilityPanel | None:
     """Return line + bar panels for one single-region charts location."""
@@ -551,8 +549,8 @@ def get_industry_profitability_panels(
     cross_region: bool,
     period_window: ChartPeriodWindow = ChartPeriodWindow.TEN_YEARS,
     as_of_year: int | None = None,
-    line_top_n: int = DEFAULT_LINE_TOP_N,
-    bar_top_n: int = DEFAULT_BAR_TOP_N,
+    line_top_n: int = INDUSTRY_PROFITABILITY_DEFAULT_LINE_TOP_N,
+    bar_top_n: int = INDUSTRY_PROFITABILITY_DEFAULT_BAR_TOP_N,
     rank_by: IndustryProfitabilityRankBy = IndustryProfitabilityRankBy.TURNOVER,
 ) -> list[IndustryProfitabilityPanel]:
     """Return industry profitability panels for the charts page (none on Cross-Region)."""

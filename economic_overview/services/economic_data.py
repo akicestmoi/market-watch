@@ -7,9 +7,10 @@ from typing import NamedTuple, TypedDict
 
 from dateutil.relativedelta import relativedelta
 from django.db.models import QuerySet
+from django.utils import timezone
 
 import core.services.orm as core_services
-from core.services.time_series_calculation import (
+from core.services.calculations.time_series import (
     ValueChangeType,
     calculate_value_change,
 )
@@ -499,6 +500,67 @@ class _EconomicData(TypedDict):
     comment: str | None
 
 
+class _EconomicDataBulkObservation(NamedTuple):
+    """One period value prepared for a historical bulk upsert (no change logs)."""
+
+    period: date
+    data_value: float
+    comment: str | None
+
+
+def _bulk_upsert_economic_data_observations(
+    indicator: EconomicIndicatorInformationModel,
+    observations: list[_EconomicDataBulkObservation],
+) -> int:
+    """Insert or update many observations for one indicator without per-row logs.
+
+    Historical backfills use this instead of 'upsert_with_logs' so one scrape
+    window is not one SELECT/UPDATE per period. Daily latest ingest stays on
+    the logged path.
+    """
+    if not observations:
+        return 0
+    observation_periods = [observation.period for observation in observations]
+    existing_by_period = {
+        economic_data.period: economic_data
+        for economic_data in EconomicDataModel.objects.filter(
+            indicator=indicator,
+            period__in=observation_periods,
+        )
+    }
+    now = timezone.now()
+    economic_data_to_create: list[EconomicDataModel] = []
+    economic_data_to_update: list[EconomicDataModel] = []
+    for observation in observations:
+        existing_economic_data = existing_by_period.get(observation.period)
+        if existing_economic_data is None:
+            economic_data_to_create.append(
+                EconomicDataModel(
+                    indicator=indicator,
+                    period=observation.period,
+                    data_value=observation.data_value,
+                    comment=observation.comment,
+                )
+            )
+            continue
+        if existing_economic_data.data_value == observation.data_value and (
+            existing_economic_data.comment or None
+        ) == (observation.comment or None):
+            continue
+        existing_economic_data.data_value = observation.data_value
+        existing_economic_data.comment = observation.comment
+        existing_economic_data.last_modified = now
+        economic_data_to_update.append(existing_economic_data)
+    if economic_data_to_create:
+        EconomicDataModel.objects.bulk_create(economic_data_to_create)
+    if economic_data_to_update:
+        EconomicDataModel.objects.bulk_update(
+            economic_data_to_update,
+            ["data_value", "comment", "last_modified"],
+        )
+    return len(economic_data_to_create) + len(economic_data_to_update)
+
+
 def _ingest_historical_data_for_indicator_within_range(
     indicator: EconomicIndicatorInformationModel,
     scraping_function: Callable[
@@ -508,7 +570,7 @@ def _ingest_historical_data_for_indicator_within_range(
     start_date: date,
     end_date: date,
 ) -> bool:
-    """Upsert scraped values in '[start_date, end_date]' for one indicator.
+    """Bulk-upsert scraped values in '[start_date, end_date]' for one indicator.
 
     Returns True when at least one value was stored.
     """
@@ -518,7 +580,7 @@ def _ingest_historical_data_for_indicator_within_range(
         EconomicPublicationFrequencyChoices(indicator.frequency),
         indicator.location,
     )
-    has_been_upserted = False
+    observations: list[_EconomicDataBulkObservation] = []
     for economic_data_item in economic_data:
         period = economic_data_item.get("period")
         data_value = economic_data_item.get("data_value")
@@ -526,14 +588,14 @@ def _ingest_historical_data_for_indicator_within_range(
             continue
         if not (start_date <= period <= end_date):
             continue
-        _upsert_economic_data_item(
-            indicator=indicator,
-            period=period,
-            data_value=data_value,
-            comment=economic_data_item.get("comment"),
+        observations.append(
+            _EconomicDataBulkObservation(
+                period=period,
+                data_value=data_value,
+                comment=economic_data_item.get("comment"),
+            )
         )
-        has_been_upserted = True
-    return has_been_upserted
+    return _bulk_upsert_economic_data_observations(indicator, observations) > 0
 
 
 def _get_economic_data(
@@ -637,6 +699,10 @@ def ingest_latest_economic_data(
         is_success = _ingest_single_economic_data(indicator)
         if not is_success:
             economic_data_not_updated.append(indicator.full_name)
+    # Circular: economic_data ↔ data_visualization (page assembly imports ingest helpers).
+    from data_visualization.services.cache import bump_economic_display_cache
+
+    bump_economic_display_cache()
     return economic_data_not_updated
 
 
@@ -669,6 +735,10 @@ def ingest_specific_economic_data(
                         period=target_period,
                     )
                 )
+    # Circular: economic_data ↔ data_visualization (page assembly imports ingest helpers).
+    from data_visualization.services.cache import bump_economic_display_cache
+
+    bump_economic_display_cache()
     return economic_data_not_updated
 
 
@@ -718,4 +788,8 @@ def ingest_historical_economic_data(
                     period=window_label,
                 )
             )
+    # Circular: economic_data ↔ data_visualization (page assembly imports ingest helpers).
+    from data_visualization.services.cache import bump_economic_display_cache
+
+    bump_economic_display_cache()
     return economic_data_not_updated

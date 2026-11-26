@@ -684,7 +684,9 @@ def _get_kakei_workbook_path_sort_key(workbook_path: str) -> tuple[int, int, int
         flags=re.IGNORECASE,
     )
     if match is None:
-        return (0, 0, 0)
+        raise ValueError(
+            f"Unexpected Japan Cabinet Office kakei workbook path: {workbook_path!r}."
+        )
     return (int(match.group(1)), int(match.group(2)), int(match.group(3)))
 
 

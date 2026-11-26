@@ -1262,11 +1262,11 @@ class FedFundsFuturesProbabilityMatrixService(ProbabilityMatrixBaseService):
             if not has_meeting:
                 # No meeting: propagate the implied rate.
                 previous_rate = implied_rate
+                # Index -1 is the prior meeting still waiting for its end_rate.
                 if (
                     self.meeting_rate_info
                     and self.meeting_rate_info[-1]["end_rate"] is None
                 ):
-                    # Index -1 is the prior meeting still waiting for its end_rate.
                     self.meeting_rate_info[-1]["end_rate"] = implied_rate
             else:
                 # Has meeting: start rate is previous rate (or initial if first)

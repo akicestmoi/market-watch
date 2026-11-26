@@ -161,7 +161,7 @@ def _parse_trading_economics_chart_points(
     """Turn decrypted TE chart points into newest-first monthly levels."""
     if not chart_payload:
         return []
-    # charts-api returns one payload item for a single-symbol request.
+    # Charts-api returns one payload item for a single-symbol request.
     payload_item = chart_payload[0]
     if not payload_item["series"]:
         return []

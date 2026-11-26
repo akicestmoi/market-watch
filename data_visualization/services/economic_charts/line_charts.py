@@ -7,7 +7,7 @@ from dateutil.relativedelta import relativedelta
 from django.db.models import Q
 from pydantic import TypeAdapter
 
-from core.services.time_series_calculation import TimeSeriesPoint
+from core.services.calculations.time_series import TimeSeriesPoint
 from data_visualization.services.cache import (
     EconomicDisplayCacheType,
     get_cached_economic_display,

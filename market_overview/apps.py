@@ -8,6 +8,7 @@ _MODEL_MODULES = [
     "market_overview.models.market_prices",
     "market_overview.models.sector_analysis",
     "market_overview.models.earnings",
+    "market_overview.models.bond_auctions",
 ]
 
 

@@ -259,3 +259,51 @@ class GetSectorAnalysisResponseSerializer(serializers.Serializer):
     date = serializers.CharField()
     equity_index = serializers.CharField()
     subsectors = SubsectorDailyMoveResponseSerializer(many=True)
+
+
+class BondAuctionResponseSerializer(serializers.Serializer):
+    """One stored bond auction in list responses."""
+
+    location = serializers.CharField()
+    auction_date = serializers.CharField()
+    maturity_date = serializers.CharField()
+    security_identifier = serializers.CharField()
+    announced_tenor_label = serializers.CharField(allow_null=True)
+    tenor_bucket = serializers.CharField()
+    bond_type = serializers.CharField()
+    status = serializers.CharField()
+    announced_amount = serializers.FloatField(allow_null=True)
+    amount_bid = serializers.FloatField(allow_null=True)
+    amount_allotted = serializers.FloatField(allow_null=True)
+    stop_price = serializers.FloatField(allow_null=True)
+    average_price = serializers.FloatField(allow_null=True)
+    low_price = serializers.FloatField(allow_null=True)
+    stop_out_rate_pct = serializers.FloatField(allow_null=True)
+    realized_rate_pct = serializers.FloatField(allow_null=True)
+    low_rate_pct = serializers.FloatField(allow_null=True)
+    bid_to_cover = serializers.FloatField(allow_null=True)
+    yield_tail_bps = serializers.FloatField(allow_null=True)
+
+
+class BondAuctionIngestionResultResponseSerializer(serializers.Serializer):
+    """Per-location tallies from a bond-auction ingest run."""
+
+    location = serializers.CharField()
+    auctions_upserted = serializers.IntegerField()
+    start_date = serializers.CharField()
+    end_date = serializers.CharField()
+
+
+class IngestBondAuctionsResponseSerializer(serializers.Serializer):
+    """Response body after a bond-auction ingest run."""
+
+    message = serializers.CharField()
+    start_date = serializers.CharField()
+    end_date = serializers.CharField()
+    results = BondAuctionIngestionResultResponseSerializer(many=True)
+
+
+class GetBondAuctionsResponseSerializer(serializers.Serializer):
+    """Stored bond auctions for the requested filters."""
+
+    auctions = BondAuctionResponseSerializer(many=True)

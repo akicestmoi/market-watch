@@ -1,18 +1,23 @@
 """Tests for sector-analysis catalog aggregation and ingestion."""
 
 from datetime import date
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, mock_open, patch
 
 from django.test import TestCase
 
 from market_overview.models.common import EquityIndexChoices
-from market_overview.models.sector_analysis import IndexSubsectorDailyMoveModel
+from market_overview.models.sector_analysis import (
+    IndexSubsectorDailyMoveModel,
+    SingleNameModel,
+)
 from market_overview.services.sector_analysis import (
     SingleNameCatalogEntry,
     _aggregate_subsector_day_moves,
     _SingleNameDayInput,
     ingest_equity_index_subsector_daily_moves,
     ingest_equity_index_subsector_daily_moves_for_date_range,
+    list_single_name_catalog_entries,
+    seed_single_name_catalog_from_json,
 )
 
 
@@ -269,3 +274,99 @@ class TestIngestEquityIndexSubsectorDailyMoves(TestCase):
             },
         ]
         assert IndexSubsectorDailyMoveModel.objects.count() == 2
+
+
+class TestSingleNameCatalog(TestCase):
+    """Test cases for the Postgres single-name catalog."""
+
+    @patch("market_overview.services.sector_analysis.open", new_callable=mock_open)
+    @patch("market_overview.services.sector_analysis.json.load")
+    def test_seed_single_name_catalog_from_json(self, mock_json_load, _mock_open):
+        """
+        GIVEN a valid single_names.json payload
+        WHEN seed_single_name_catalog_from_json runs
+        THEN catalog rows are upserted and the entry count is returned
+        """
+        mock_json_load.return_value = [
+            {
+                "company": "Apple",
+                "ticker": "AAPL",
+                "sector": "Information Technology",
+                "subsector": "Technology Hardware",
+                "equity_index": "SPX",
+            },
+            {
+                "company": "Accor SA",
+                "ticker": "AC.PA",
+                "sector": "Consumer Discretionary",
+                "subsector": "Hotels",
+                "equity_index": "CAC40",
+            },
+        ]
+
+        catalog_entry_count = seed_single_name_catalog_from_json()
+
+        assert catalog_entry_count == 2
+        assert list(
+            SingleNameModel.objects.order_by("equity_index", "ticker").values(
+                "company", "ticker", "sector", "subsector", "equity_index"
+            )
+        ) == [
+            {
+                "company": "Accor SA",
+                "ticker": "AC.PA",
+                "sector": "Consumer Discretionary",
+                "subsector": "Hotels",
+                "equity_index": "CAC40",
+            },
+            {
+                "company": "Apple",
+                "ticker": "AAPL",
+                "sector": "Information Technology",
+                "subsector": "Technology Hardware",
+                "equity_index": "SPX",
+            },
+        ]
+
+    def test_list_single_name_catalog_entries_from_database(self):
+        """
+        GIVEN catalog rows stored in Postgres
+        WHEN list_single_name_catalog_entries is filtered to SPX
+        THEN only that equity index is returned
+        """
+        SingleNameModel.objects.create(
+            company="Apple",
+            ticker="AAPL",
+            sector="Information Technology",
+            subsector="Technology Hardware",
+            equity_index=EquityIndexChoices.SPX,
+        )
+        SingleNameModel.objects.create(
+            company="Accor SA",
+            ticker="AC.PA",
+            sector="Consumer Discretionary",
+            subsector="Hotels",
+            equity_index=EquityIndexChoices.CAC40,
+        )
+
+        catalog_entries = list_single_name_catalog_entries(EquityIndexChoices.SPX)
+
+        assert catalog_entries == [
+            SingleNameCatalogEntry(
+                company="Apple",
+                ticker="AAPL",
+                sector="Information Technology",
+                subsector="Technology Hardware",
+                equity_index=EquityIndexChoices.SPX,
+            )
+        ]
+
+    def test_list_single_name_catalog_entries_empty_raises(self):
+        """
+        GIVEN an empty single-name catalog table
+        WHEN list_single_name_catalog_entries is called
+        THEN a ValueError asks to seed the catalog first
+        """
+        with self.assertRaises(ValueError) as raised:
+            list_single_name_catalog_entries()
+        assert "generate-base-catalog" in str(raised.exception)

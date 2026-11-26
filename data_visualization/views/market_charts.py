@@ -9,6 +9,7 @@ from django.shortcuts import render
 
 import data_visualization.services.market_charts as market_charts
 from core.services.calendar import (
+    get_local_today,
     get_market_watch_as_of_date,
     get_previous_business_day,
 )
@@ -52,9 +53,10 @@ def _collect_market_charts_validation_errors(
     """Collect validation errors for market charts date inputs."""
     # Usage of dict: template error_messages keys by field name.
     errors: dict[str, str] = {}
-    if reference_date >= date.today():
+    paris_today = get_local_today()
+    if reference_date >= paris_today:
         errors["reference_date"] = (
-            f"Reference date {reference_date} must be before today {date.today()}."
+            f"Reference date {reference_date} must be before today {paris_today}."
         )
 
     if reference_date <= previous_curve_date:
