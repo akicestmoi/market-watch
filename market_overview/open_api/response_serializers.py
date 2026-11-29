@@ -1,62 +1,83 @@
 """DRF response serializers for market overview API outputs."""
 
 from rest_framework import serializers
+from rest_framework.fields import (
+    CharField,
+    DateField,
+    FloatField,
+    IntegerField,
+    ListField,
+)
 
+from core.open_api.serializers import (
+    APIListSerializer,
+    APIModelSerializer,
+    APISerializer,
+)
+from market_overview.models.holidays import HolidayModel
 from market_overview.models.market_prices import (
     AssetModel,
-    HolidayModel,
     MarketPriceModel,
     PriceUpdateLogModel,
 )
 
 
-class AssetNamesResponseSerializerItem(serializers.Serializer):
+class AssetNamesResponseSerializerItem(APISerializer):
     """Asset Names Response Serializer Item."""
 
-    short_name = serializers.CharField()
-    full_name = serializers.CharField()
+    short_name: CharField = serializers.CharField()
+    full_name: CharField = serializers.CharField()
 
 
-class GetAssetNamesResponseSerializer(serializers.ListSerializer):
+class GetAssetNamesResponseSerializer(APIListSerializer):
     """Get Asset Names Response Serializer."""
 
-    child = AssetNamesResponseSerializerItem()
+    # djangorestframework-stubs: ListSerializer.child is invariant Field|BaseSerializer;
+    # djangorestframework-stubs: ListSerializer.child is invariant; no stub types our concrete child without an override mismatch.
+    child: AssetNamesResponseSerializerItem = AssetNamesResponseSerializerItem()  # pyright: ignore[reportIncompatibleVariableOverride]
 
 
-class MarketPriceIngestionResponseSerializer(serializers.Serializer):
+class MarketPriceIngestionResponseSerializer(APISerializer):
     """Market Price Ingestion Response Serializer."""
 
-    message = serializers.CharField()
-    asset_not_updated = serializers.ListField(child=serializers.CharField())
-    asset_not_updated_holiday = serializers.ListField(child=serializers.CharField())
-    date = serializers.DateField()
+    message: CharField = serializers.CharField()
+    asset_not_updated: ListField = serializers.ListField(child=serializers.CharField())
+    asset_not_updated_holiday: ListField = serializers.ListField(
+        child=serializers.CharField()
+    )
+    date: DateField = serializers.DateField()
 
 
-class BatchPriceIngestionResponseSerializerItem(serializers.Serializer):
+class BatchPriceIngestionResponseSerializerItem(APISerializer):
     """Batch Price Ingestion Response Serializer Item."""
 
-    short_name = serializers.CharField()
-    status = serializers.CharField()
-    error = serializers.CharField()
-    asset_not_updated = serializers.ListField(child=serializers.CharField())
-    asset_not_updated_holiday = serializers.ListField(child=serializers.CharField())
+    short_name: CharField = serializers.CharField()
+    status: CharField = serializers.CharField()
+    error: CharField = serializers.CharField()
+    asset_not_updated: ListField = serializers.ListField(child=serializers.CharField())
+    asset_not_updated_holiday: ListField = serializers.ListField(
+        child=serializers.CharField()
+    )
 
 
-class BatchPriceIngestionResponseSerializer(serializers.Serializer):
+class BatchPriceIngestionResponseSerializer(APISerializer):
     """Batch Price Ingestion Response Serializer."""
 
-    message = serializers.CharField()
-    results = serializers.ListField(child=BatchPriceIngestionResponseSerializerItem())
+    message: CharField = serializers.CharField()
+    results: ListField = serializers.ListField(
+        child=BatchPriceIngestionResponseSerializerItem()
+    )
 
 
-class AssetResponseSerializer(serializers.ModelSerializer):
+class AssetResponseSerializer(APIModelSerializer):
     """Asset Serializer."""
 
-    class Meta:
+    # djangorestframework-stubs: nested Meta options are invariant vs Serializer.Meta; no alternate stub pattern found.
+    class Meta:  # pyright: ignore[reportIncompatibleVariableOverride]
         """Asset response serializer metadata."""
 
-        model = AssetModel
-        fields = [
+        model: type[AssetModel] = AssetModel
+        fields: list[str] = [
             "asset_id",
             "short_name",
             "full_name",
@@ -69,27 +90,28 @@ class AssetResponseSerializer(serializers.ModelSerializer):
         ]
 
 
-class GetAssetWithoutPriceResponseSerializer(serializers.Serializer):
+class GetAssetWithoutPriceResponseSerializer(APISerializer):
     """Get Asset Without Price Response Serializer."""
 
-    date = serializers.DateField()
-    short_name = serializers.CharField()
-    full_name = serializers.CharField()
-    maturity = serializers.FloatField()
-    comment = serializers.CharField()
+    date: DateField = serializers.DateField()
+    short_name: CharField = serializers.CharField()
+    full_name: CharField = serializers.CharField()
+    maturity: FloatField = serializers.FloatField()
+    comment: CharField = serializers.CharField()
 
 
-class MarketPriceResponseSerializer(serializers.ModelSerializer):
+class MarketPriceResponseSerializer(APIModelSerializer):
     """Market Price Serializer with Asset information."""
 
-    id = serializers.IntegerField(source="pk", read_only=True)
-    asset = AssetResponseSerializer(read_only=True)
+    id: IntegerField = serializers.IntegerField(source="pk", read_only=True)
+    asset: AssetResponseSerializer = AssetResponseSerializer(read_only=True)
 
-    class Meta:
+    # djangorestframework-stubs: nested Meta options are invariant vs Serializer.Meta; no alternate stub pattern found.
+    class Meta:  # pyright: ignore[reportIncompatibleVariableOverride]
         """Market price response serializer metadata."""
 
-        model = MarketPriceModel
-        fields = [
+        model: type[MarketPriceModel] = MarketPriceModel
+        fields: list[str] = [
             "id",
             "date",
             "price",
@@ -98,212 +120,238 @@ class MarketPriceResponseSerializer(serializers.ModelSerializer):
         ]
 
 
-class PriceUpdateLogResponseSerializer(serializers.ModelSerializer):
+class PriceUpdateLogResponseSerializer(APIModelSerializer):
     """Price Update Log Response Serializer."""
 
-    class Meta:
+    # djangorestframework-stubs: nested Meta options are invariant vs Serializer.Meta; no alternate stub pattern found.
+    class Meta:  # pyright: ignore[reportIncompatibleVariableOverride]
         """Price update log response serializer metadata."""
 
-        model = PriceUpdateLogModel
-        fields = [
+        model: type[PriceUpdateLogModel] = PriceUpdateLogModel
+        fields: list[str] = [
             "market_price_id",
             "logs",
         ]
 
 
-class HolidayResponseSerializer(serializers.ModelSerializer):
+class HolidayResponseSerializer(APIModelSerializer):
     """Holiday Response Serializer."""
 
-    class Meta:
+    # djangorestframework-stubs: nested Meta options are invariant vs Serializer.Meta; no alternate stub pattern found.
+    class Meta:  # pyright: ignore[reportIncompatibleVariableOverride]
         """Holiday response serializer metadata."""
 
-        model = HolidayModel
-        fields = [
+        model: type[HolidayModel] = HolidayModel
+        fields: list[str] = [
             "date",
             "name",
             "location",
         ]
 
 
-class DeleteAssetResponseSerializer(serializers.Serializer):
+class DeleteAssetResponseSerializer(APISerializer):
     """Delete Asset Response Serializer."""
 
-    message = serializers.CharField()
+    message: CharField = serializers.CharField()
 
 
-class DeleteHolidaysResponseSerializer(serializers.Serializer):
+class DeleteHolidaysResponseSerializer(APISerializer):
     """Delete Holidays Response Serializer."""
 
-    message = serializers.CharField()
+    message: CharField = serializers.CharField()
 
 
-class DeleteMarketPricesResponseSerializer(serializers.Serializer):
+class DeleteMarketPricesResponseSerializer(APISerializer):
     """Delete Market Prices Response Serializer."""
 
-    message = serializers.CharField()
-    deleted_count = serializers.IntegerField()
+    message: CharField = serializers.CharField()
+    deleted_count: IntegerField = serializers.IntegerField()
 
 
-class MarkAsHolidayResponseSerializer(serializers.Serializer):
+class MarkAsHolidayResponseSerializer(APISerializer):
     """Mark As Holiday Response Serializer."""
 
-    message = serializers.CharField()
-    updated_count = serializers.IntegerField()
-    not_found = serializers.ListField(child=serializers.CharField())
+    message: CharField = serializers.CharField()
+    updated_count: IntegerField = serializers.IntegerField()
+    not_found: ListField = serializers.ListField(child=serializers.CharField())
 
 
-class SectorAnalysisIngestionResultSerializer(serializers.Serializer):
+class SectorAnalysisIngestionResultSerializer(APISerializer):
     """One equity-index result from a sector-analysis ingestion run."""
 
-    date = serializers.CharField()
-    equity_index = serializers.CharField()
-    subsectors_upserted = serializers.IntegerField()
-    names_missing_weight = serializers.ListField(child=serializers.CharField())
-    names_missing_return = serializers.ListField(child=serializers.CharField())
+    date: CharField = serializers.CharField()
+    equity_index: CharField = serializers.CharField()
+    subsectors_upserted: IntegerField = serializers.IntegerField()
+    names_missing_weight: ListField = serializers.ListField(
+        child=serializers.CharField()
+    )
+    names_missing_return: ListField = serializers.ListField(
+        child=serializers.CharField()
+    )
 
 
-class IngestSectorAnalysisResponseSerializer(serializers.Serializer):
+class IngestSectorAnalysisResponseSerializer(APISerializer):
     """Sector-analysis ingestion response."""
 
-    message = serializers.CharField()
-    results = serializers.ListField(child=SectorAnalysisIngestionResultSerializer())
+    message: CharField = serializers.CharField()
+    results: ListField = serializers.ListField(
+        child=SectorAnalysisIngestionResultSerializer()
+    )
 
 
-class SubsectorTopMoverResponseSerializer(serializers.Serializer):
+class SubsectorTopMoverResponseSerializer(APISerializer):
     """One company among the top contributors inside a subsector day."""
 
-    company = serializers.CharField()
-    ticker = serializers.CharField()
-    weight = serializers.FloatField()
-    daily_return = serializers.FloatField()
-    contribution = serializers.FloatField()
+    company: CharField = serializers.CharField()
+    ticker: CharField = serializers.CharField()
+    weight: FloatField = serializers.FloatField()
+    daily_return: FloatField = serializers.FloatField()
+    contribution: FloatField = serializers.FloatField()
 
 
-class SubsectorDailyMoveResponseSerializer(serializers.Serializer):
+class SubsectorDailyMoveResponseSerializer(APISerializer):
     """One stored subsector day move from the sector-analysis table."""
 
-    date = serializers.CharField()
-    equity_index = serializers.CharField()
-    sector = serializers.CharField()
-    subsector = serializers.CharField()
-    weight = serializers.FloatField()
-    daily_return = serializers.FloatField()
-    contribution = serializers.FloatField()
-    top_movers = SubsectorTopMoverResponseSerializer(many=True)
+    date: CharField = serializers.CharField()
+    equity_index: CharField = serializers.CharField()
+    sector: CharField = serializers.CharField()
+    subsector: CharField = serializers.CharField()
+    weight: FloatField = serializers.FloatField()
+    daily_return: FloatField = serializers.FloatField()
+    contribution: FloatField = serializers.FloatField()
+    top_movers: SubsectorTopMoverResponseSerializer = (
+        SubsectorTopMoverResponseSerializer(many=True)
+    )
 
 
-class EarningsIngestionResultSerializer(serializers.Serializer):
+class EarningsIngestionResultSerializer(APISerializer):
     """Summary of one earnings watchlist ingest or refresh run for one index."""
 
-    equity_index = serializers.CharField()
-    companies_updated = serializers.IntegerField()
-    tickers_failed = serializers.ListField(child=serializers.CharField())
-    as_of = serializers.CharField(required=False)
+    equity_index: CharField = serializers.CharField()
+    companies_updated: IntegerField = serializers.IntegerField()
+    tickers_failed: ListField = serializers.ListField(child=serializers.CharField())
+    as_of: CharField = serializers.CharField(required=False)
 
 
-class EarningsWatchlistRunResponseSerializer(serializers.Serializer):
+class EarningsWatchlistRunResponseSerializer(APISerializer):
     """Shared response for earnings ingest (update, weights, roll) and refresh."""
 
-    message = serializers.CharField()
-    as_of = serializers.CharField()
-    earnings_results = EarningsIngestionResultSerializer(many=True)
-    weight_results = EarningsIngestionResultSerializer(many=True)
-    tickers_failed = serializers.ListField(child=serializers.CharField())
+    message: CharField = serializers.CharField()
+    as_of: CharField = serializers.CharField()
+    earnings_results: EarningsIngestionResultSerializer = (
+        EarningsIngestionResultSerializer(many=True)
+    )
+    weight_results: EarningsIngestionResultSerializer = (
+        EarningsIngestionResultSerializer(many=True)
+    )
+    tickers_failed: ListField = serializers.ListField(child=serializers.CharField())
 
 
-class UpcomingEarningsInformationResponseSerializer(serializers.Serializer):
+class UpcomingEarningsInformationResponseSerializer(APISerializer):
     """Stored upcoming_* fields for one watchlist company."""
 
-    announcement_datetime = serializers.CharField(allow_null=True)
-    reporting_period_end = serializers.CharField(allow_null=True)
-    eps_expected = serializers.FloatField(allow_null=True)
-    revenue_expected = serializers.FloatField(allow_null=True)
+    announcement_datetime: CharField = serializers.CharField(allow_null=True)
+    reporting_period_end: CharField = serializers.CharField(allow_null=True)
+    eps_expected: FloatField = serializers.FloatField(allow_null=True)
+    revenue_expected: FloatField = serializers.FloatField(allow_null=True)
 
 
-class ReportedEarningsInformationResponseSerializer(serializers.Serializer):
+class ReportedEarningsInformationResponseSerializer(APISerializer):
     """Stored current_* or previous_* fields for one watchlist company."""
 
-    reporting_period_end = serializers.CharField(allow_null=True)
-    eps = serializers.FloatField(allow_null=True)
-    eps_expected = serializers.FloatField(allow_null=True)
-    revenue_expected = serializers.FloatField(allow_null=True)
-    revenue = serializers.FloatField(allow_null=True)
-    operating_income = serializers.FloatField(allow_null=True)
-    gross_profit = serializers.FloatField(allow_null=True)
-    ebitda = serializers.FloatField(allow_null=True)
+    reporting_period_end: CharField = serializers.CharField(allow_null=True)
+    eps: FloatField = serializers.FloatField(allow_null=True)
+    eps_expected: FloatField = serializers.FloatField(allow_null=True)
+    revenue_expected: FloatField = serializers.FloatField(allow_null=True)
+    revenue: FloatField = serializers.FloatField(allow_null=True)
+    operating_income: FloatField = serializers.FloatField(allow_null=True)
+    gross_profit: FloatField = serializers.FloatField(allow_null=True)
+    ebitda: FloatField = serializers.FloatField(allow_null=True)
 
 
-class EarningsWatchlistCompanyResponseSerializer(serializers.Serializer):
+class EarningsWatchlistCompanyResponseSerializer(APISerializer):
     """One stored earnings watchlist company in GET responses."""
 
-    company = serializers.CharField()
-    ticker = serializers.CharField()
-    equity_index = serializers.CharField()
-    weight_pct = serializers.FloatField(allow_null=True)
-    upcoming = UpcomingEarningsInformationResponseSerializer()
-    current = ReportedEarningsInformationResponseSerializer()
-    previous = ReportedEarningsInformationResponseSerializer()
+    company: CharField = serializers.CharField()
+    ticker: CharField = serializers.CharField()
+    equity_index: CharField = serializers.CharField()
+    weight_pct: FloatField = serializers.FloatField(allow_null=True)
+    upcoming: UpcomingEarningsInformationResponseSerializer = (
+        UpcomingEarningsInformationResponseSerializer()
+    )
+    current: ReportedEarningsInformationResponseSerializer = (
+        ReportedEarningsInformationResponseSerializer()
+    )
+    previous: ReportedEarningsInformationResponseSerializer = (
+        ReportedEarningsInformationResponseSerializer()
+    )
 
 
-class GetEarningsWatchlistResponseSerializer(serializers.Serializer):
+class GetEarningsWatchlistResponseSerializer(APISerializer):
     """Stored earnings watchlist companies for one region."""
 
-    location = serializers.CharField()
-    companies = EarningsWatchlistCompanyResponseSerializer(many=True)
+    location: CharField = serializers.CharField()
+    companies: EarningsWatchlistCompanyResponseSerializer = (
+        EarningsWatchlistCompanyResponseSerializer(many=True)
+    )
 
 
-class GetSectorAnalysisResponseSerializer(serializers.Serializer):
+class GetSectorAnalysisResponseSerializer(APISerializer):
     """Stored subsector day moves for one region and trading day."""
 
-    location = serializers.CharField()
-    date = serializers.CharField()
-    equity_index = serializers.CharField()
-    subsectors = SubsectorDailyMoveResponseSerializer(many=True)
+    location: CharField = serializers.CharField()
+    date: CharField = serializers.CharField()
+    equity_index: CharField = serializers.CharField()
+    subsectors: SubsectorDailyMoveResponseSerializer = (
+        SubsectorDailyMoveResponseSerializer(many=True)
+    )
 
 
-class BondAuctionResponseSerializer(serializers.Serializer):
+class BondAuctionResponseSerializer(APISerializer):
     """One stored bond auction in list responses."""
 
-    location = serializers.CharField()
-    auction_date = serializers.CharField()
-    maturity_date = serializers.CharField()
-    security_identifier = serializers.CharField()
-    announced_tenor_label = serializers.CharField(allow_null=True)
-    tenor_bucket = serializers.CharField()
-    bond_type = serializers.CharField()
-    status = serializers.CharField()
-    announced_amount = serializers.FloatField(allow_null=True)
-    amount_bid = serializers.FloatField(allow_null=True)
-    amount_allotted = serializers.FloatField(allow_null=True)
-    stop_price = serializers.FloatField(allow_null=True)
-    average_price = serializers.FloatField(allow_null=True)
-    low_price = serializers.FloatField(allow_null=True)
-    stop_out_rate_pct = serializers.FloatField(allow_null=True)
-    realized_rate_pct = serializers.FloatField(allow_null=True)
-    low_rate_pct = serializers.FloatField(allow_null=True)
-    bid_to_cover = serializers.FloatField(allow_null=True)
-    yield_tail_bps = serializers.FloatField(allow_null=True)
+    location: CharField = serializers.CharField()
+    auction_date: CharField = serializers.CharField()
+    maturity_date: CharField = serializers.CharField()
+    security_identifier: CharField = serializers.CharField()
+    announced_tenor_label: CharField = serializers.CharField(allow_null=True)
+    tenor_bucket: CharField = serializers.CharField()
+    bond_type: CharField = serializers.CharField()
+    status: CharField = serializers.CharField()
+    announced_amount: FloatField = serializers.FloatField(allow_null=True)
+    amount_bid: FloatField = serializers.FloatField(allow_null=True)
+    amount_allotted: FloatField = serializers.FloatField(allow_null=True)
+    stop_price: FloatField = serializers.FloatField(allow_null=True)
+    average_price: FloatField = serializers.FloatField(allow_null=True)
+    low_price: FloatField = serializers.FloatField(allow_null=True)
+    stop_out_rate_pct: FloatField = serializers.FloatField(allow_null=True)
+    realized_rate_pct: FloatField = serializers.FloatField(allow_null=True)
+    low_rate_pct: FloatField = serializers.FloatField(allow_null=True)
+    bid_to_cover: FloatField = serializers.FloatField(allow_null=True)
+    yield_tail_bps: FloatField = serializers.FloatField(allow_null=True)
 
 
-class BondAuctionIngestionResultResponseSerializer(serializers.Serializer):
+class BondAuctionIngestionResultResponseSerializer(APISerializer):
     """Per-location tallies from a bond-auction ingest run."""
 
-    location = serializers.CharField()
-    auctions_upserted = serializers.IntegerField()
-    start_date = serializers.CharField()
-    end_date = serializers.CharField()
+    location: CharField = serializers.CharField()
+    auctions_upserted: IntegerField = serializers.IntegerField()
+    start_date: CharField = serializers.CharField()
+    end_date: CharField = serializers.CharField()
 
 
-class IngestBondAuctionsResponseSerializer(serializers.Serializer):
+class IngestBondAuctionsResponseSerializer(APISerializer):
     """Response body after a bond-auction ingest run."""
 
-    message = serializers.CharField()
-    start_date = serializers.CharField()
-    end_date = serializers.CharField()
-    results = BondAuctionIngestionResultResponseSerializer(many=True)
+    message: CharField = serializers.CharField()
+    start_date: CharField = serializers.CharField()
+    end_date: CharField = serializers.CharField()
+    results: BondAuctionIngestionResultResponseSerializer = (
+        BondAuctionIngestionResultResponseSerializer(many=True)
+    )
 
 
-class GetBondAuctionsResponseSerializer(serializers.Serializer):
+class GetBondAuctionsResponseSerializer(APISerializer):
     """Stored bond auctions for the requested filters."""
 
-    auctions = BondAuctionResponseSerializer(many=True)
+    auctions: BondAuctionResponseSerializer = BondAuctionResponseSerializer(many=True)

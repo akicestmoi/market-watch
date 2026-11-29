@@ -13,7 +13,7 @@ from data_visualization.services.cache import (
 from data_visualization.services.config import SECTOR_ANALYSIS_HISTORY_CALENDAR_DAYS
 from market_overview.models.common import EquityIndexChoices, LocationChoices
 from market_overview.services.config import EQUITY_INDEX_BY_LOCATION
-from market_overview.services.earnings import (
+from market_overview.services.earnings_watchlist.watchlist_companies_listings import (
     EarningsWatchlistCompany,
     list_earnings_watchlist_companies_for_location,
 )
@@ -67,9 +67,9 @@ class SectorAnalysisPageData(TypedDict):
     earnings_card: list[EarningsWatchlistCompany]
 
 
-_SECTOR_ANALYSIS_PAGE_ADAPTER: TypeAdapter[SectorAnalysisPageData] = TypeAdapter(
+_SECTOR_ANALYSIS_PAGE_ADAPTER: TypeAdapter[SectorAnalysisPageData] = TypeAdapter[
     SectorAnalysisPageData
-)
+](type=SectorAnalysisPageData)
 
 
 def _get_sector_day_slices_from_subsector_moves(
@@ -83,11 +83,11 @@ def _get_sector_day_slices_from_subsector_moves(
 
     sector_day_slices: list[_SectorDaySlice] = []
     for sector_name in sorted(moves_by_sector):
-        sector_moves = moves_by_sector[sector_name]
-        weight = sum(subsector_move["weight"] for subsector_move in sector_moves)
+        sector_moves: list[SubsectorDailyMove] = moves_by_sector[sector_name]
+        weight: float = sum(subsector_move["weight"] for subsector_move in sector_moves)
         if weight == 0:
             raise ValueError(f"Sector {sector_name!r} has zero total weight.")
-        weighted_return = sum(
+        weighted_return: float = sum(
             subsector_move["weight"] * subsector_move["daily_return"]
             for subsector_move in sector_moves
         )
@@ -126,11 +126,13 @@ def _list_sector_history_points(
     as_of: date,
 ) -> list[_SectorHistoryPoint]:
     """Return sector daily-return history ending on 'as_of' for the line chart."""
-    history_start = as_of - timedelta(days=SECTOR_ANALYSIS_HISTORY_CALENDAR_DAYS)
-    subsector_moves = list_subsector_daily_moves_for_equity_index_in_date_range(
-        equity_index,
-        history_start,
-        as_of,
+    history_start: date = as_of - timedelta(days=SECTOR_ANALYSIS_HISTORY_CALENDAR_DAYS)
+    subsector_moves: list[SubsectorDailyMove] = (
+        list_subsector_daily_moves_for_equity_index_in_date_range(
+            equity_index=equity_index,
+            start_date=history_start,
+            end_date=as_of,
+        )
     )
     # Usage of dict: keys are ISO dates; values are that day's subsector moves.
     moves_by_date: dict[str, list[SubsectorDailyMove]] = defaultdict(list)
@@ -139,8 +141,10 @@ def _list_sector_history_points(
 
     history_points: list[_SectorHistoryPoint] = []
     for history_date in sorted(moves_by_date):
-        sector_slices = _get_sector_day_slices_from_subsector_moves(
-            moves_by_date[history_date]
+        sector_slices: list[_SectorDaySlice] = (
+            _get_sector_day_slices_from_subsector_moves(
+                subsector_moves=moves_by_date[history_date]
+            )
         )
         history_points.append(
             _SectorHistoryPoint(
@@ -173,7 +177,7 @@ def _get_subsector_with_biggest_contribution(
 
 def _get_equity_index_for_location(location: LocationChoices) -> EquityIndexChoices:
     """Return the equity index mapped to one sector-analysis location."""
-    equity_index = EQUITY_INDEX_BY_LOCATION.get(location)
+    equity_index: EquityIndexChoices | None = EQUITY_INDEX_BY_LOCATION.get(location)
     if equity_index is None:
         raise ValueError(f"No equity index mapped for location {location.value}.")
     return equity_index
@@ -207,11 +211,17 @@ def _get_populated_sector_analysis_page_data(
     subsector_moves: list[SubsectorDailyMove],
 ) -> SectorAnalysisPageData:
     """Return a page payload from the subsector moves stored on the target date."""
-    sector_day = _get_sector_day_slices_from_subsector_moves(subsector_moves)
-    subsector_day = _list_subsector_day_slices(subsector_moves)
-    selected_subsector_slice = _get_subsector_with_biggest_contribution(subsector_day)
-    selected_sector = None
-    selected_subsector = None
+    sector_day: list[_SectorDaySlice] = _get_sector_day_slices_from_subsector_moves(
+        subsector_moves=subsector_moves
+    )
+    subsector_day: list[_SubsectorDaySlice] = _list_subsector_day_slices(
+        subsector_moves=subsector_moves
+    )
+    selected_subsector_slice: _SubsectorDaySlice | None = (
+        _get_subsector_with_biggest_contribution(subsector_day=subsector_day)
+    )
+    selected_sector: str | None = None
+    selected_subsector: str | None = None
     if selected_subsector_slice is not None:
         selected_sector = selected_subsector_slice["sector"]
         selected_subsector = selected_subsector_slice["name"]
@@ -221,7 +231,9 @@ def _get_populated_sector_analysis_page_data(
         as_of=as_of.isoformat(),
         selected_sector=selected_sector,
         selected_subsector=selected_subsector,
-        sector_history=_list_sector_history_points(equity_index, as_of),
+        sector_history=_list_sector_history_points(
+            equity_index=equity_index, as_of=as_of
+        ),
         sector_day=sector_day,
         subsector_day=subsector_day,
         earnings_card=earnings_card,
@@ -236,34 +248,42 @@ def get_sector_analysis_page_data(
 
     Results are Redis-cached and versioned by subsector-move and earnings state.
     """
-    cached = get_cached_sector_analysis_page(
-        location,
-        as_of,
-        _SECTOR_ANALYSIS_PAGE_ADAPTER,
+    cached_page: SectorAnalysisPageData | None = get_cached_sector_analysis_page(
+        location=location,
+        as_of=as_of,
+        adapter=_SECTOR_ANALYSIS_PAGE_ADAPTER,
     )
-    if cached is not None:
-        return cached
+    if cached_page is not None:
+        return cached_page
 
-    equity_index = _get_equity_index_for_location(location)
-    earnings_card = list_earnings_watchlist_companies_for_location(location)
-    subsector_moves = list_subsector_daily_moves_for_equity_index_on_date(
-        equity_index,
-        as_of,
+    equity_index: EquityIndexChoices = _get_equity_index_for_location(location=location)
+    earnings_card: list[EarningsWatchlistCompany] = (
+        list_earnings_watchlist_companies_for_location(location=location)
+    )
+    subsector_moves: list[SubsectorDailyMove] = (
+        list_subsector_daily_moves_for_equity_index_on_date(
+            equity_index=equity_index,
+            target_date=as_of,
+        )
     )
     if not subsector_moves:
-        page_data = _get_empty_sector_analysis_page_data(
-            location,
-            equity_index,
-            as_of,
-            earnings_card,
+        page_data: SectorAnalysisPageData = _get_empty_sector_analysis_page_data(
+            location=location,
+            equity_index=equity_index,
+            as_of=as_of,
+            earnings_card=earnings_card,
         )
     else:
         page_data = _get_populated_sector_analysis_page_data(
-            location,
-            equity_index,
-            as_of,
-            earnings_card,
-            subsector_moves,
+            location=location,
+            equity_index=equity_index,
+            as_of=as_of,
+            earnings_card=earnings_card,
+            subsector_moves=subsector_moves,
         )
-    set_cached_sector_analysis_page(location, as_of, page_data)
+    set_cached_sector_analysis_page(
+        location=location,
+        as_of=as_of,
+        payload=page_data,
+    )
     return page_data

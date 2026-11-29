@@ -2,7 +2,7 @@
 
 from calendar import monthrange
 from datetime import date
-from enum import Enum
+from enum import StrEnum
 from typing import NamedTuple
 
 from core.services.calendar import get_local_today
@@ -31,11 +31,13 @@ def get_selected_location_for_economic_recap(
 
     Unknown or missing 'region' falls back to the first configured recap location.
     """
-    region_codes = [location.value for location in ECONOMIC_RECAP_LOCATIONS]
+    region_codes: list[str] = [location.value for location in ECONOMIC_RECAP_LOCATIONS]
     # First configured region is the default when the query omits or invents one.
-    default_region = region_codes[0]
-    selected_region = region if region in region_codes else default_region
-    selected_location = EconomicDataLocationChoices(selected_region)
+    default_region: str = region_codes[0]
+    selected_region: str | None = region if region in region_codes else default_region
+    selected_location: EconomicDataLocationChoices = EconomicDataLocationChoices(
+        value=selected_region,
+    )
     return EconomicRecapSelectedLocation(
         selected_region=selected_region,
         selected_location=selected_location,
@@ -44,11 +46,11 @@ def get_selected_location_for_economic_recap(
 
 def list_as_of_years_for_economic_recap(*, as_of: date | None = None) -> list[int]:
     """Return the fixed Year dropdown range, newest first (current year → 2010)."""
-    reference_date = as_of if as_of is not None else get_local_today()
+    reference_date: date = as_of if as_of is not None else get_local_today()
     return list(range(reference_date.year, ECONOMIC_RECAP_AS_OF_YEAR_START - 1, -1))
 
 
-class EconomicRecapComparisonChoices(str, Enum):
+class EconomicRecapComparisonChoices(StrEnum):
     """Toolbar Comparison horizon for Previous (not a stored DB choice)."""
 
     LATEST = "Latest"
@@ -80,15 +82,19 @@ def parse_economic_recap_comparison(
     month: int | None,
 ) -> EconomicRecapComparisonChoices:
     """Parse 'comparison' query param; fall back to the As-of default when invalid."""
-    default_comparison = get_default_comparison_for_economic_recap(
-        year=year, quarter=quarter, month=month
+    default_comparison: EconomicRecapComparisonChoices = (
+        get_default_comparison_for_economic_recap(
+            year=year, quarter=quarter, month=month
+        )
     )
     if comparison in {
         EconomicRecapComparisonChoices.LATEST.value,
         EconomicRecapComparisonChoices.YEAR.value,
         EconomicRecapComparisonChoices.QUARTER.value,
     }:
-        parsed = EconomicRecapComparisonChoices(comparison)
+        parsed: EconomicRecapComparisonChoices = EconomicRecapComparisonChoices(
+            value=comparison,
+        )
         # Year-only As-of cannot use Comparison=Quarter (non-calendar shift).
         if (
             parsed is EconomicRecapComparisonChoices.QUARTER
@@ -124,10 +130,12 @@ def build_economic_recap_as_of_query_string(
         elif selection.month is not None:
             query_parts.append(f"as_of_month={selection.month}")
     if comparison is not None:
-        default_comparison = get_default_comparison_for_economic_recap(
-            year=selection.year,
-            quarter=selection.quarter,
-            month=selection.month,
+        default_comparison: EconomicRecapComparisonChoices = (
+            get_default_comparison_for_economic_recap(
+                year=selection.year,
+                quarter=selection.quarter,
+                month=selection.month,
+            )
         )
         if comparison is not default_comparison:
             query_parts.append(f"comparison={comparison.value}")
@@ -136,7 +144,7 @@ def build_economic_recap_as_of_query_string(
 
 def _get_month_end_date(year: int, month: int) -> date:
     """Return the last calendar day of 'year'-'month'."""
-    return date(year, month, monthrange(year, month)[1])
+    return date(year=year, month=month, day=monthrange(year=year, month=month)[1])
 
 
 def _list_period_dates_from_recap_data(
@@ -148,7 +156,7 @@ def _list_period_dates_from_recap_data(
         for subcategory_group in category_group["subcategories"]:
             for recap_item in subcategory_group["entries"]:
                 for time_series_value in recap_item["time_series"]:
-                    period_date_text = time_series_value["period_date"]
+                    period_date_text: str = time_series_value["period_date"]
                     try:
                         period_dates.append(date.fromisoformat(period_date_text))
                     except ValueError:
@@ -174,22 +182,76 @@ def get_as_of_availability_for_economic_recap(
     Quarters and months are scoped to 'year' when it is set; otherwise both sets
     are empty (the toolbar disables them until a year is chosen).
     """
-    period_dates = _list_period_dates_from_recap_data(economic_data)
-    available_years = frozenset(period_date.year for period_date in period_dates)
+    period_dates: list[date] = _list_period_dates_from_recap_data(
+        economic_data=economic_data
+    )
+    available_years: frozenset[int] = frozenset(
+        period_date.year for period_date in period_dates
+    )
     if year is None:
         return EconomicRecapAsOfAvailability(
             years=available_years, quarters=frozenset(), months=frozenset()
         )
-    year_period_dates = [
+    year_period_dates: list[date] = [
         period_date for period_date in period_dates if period_date.year == year
     ]
-    available_months = frozenset(period_date.month for period_date in year_period_dates)
-    available_quarters = frozenset((month - 1) // 3 + 1 for month in available_months)
+    available_months: frozenset[int] = frozenset(
+        period_date.month for period_date in year_period_dates
+    )
+    available_quarters: frozenset[int] = frozenset(
+        (month - 1) // 3 + 1 for month in available_months
+    )
     return EconomicRecapAsOfAvailability(
         years=available_years,
         quarters=available_quarters,
         months=available_months,
     )
+
+
+def _parse_optional_positive_int(
+    raw_value: str | None,
+    *,
+    min_value: int,
+    max_value: int,
+) -> int | None:
+    """Parse an optional query string into an int within an inclusive range."""
+    try:
+        parsed: int | None = int(raw_value) if raw_value not in (None, "") else None
+    except (
+        TypeError,
+        ValueError,
+    ):
+        return None
+    if parsed is not None and parsed not in range(min_value, max_value + 1):
+        return None
+    return parsed
+
+
+class _EconomicRecapAsOfEndMonth(NamedTuple):
+    """Resolved month, quarter, and calendar end month for one as-of year."""
+
+    month: int | None
+    quarter: int | None
+    end_month: int
+
+
+def _get_economic_recap_as_of_end_month(
+    *,
+    month: int | None,
+    quarter: int | None,
+) -> _EconomicRecapAsOfEndMonth:
+    """Resolve month, quarter, and calendar end month for an as-of year selection."""
+    # Month and quarter are mutually exclusive; month wins when both are set.
+    if month is not None:
+        return _EconomicRecapAsOfEndMonth(month=month, quarter=None, end_month=month)
+    if quarter is not None:
+        return _EconomicRecapAsOfEndMonth(
+            month=None,
+            quarter=quarter,
+            end_month=ECONOMIC_RECAP_QUARTER_END_MONTH_BY_QUARTER[quarter],
+        )
+    # Year alone → last month of that year (December); leave month unset in URL.
+    return _EconomicRecapAsOfEndMonth(month=None, quarter=None, end_month=12)
 
 
 def parse_economic_recap_as_of(
@@ -205,46 +267,35 @@ def parse_economic_recap_as_of(
     that year. Quarter and month are mutually exclusive; when both are present,
     month wins. Invalid values fall back toward Latest / year-only.
     """
-    reference_today = today if today is not None else get_local_today()
-    allowed_years = set(list_as_of_years_for_economic_recap(as_of=reference_today))
+    reference_today: date = today if today is not None else get_local_today()
+    allowed_years: set[int] = set(
+        list_as_of_years_for_economic_recap(as_of=reference_today)
+    )
     try:
-        year = int(as_of_year) if as_of_year not in (None, "") else None
-    except (TypeError, ValueError):
+        year: int | None = int(as_of_year) if as_of_year not in (None, "") else None
+    except (
+        TypeError,
+        ValueError,
+    ):
         year = None
     if year not in allowed_years:
         return EconomicRecapAsOfSelection(
             year=None, quarter=None, month=None, end_date=None
         )
 
-    try:
-        month = int(as_of_month) if as_of_month not in (None, "") else None
-    except (TypeError, ValueError):
-        month = None
-    if month is not None and month not in range(1, 13):
-        month = None
-
-    try:
-        quarter = int(as_of_quarter) if as_of_quarter not in (None, "") else None
-    except (TypeError, ValueError):
-        quarter = None
-    if quarter is not None and quarter not in range(1, 5):
-        quarter = None
-
-    # Month and quarter are mutually exclusive; month wins when both are set.
-    if month is not None:
-        quarter = None
-        end_month = month
-    elif quarter is not None:
-        end_month = ECONOMIC_RECAP_QUARTER_END_MONTH_BY_QUARTER[quarter]
-        month = None
-    else:
-        # Year alone → last month of that year (December); leave month unset in URL.
-        end_month = 12
-        month = None
+    month: int | None = _parse_optional_positive_int(
+        raw_value=as_of_month, min_value=1, max_value=12
+    )
+    quarter: int | None = _parse_optional_positive_int(
+        raw_value=as_of_quarter, min_value=1, max_value=4
+    )
+    as_of_end_month: _EconomicRecapAsOfEndMonth = _get_economic_recap_as_of_end_month(
+        month=month, quarter=quarter
+    )
 
     return EconomicRecapAsOfSelection(
         year=year,
-        quarter=quarter,
-        month=month,
-        end_date=_get_month_end_date(year, end_month),
+        quarter=as_of_end_month.quarter,
+        month=as_of_end_month.month,
+        end_date=_get_month_end_date(year=year, month=as_of_end_month.end_month),
     )

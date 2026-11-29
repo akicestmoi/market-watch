@@ -1,7 +1,10 @@
 """Shared result types and helpers for market price and bond-auction scrapers."""
 
+import re
 from datetime import date
 from typing import NotRequired, TypedDict
+
+from dateutil.relativedelta import relativedelta
 
 from market_overview.models.bond_auctions import (
     BondAuctionBondTypeChoices,
@@ -49,7 +52,7 @@ class ScrapedBondAuction(TypedDict):
 
 def _normalize_announced_tenor_unit(unit: str) -> str:
     """Map a free-form tenor unit word to week / month / year."""
-    normalized = unit.lower()
+    normalized: str = unit.lower()
     if normalized in {"week", "weeks", "wk", "w"}:
         return "W"
     if normalized in {"month", "months", "mo", "m"}:
@@ -62,12 +65,14 @@ def estimate_maturity_date_from_announced_tenor_label(
     announced_tenor_label: str,
 ) -> date:
     """Add the announced tenor to the auction day; default to 10 years when unknown."""
-    match = BOND_AUCTION_ANNOUNCED_TENOR_PATTERN.search(announced_tenor_label.strip())
+    match: re.Match[str] | None = BOND_AUCTION_ANNOUNCED_TENOR_PATTERN.search(
+        string=announced_tenor_label.strip(),
+    )
     if match is None:
         return auction_date + BOND_AUCTION_DEFAULT_MATURITY_DELTA
-    count = int(match.group("count"))
-    unit = _normalize_announced_tenor_unit(match.group("unit"))
-    delta = BOND_AUCTION_MATURITY_DELTA_BY_ANNOUNCED_UNIT.get(
+    count: int = int(match.group("count"))
+    unit: str = _normalize_announced_tenor_unit(unit=match.group("unit"))
+    delta: relativedelta = BOND_AUCTION_MATURITY_DELTA_BY_ANNOUNCED_UNIT.get(
         (unit, count),
         BOND_AUCTION_DEFAULT_MATURITY_DELTA,
     )
@@ -123,16 +128,19 @@ def _get_yield_curve_rate(curve: YieldCurveScrapResult, term: str) -> float | No
 
 def get_yield_from_curve_by_ticker(
     ticker: str,
+    # Usage of dict: keys are futures ticker symbols; values are contract term labels.
     ticker_to_term: dict[str, str],
     curve: YieldCurveScrapResult,
 ) -> ScrapingResult:
     """Map 'ticker' through 'ticker_to_term' onto a scraped yield curve."""
     # Usage of dict: keys are source ticker codes; values are curve term labels.
-    term = ticker_to_term.get(ticker)
+    term: str | None = ticker_to_term.get(ticker)
     if term is None:
         return ScrapingResult(price=None, comment="Ticker not found in mapping.")
     if curve["error"]:
         return ScrapingResult(price=None, comment=curve["error"])
     if not curve["rates"]:
         return ScrapingResult(price=None, comment="Yield curve not found.")
-    return ScrapingResult(price=_get_yield_curve_rate(curve, term), comment="")
+    return ScrapingResult(
+        price=_get_yield_curve_rate(curve=curve, term=term), comment=""
+    )

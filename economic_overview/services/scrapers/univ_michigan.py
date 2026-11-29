@@ -3,6 +3,7 @@
 import csv
 import io
 import logging
+from collections.abc import Iterator
 from datetime import date, datetime
 
 import requests
@@ -12,7 +13,7 @@ from core.services.cache import CACHE_MAXSIZE, CACHE_TTL_SECONDS
 from economic_overview.models.economic_indicators import (
     EconomicPublicationFrequencyChoices,
 )
-from economic_overview.services.config import (
+from economic_overview.services.config.us_economics import (
     MICHIGAN_SCA_DATA_ARCHIVE_URL,
     MICHIGAN_SCA_FRED_TECHNICAL_NAME,
     MICHIGAN_SCA_TABLE_BY_TICKER,
@@ -23,7 +24,7 @@ from economic_overview.services.scrapers.common import (
 )
 from economic_overview.services.scrapers.fred import get_publication_dates_from_fred
 
-logger = logging.getLogger(__name__)
+logger: logging.Logger = logging.getLogger(name=__name__)
 
 # __________________________________________________________
 # Values (Surveys of Consumers)
@@ -32,7 +33,7 @@ logger = logging.getLogger(__name__)
 
 def _parse_univ_michigan_sca_table_csv(csv_text: str) -> list[ScrapingResult]:
     """Parse a Michigan SCA table CSV into monthly Relative index scores."""
-    reader = csv.reader(io.StringIO(csv_text))
+    reader: Iterator[list[str]] = csv.reader(io.StringIO(initial_value=csv_text))
     header_row: list[str] | None = None
     economic_data: list[ScrapingResult] = []
     for row in reader:
@@ -46,16 +47,19 @@ def _parse_univ_michigan_sca_table_csv(csv_text: str) -> list[ScrapingResult]:
         if len(row) < 7:
             continue
         try:
-            month = int(row[0])
-            year = int(row[1])
-            relative_score = float(row[6])
-        except (TypeError, ValueError):
+            month: int = int(row[0])
+            year: int = int(row[1])
+            relative_score: float = float(row[6])
+        except (
+            TypeError,
+            ValueError,
+        ):
             continue
         if month < 1 or month > 12:
             continue
         economic_data.append(
             ScrapingResult(
-                period=date(year, month, 1),
+                period=date(year=year, month=month, day=1),
                 data_value=relative_score,
                 comment="",
             )
@@ -71,8 +75,8 @@ def _fetch_univ_michigan_sca_table_scraping_results(
     table_number: int,
 ) -> list[ScrapingResult]:
     """POST one Michigan SCA table export and parse monthly relative scores."""
-    response = requests.post(
-        MICHIGAN_SCA_DATA_ARCHIVE_URL,
+    response: requests.Response = requests.post(
+        url=MICHIGAN_SCA_DATA_ARCHIVE_URL,
         data={
             "table": str(table_number),
             "year": "",
@@ -81,11 +85,13 @@ def _fetch_univ_michigan_sca_table_scraping_results(
         timeout=60,
     )
     if response.status_code >= 400:
-        logger.warning(f"Error scraping Michigan SCA table: {response.text}")
+        logger.warning(msg=f"Error scraping Michigan SCA table: {response.text}")
         return [ScrapingResult(period=None, data_value=None, comment=response.text)]
 
     try:
-        economic_data = _parse_univ_michigan_sca_table_csv(response.text)
+        economic_data: list[ScrapingResult] = _parse_univ_michigan_sca_table_csv(
+            csv_text=response.text
+        )
     except Exception as exc:
         return [
             ScrapingResult(
@@ -109,7 +115,9 @@ def _fetch_univ_michigan_sca_table_scraping_results(
 def get_data_from_univ_michigan(
     ticker: str,
     target_period: str | None = None,
-    frequency: EconomicPublicationFrequencyChoices = EconomicPublicationFrequencyChoices.MONTHLY,
+    frequency: EconomicPublicationFrequencyChoices = (
+        EconomicPublicationFrequencyChoices.MONTHLY
+    ),
 ) -> list[ScrapingResult]:
     """Get a Surveys of Consumers table index from the Michigan data archive.
 
@@ -118,7 +126,7 @@ def get_data_from_univ_michigan(
 
     Source: https://data.sca.isr.umich.edu/data-archive/mine.php
     """
-    table_number = MICHIGAN_SCA_TABLE_BY_TICKER.get(ticker)
+    table_number: int | None = MICHIGAN_SCA_TABLE_BY_TICKER.get(ticker)
     if table_number is None:
         return [
             ScrapingResult(
@@ -136,12 +144,14 @@ def get_data_from_univ_michigan(
             )
         ]
 
-    economic_data = _fetch_univ_michigan_sca_table_scraping_results(table_number)
+    economic_data: list[ScrapingResult] = (
+        _fetch_univ_michigan_sca_table_scraping_results(table_number=table_number)
+    )
     # A failed scrape returns exactly one empty error result at index 0.
     if economic_data[0]["data_value"] is None:
         return economic_data
     return filter_scraping_results_by_target_period(
-        economic_data, target_period, frequency
+        economic_data=economic_data, target_period=target_period, frequency=frequency
     )
 
 
@@ -156,4 +166,4 @@ def get_publication_dates_from_univ_michigan(_: str) -> list[datetime]:
 
     FRED release 91 mirrors the SCA publication dates; local clock is 10:00 ET.
     """
-    return get_publication_dates_from_fred(MICHIGAN_SCA_FRED_TECHNICAL_NAME)
+    return get_publication_dates_from_fred(name=MICHIGAN_SCA_FRED_TECHNICAL_NAME)

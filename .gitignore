@@ -57,3 +57,7 @@ Thumbs.db
 htmlcov/
 .pytest_cache/
 
+# Database backups (make clean / db-export)
+db_backup_*.sql
+db_backup_*.sql.gz
+.last_db_backup

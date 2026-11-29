@@ -8,14 +8,14 @@ instructions. A source may yield zero or more region-tagged wraps.
 
 import json
 import logging
-from collections.abc import Callable
 from datetime import date
-from typing import TypedDict
+from typing import NamedTuple, Protocol, TypedDict
 
 from pydantic import TypeAdapter
 from pydantic import ValidationError as PydanticValidationError
 from rest_framework.exceptions import NotFound, ValidationError
 
+from core.services.concurrency import map_concurrently
 from market_analysis.models import ArticleRegionChoices, NewsSourceChoices
 from market_analysis.services.config import NEWS_SOURCES_JSON
 from market_analysis.services.scrapers.boursier import scrap_boursier_cloture_paris
@@ -40,13 +40,28 @@ from market_analysis.services.scrapers.tokyo_closing_bell import (
 )
 from market_analysis.services.scrapers.zonebourse import scrap_zonebourse
 
-logger = logging.getLogger(__name__)
+logger: logging.Logger = logging.getLogger(name=__name__)
+
+
+class _NewsSourceScraper(Protocol):
+    """Callable that scrapes one news source for a reporting date.
+
+    Multi-region scrapers also accept an optional 'region' filter; single-wrap
+    scrapers only take 'reporting_date'.
+    """
+
+    def __call__(
+        self,
+        reporting_date: date,
+        region: ArticleRegionChoices | None = None,
+    ) -> ScrapingResult | list[TaggedScrapingResult]:
+        """Return one wrap or a region-tagged list of wraps."""
+        ...
+
 
 # Single-article scrapers return ScrapingResult; multi-wrap scrapers return a
 # tagged list. Extraction normalizes both using the catalog 'regions' list.
-SOURCE_SCRAP_MAP: dict[
-    NewsSourceChoices, Callable[..., ScrapingResult | list[TaggedScrapingResult]]
-] = {
+SOURCE_SCRAP_MAP: dict[NewsSourceChoices, _NewsSourceScraper] = {
     NewsSourceChoices.BOURSIER_CLOTURE_PARIS: scrap_boursier_cloture_paris,
     NewsSourceChoices.SWISSINFO_MARKET_WRAP: scrap_swissinfo_market_wrap,
     NewsSourceChoices.TOKYO_CLOSING_BELL: scrap_tokyo_closing_bell,
@@ -109,7 +124,9 @@ def _normalize_tagged_scraping_results(
     """Normalize single- or multi-wrap scraper output to tagged results."""
     if isinstance(scraping_output, list):
         return scraping_output
-    return [tag_scraping_result(scraping_output, catalog_regions)]
+    return [
+        tag_scraping_result(scraping_result=scraping_output, regions=catalog_regions)
+    ]
 
 
 def _raise_when_region_not_in_catalog(
@@ -121,13 +138,13 @@ def _raise_when_region_not_in_catalog(
     if region in catalog_regions:
         return
     raise ValidationError(
-        {
+        detail={
             "region": (
                 f"Region {region.value!r} is not available for source "
                 f"{source_id.value!r}. "
                 f"Available: {[item.value for item in catalog_regions]}"
             )
-        }
+        },
     )
 
 
@@ -135,7 +152,7 @@ def _get_missing_scraper_extraction_result(
     news_source: _NewsSourceEntry,
 ) -> ArticleExtractionResult:
     """Return an empty extraction outcome when no scraper is registered."""
-    source_id = news_source["source"]
+    source_id: NewsSourceChoices = news_source["source"]
     return ArticleExtractionResult(
         source_id=source_id,
         name=news_source["name"],
@@ -168,10 +185,12 @@ def _build_articles_from_tagged_results(
     articles: list[ArticleData] = []
     miss_comments: list[str] = []
     for tagged_result in tagged_results:
-        article_regions = list(tagged_result.get("regions") or catalog_regions)
+        article_regions: list[ArticleRegionChoices] = list(
+            tagged_result.get("regions") or catalog_regions
+        )
         if region is not None and region not in article_regions:
             continue
-        article_url = tagged_result.get("url")
+        article_url: str | None = tagged_result.get("url")
         if article_url:
             articles.append(
                 ArticleData(
@@ -194,26 +213,30 @@ def _extract_article(
     region: ArticleRegionChoices | None = None,
 ) -> ArticleExtractionResult:
     """Extract zero or more wraps for one JSON-listed source via its scrap function."""
-    source_id = news_source["source"]
-    source_name = news_source["name"]
-    base_url = news_source["base_url"]
-    catalog_regions = news_source["regions"]
+    source_id: NewsSourceChoices = news_source["source"]
+    source_name: str = news_source["name"]
+    base_url: str = news_source["base_url"]
+    catalog_regions: list[ArticleRegionChoices] = news_source["regions"]
     if region is not None:
-        _raise_when_region_not_in_catalog(region, catalog_regions, source_id)
-    scraping_function = SOURCE_SCRAP_MAP.get(source_id)
+        _raise_when_region_not_in_catalog(
+            region=region, catalog_regions=catalog_regions, source_id=source_id
+        )
+    scraping_function: _NewsSourceScraper | None = SOURCE_SCRAP_MAP.get(source_id)
     if not scraping_function:
-        return _get_missing_scraper_extraction_result(news_source)
+        return _get_missing_scraper_extraction_result(news_source=news_source)
 
     if source_id in _MULTI_REGION_SCRAP_SOURCES:
-        scraping_output = scraping_function(reporting_date, region=region)
+        scraping_output: ScrapingResult | list[TaggedScrapingResult] = (
+            scraping_function(reporting_date=reporting_date, region=region)
+        )
     else:
-        scraping_output = scraping_function(reporting_date)
-    tagged_results = _normalize_tagged_scraping_results(
-        scraping_output,
-        catalog_regions,
+        scraping_output = scraping_function(reporting_date=reporting_date)
+    tagged_results: list[TaggedScrapingResult] = _normalize_tagged_scraping_results(
+        scraping_output=scraping_output,
+        catalog_regions=catalog_regions,
     )
-    tagged_articles = _build_articles_from_tagged_results(
-        tagged_results,
+    tagged_articles: _TaggedArticlesBuildResult = _build_articles_from_tagged_results(
+        tagged_results=tagged_results,
         source_id=source_id,
         source_name=source_name,
         catalog_regions=catalog_regions,
@@ -253,26 +276,27 @@ class _NewsSourceJsonEntry(TypedDict):
     regions: list[str]
 
 
-_NEWS_SOURCE_JSON_ADAPTER = TypeAdapter(list[_NewsSourceJsonEntry])
+_NEWS_SOURCE_JSON_ADAPTER: TypeAdapter[list[_NewsSourceJsonEntry]] = TypeAdapter[
+    list[_NewsSourceJsonEntry]
+](type=list[_NewsSourceJsonEntry])
 
 
 def _load_news_source_entries() -> list[_NewsSourceEntry]:
     """Load catalog entries from 'news_sources.json' into typed entries."""
-    with open(NEWS_SOURCES_JSON) as f:
-        news_sources = json.load(f)
-    try:
-        news_source_json_entries = _NEWS_SOURCE_JSON_ADAPTER.validate_python(
-            news_sources
-        )
-    except PydanticValidationError as exc:
-        raise ValueError(f"Invalid news_sources.json: {exc}") from exc
+    with open(file=NEWS_SOURCES_JSON, encoding="utf-8") as f:
+        try:
+            news_source_json_entries: list[_NewsSourceJsonEntry] = (
+                _NEWS_SOURCE_JSON_ADAPTER.validate_python(json.load(fp=f))
+            )
+        except (json.JSONDecodeError, PydanticValidationError) as exc:
+            raise ValueError(f"Invalid news_sources.json: {exc}") from exc
     return [
         _NewsSourceEntry(
-            source=NewsSourceChoices(news_source_json_entry["source"]),
+            source=NewsSourceChoices(value=news_source_json_entry["source"]),
             name=news_source_json_entry["name"],
             base_url=news_source_json_entry["base_url"],
             regions=[
-                ArticleRegionChoices(region_value)
+                ArticleRegionChoices(value=region_value)
                 for region_value in news_source_json_entry["regions"]
             ],
         )
@@ -294,16 +318,51 @@ def _list_news_sources_for_extraction(
 ) -> list[_NewsSourceEntry]:
     """List catalog entries to scrape based on optional source/region filters."""
     if source is not None:
-        news_source = _get_news_source_entry(source)
+        news_source: _NewsSourceEntry | None = _get_news_source_entry(source=source)
         if news_source is None:
             raise NotFound(detail=f"News source {source.value!r} is not configured.")
         return [news_source]
-    news_sources = _load_news_source_entries()
+    news_sources: list[_NewsSourceEntry] = _load_news_source_entries()
     if region is None:
         return news_sources
     return [
         news_source for news_source in news_sources if region in news_source["regions"]
     ]
+
+
+class _ArticleExtractionJob(NamedTuple):
+    """One news-source scrape job for concurrent article extraction."""
+
+    news_source: _NewsSourceEntry
+    reporting_date: date
+    region: ArticleRegionChoices | None
+
+
+def _extract_article_for_job(job: _ArticleExtractionJob) -> ArticleExtractionResult:
+    """Scrape one catalog source; used as the concurrent extraction worker."""
+    logger.info("Scraping news source: %s", job.news_source["source"].value)
+    return _extract_article(
+        news_source=job.news_source,
+        reporting_date=job.reporting_date,
+        region=job.region,
+    )
+
+
+def _log_extraction_result(extraction_result: ArticleExtractionResult) -> None:
+    """Log success or empty-scrape outcome for one source extraction result."""
+    source_id: str = extraction_result["source_id"].value
+    if extraction_result["articles"]:
+        logger.info(
+            "Scraped %s OK (%s article(s))",
+            source_id,
+            len(extraction_result["articles"]),
+        )
+        return
+    logger.warning(
+        "Scraped %s with no article: %s",
+        source_id,
+        extraction_result.get("comment"),
+    )
 
 
 def extract_all_articles(
@@ -313,6 +372,8 @@ def extract_all_articles(
 ) -> ExtractedArticles:
     """Extract wraps for 'reporting_date' with optional source/region filters.
 
+    Scrapes catalog sources concurrently (order-preserving). Filters:
+
     - 'source' + 'region': that source's wraps for the region
     - 'source' only: all regions for that source
     - 'region' only: every catalog source that lists the region
@@ -321,7 +382,9 @@ def extract_all_articles(
     Raises 'NotFound' when 'source' is not configured, and 'ValidationError'
     when both filters are set and the region is not in that source's catalog.
     """
-    news_sources = _list_news_sources_for_extraction(source=source, region=region)
+    news_sources: list[_NewsSourceEntry] = _list_news_sources_for_extraction(
+        source=source, region=region
+    )
     logger.info(
         "Extracting articles for %s (source=%s, region=%s, catalog_sources=%s)",
         reporting_date.isoformat(),
@@ -329,27 +392,21 @@ def extract_all_articles(
         region.value if region is not None else "all",
         len(news_sources),
     )
-    extracted_articles: list[ArticleData] = []
-    source_results: list[ArticleExtractionResult] = []
-    for news_source in news_sources:
-        logger.info("Scraping news source: %s", news_source["source"].value)
-        extraction_result = _extract_article(
-            news_source, reporting_date=reporting_date, region=region
+    extraction_jobs: list[_ArticleExtractionJob] = [
+        _ArticleExtractionJob(
+            news_source=news_source,
+            reporting_date=reporting_date,
+            region=region,
         )
-        if extraction_result["articles"]:
-            extracted_articles.extend(extraction_result["articles"])
-            logger.info(
-                "Scraped %s OK (%s article(s))",
-                news_source["source"].value,
-                len(extraction_result["articles"]),
-            )
-        else:
-            logger.warning(
-                "Scraped %s with no article: %s",
-                news_source["source"].value,
-                extraction_result.get("comment"),
-            )
-        source_results.append(extraction_result)
+        for news_source in news_sources
+    ]
+    source_results: list[ArticleExtractionResult] = map_concurrently(
+        function=_extract_article_for_job, items=extraction_jobs
+    )
+    extracted_articles: list[ArticleData] = []
+    for extraction_result in source_results:
+        _log_extraction_result(extraction_result=extraction_result)
+        extracted_articles.extend(extraction_result["articles"])
 
     logger.info(
         "Article extraction complete for %s: %s article(s) from %s source(s)",
@@ -376,7 +433,7 @@ def extract_articles_for_source(
     Convenience wrapper around 'extract_all_articles' that returns the single
     source result. Raises 'NotFound' when 'source' is not configured.
     """
-    extracted_articles = extract_all_articles(
+    extracted_articles: ExtractedArticles = extract_all_articles(
         reporting_date=reporting_date, source=source, region=region
     )
     if not extracted_articles["sources"]:

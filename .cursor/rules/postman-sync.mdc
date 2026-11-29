@@ -8,7 +8,7 @@ alwaysApply: false
 
 **On-demand only.** Do **not** sync Postman as a side effect of adding or changing endpoints. Run `check-endpoint` / `upsert-endpoint` only when the user explicitly asks to sync, check, or update Postman.
 
-When asked, update the Postman collection through the **full** Postman MCP in `.cursor/mcp.json`. Do not hand-edit collections. Management-tab cards (`data_visualization/static/data_visualization/js/management.js` `ENDPOINTS`) stay a normal part of endpoint work — they are separate from Postman sync.
+When asked, update the Postman collection through the **full** Postman MCP in `.cursor/mcp.json`. Do not hand-edit collections. Management-tab cards (`data_visualization/static/data_visualization/js/management/endpoints.js` `ENDPOINTS`) stay a normal part of endpoint work — they are separate from Postman sync.
 
 ## Collection target
 

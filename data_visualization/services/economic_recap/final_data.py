@@ -7,11 +7,15 @@ from data_visualization.services.cache import (
     get_cached_economic_display,
     set_cached_economic_display,
 )
-from data_visualization.services.economic_recap.table_content import (
+from data_visualization.services.config import NOMINAL_GDP_SERIES_LABEL
+from data_visualization.services.economic_recap.table_content.table_lines import (
     EconomicRecapItem,
-    build_recap_item_from_economic_data_values,
+    RealGdpSeriesByLocation,
+    RecapLineGrouping,
+    RecapLineWithItems,
     get_real_gdp_series_by_location,
     get_realized_annual_gdp_growth_series_by_location,
+    get_recap_item_from_economic_data_values,
     get_time_series_by_indicator_id,
     group_indicators_by_recap_line,
     list_recap_lines_with_items,
@@ -22,40 +26,50 @@ from data_visualization.services.economic_recap.table_structure import (
 )
 from economic_overview.models.common import EconomicDataLocationChoices
 from economic_overview.models.economic_indicators import (
+    EconomicDataModel,
     EconomicIndicatorInformationModel,
 )
 
-_RECAP_CACHE_ADAPTER = TypeAdapter(list[EconomicRecapCategoryGroup])
+_RECAP_CACHE_ADAPTER: TypeAdapter[list[EconomicRecapCategoryGroup]] = TypeAdapter[
+    list[EconomicRecapCategoryGroup]
+](type=list[EconomicRecapCategoryGroup])
 
 
 def _build_economic_recap_data(
     locations: list[EconomicDataLocationChoices],
 ) -> list[EconomicRecapCategoryGroup]:
     """Build the economic recap for the requested locations."""
-    indicators = list(
+    indicators: list[EconomicIndicatorInformationModel] = list(
         EconomicIndicatorInformationModel.objects.filter(
             location__in=[location.value for location in locations],
             is_hidden=False,
         ).order_by("id")
     )
-    line_grouping = group_indicators_by_recap_line(indicators)
-    time_series_by_indicator_id = get_time_series_by_indicator_id(
-        [indicator.id for indicator in indicators]
+    line_grouping: RecapLineGrouping = group_indicators_by_recap_line(
+        indicators=indicators
     )
-    real_gdp_series = get_real_gdp_series_by_location(
-        indicators, time_series_by_indicator_id
+    # Usage of dict: keys are EconomicIndicatorInformationModel primary keys.
+    time_series_by_indicator_id: dict[int, list[EconomicDataModel]] = (
+        get_time_series_by_indicator_id(
+            indicator_ids=[indicator.id for indicator in indicators]
+        )
     )
-    realized_annual_series_by_location = (
-        get_realized_annual_gdp_growth_series_by_location(locations)
+    real_gdp_series: RealGdpSeriesByLocation = get_real_gdp_series_by_location(
+        indicators=indicators,
+        time_series_by_indicator_id=time_series_by_indicator_id,
     )
-    recap_lines_by_key = list_recap_lines_with_items(
-        line_grouping,
-        locations,
-        time_series_by_indicator_id,
-        real_gdp_series,
-        realized_annual_series_by_location,
+    # Usage of dict: keys are location codes; values are annual GDP series rows.
+    realized_annual_series_by_location: dict[str, list[EconomicDataModel]] = (
+        get_realized_annual_gdp_growth_series_by_location(locations=locations)
     )
-    return list_economic_recap_category_groups(recap_lines_by_key)
+    recap_lines_by_key: list[RecapLineWithItems] = list_recap_lines_with_items(
+        line_grouping=line_grouping,
+        locations=locations,
+        time_series_by_indicator_id=time_series_by_indicator_id,
+        real_gdp_series=real_gdp_series,
+        realized_annual_series_by_location=realized_annual_series_by_location,
+    )
+    return list_economic_recap_category_groups(recap_lines_by_key=recap_lines_by_key)
 
 
 def get_economic_recap_data(
@@ -70,22 +84,29 @@ def get_economic_recap_data(
 
     Results are Redis-cached (versioned by economic-data / indicator table state).
     """
-    fingerprint = ",".join(sorted(location.value for location in locations))
-    cached = get_cached_economic_display(
-        EconomicDisplayCacheType.RECAP, fingerprint, _RECAP_CACHE_ADAPTER
+    fingerprint: str = ",".join(sorted(location.value for location in locations))
+    cached_recap: list[EconomicRecapCategoryGroup] | None = get_cached_economic_display(
+        cache_type=EconomicDisplayCacheType.RECAP,
+        fingerprint=fingerprint,
+        adapter=_RECAP_CACHE_ADAPTER,
     )
-    if cached is not None:
-        return cached
+    if cached_recap is not None:
+        return cached_recap
 
-    economic_recap_data = _build_economic_recap_data(locations)
+    economic_recap_data: list[EconomicRecapCategoryGroup] = _build_economic_recap_data(
+        locations=locations
+    )
     set_cached_economic_display(
-        EconomicDisplayCacheType.RECAP, fingerprint, economic_recap_data
+        cache_type=EconomicDisplayCacheType.RECAP,
+        fingerprint=fingerprint,
+        payload=economic_recap_data,
     )
     return economic_recap_data
 
 
-_NOMINAL_GDP_SERIES_LABEL = "Nominal GDP"
-_NOMINAL_GDP_CACHE_ADAPTER = TypeAdapter(list[EconomicRecapItem])
+_NOMINAL_GDP_CACHE_ADAPTER: TypeAdapter[list[EconomicRecapItem]] = TypeAdapter[
+    list[EconomicRecapItem]
+](type=list[EconomicRecapItem])
 
 
 def get_nominal_gdp_recap_items(
@@ -97,24 +118,31 @@ def get_nominal_gdp_recap_items(
     nominal outstanding / flow levels by Nominal GDP without listing it.
     Real printed levels use the visible Real GDP series instead.
     """
-    fingerprint = "nominal_gdp:" + ",".join(
+    fingerprint: str = "nominal_gdp:" + ",".join(
         sorted(location.value for location in locations)
     )
-    cached = get_cached_economic_display(
-        EconomicDisplayCacheType.RECAP, fingerprint, _NOMINAL_GDP_CACHE_ADAPTER
+    cached_nominal_gdp_items: list[EconomicRecapItem] | None = (
+        get_cached_economic_display(
+            cache_type=EconomicDisplayCacheType.RECAP,
+            fingerprint=fingerprint,
+            adapter=_NOMINAL_GDP_CACHE_ADAPTER,
+        )
     )
-    if cached is not None:
-        return cached
+    if cached_nominal_gdp_items is not None:
+        return cached_nominal_gdp_items
 
-    indicators = list(
+    indicators: list[EconomicIndicatorInformationModel] = list(
         EconomicIndicatorInformationModel.objects.filter(
             location__in=[location.value for location in locations],
-            series_label=_NOMINAL_GDP_SERIES_LABEL,
+            series_label=NOMINAL_GDP_SERIES_LABEL,
             is_hidden=True,
         ).order_by("id")
     )
-    time_series_by_indicator_id = get_time_series_by_indicator_id(
-        [indicator.id for indicator in indicators]
+    # Usage of dict: keys are EconomicIndicatorInformationModel primary keys.
+    time_series_by_indicator_id: dict[int, list[EconomicDataModel]] = (
+        get_time_series_by_indicator_id(
+            indicator_ids=[indicator.id for indicator in indicators]
+        )
     )
     # Usage of dict: keys are location codes; at most one Nominal GDP per location.
     indicator_by_location: dict[str, EconomicIndicatorInformationModel] = {
@@ -122,18 +150,22 @@ def get_nominal_gdp_recap_items(
     }
     nominal_gdp_items: list[EconomicRecapItem] = []
     for location in locations:
-        indicator = indicator_by_location.get(location.value)
+        indicator: EconomicIndicatorInformationModel | None = indicator_by_location.get(
+            location.value
+        )
         if indicator is None:
             continue
         nominal_gdp_items.append(
-            build_recap_item_from_economic_data_values(
-                indicator,
-                location,
-                _NOMINAL_GDP_SERIES_LABEL,
-                time_series_by_indicator_id.get(indicator.id, []),
+            get_recap_item_from_economic_data_values(
+                indicator=indicator,
+                location=location,
+                line_name=NOMINAL_GDP_SERIES_LABEL,
+                economic_data_values=time_series_by_indicator_id.get(indicator.id, []),
             )
         )
     set_cached_economic_display(
-        EconomicDisplayCacheType.RECAP, fingerprint, nominal_gdp_items
+        cache_type=EconomicDisplayCacheType.RECAP,
+        fingerprint=fingerprint,
+        payload=nominal_gdp_items,
     )
     return nominal_gdp_items

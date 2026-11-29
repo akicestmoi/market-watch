@@ -1,10 +1,11 @@
 """Tests for shared ORM helpers in 'core.services.orm'."""
 
-from datetime import date, datetime, timezone
-from unittest.mock import patch
+from datetime import UTC, date, datetime
+from unittest.mock import MagicMock, patch
 
 import pytest
 from django.db import IntegrityError
+from django.db.models import QuerySet
 from django.test import TestCase
 from freezegun import freeze_time
 from rest_framework.exceptions import NotFound
@@ -23,38 +24,40 @@ from market_overview.models.market_prices import (
     PriceUpdateLogModel,
 )
 
-FREEZE_TIME = datetime(2025, 12, 15, 0, 0, 0, tzinfo=timezone.utc)
+FREEZE_TIME: datetime = datetime(
+    year=2025, month=12, day=15, hour=0, minute=0, second=0, tzinfo=UTC
+)
 
 
 class TestUpdateWithLogs(TestCase):
     """Test cases for update_with_logs function."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Set up test fixtures."""
-        self.asset = AssetModel.objects.create(
+        self.asset: AssetModel = AssetModel.objects.create(
             short_name="TEST",
             full_name="Test Asset",
             asset_id=1,
             asset_class=AssetClassChoices.STOCKS,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
         )
-        self.market_price = MarketPriceModel.objects.create(
+        self.market_price: MarketPriceModel = MarketPriceModel.objects.create(
             asset=self.asset,
             date="2025-12-15",
             price=100.0,
         )
 
-    def test_update_with_logs_success_with_changes(self):
+    def test_update_with_logs_success_with_changes(self) -> None:
         """
         GIVEN a model instance with updates
         WHEN update_with_logs is called with logging_on_fields
         THEN the model should be updated and a log entry should be created
         """
         PriceUpdateLogModel.fk_name = "market_price"
-        updates = {"price": 150.0, "logs": "Initial log."}
-        logging_on_fields = ["price"]
+        updates: dict[str, object] = {"price": 150.0, "logs": "Initial log."}
+        logging_on_fields: list[str] = ["price"]
 
-        result = update_with_logs(
+        result: MarketPriceModel = update_with_logs(
             model_to_update=self.market_price,
             log_model=PriceUpdateLogModel,
             updates=updates,
@@ -64,25 +67,27 @@ class TestUpdateWithLogs(TestCase):
         )
 
         assert result.price == 150.0
-        result = PriceUpdateLogModel.objects.all()
-        assert parse_query_for_testing(result) == [
+        price_update_logs: QuerySet[PriceUpdateLogModel] = (
+            PriceUpdateLogModel.objects.all()
+        )
+        assert parse_query_for_testing(queryset=price_update_logs) == [
             {
                 "market_price_id": self.market_price.pk,
                 "logs": "Initial log. Updated price from 100.0 to 150.0.",
             }
         ]
 
-    def test_update_with_logs_no_changes(self):
+    def test_update_with_logs_no_changes(self) -> None:
         """
         GIVEN a model instance with no actual changes
         WHEN update_with_logs is called
         THEN the model should not be updated and no log should be created
         """
         PriceUpdateLogModel.fk_name = "market_price"
-        updates = {"price": 100.0, "logs": "No change log"}
-        logging_on_fields = ["price"]
+        updates: dict[str, object] = {"price": 100.0, "logs": "No change log"}
+        logging_on_fields: list[str] = ["price"]
 
-        result = update_with_logs(
+        result: MarketPriceModel = update_with_logs(
             model_to_update=self.market_price,
             log_model=PriceUpdateLogModel,
             updates=updates,
@@ -94,7 +99,7 @@ class TestUpdateWithLogs(TestCase):
         assert result.price == 100.0
         assert PriceUpdateLogModel.objects.count() == 0
 
-    def test_update_with_logs_none_skip_fields(self):
+    def test_update_with_logs_none_skip_fields(self) -> None:
         """
         GIVEN a model instance with none_skip_fields
         WHEN update_with_logs is called with None value for a skip field
@@ -103,10 +108,10 @@ class TestUpdateWithLogs(TestCase):
         PriceUpdateLogModel.fk_name = "market_price"
         self.market_price.price = 100.0
         self.market_price.save()
-        updates = {"price": None, "logs": "Skip log"}
-        none_skip_fields = ["price"]
+        updates: dict[str, object] = {"price": None, "logs": "Skip log"}
+        none_skip_fields: list[str] = ["price"]
 
-        result = update_with_logs(
+        result: MarketPriceModel = update_with_logs(
             model_to_update=self.market_price,
             log_model=PriceUpdateLogModel,
             updates=updates,
@@ -118,17 +123,17 @@ class TestUpdateWithLogs(TestCase):
         assert result.price == 100.0  # Should remain unchanged
         assert PriceUpdateLogModel.objects.count() == 0
 
-    def test_update_with_logs_enable_none_updates(self):
+    def test_update_with_logs_enable_none_updates(self) -> None:
         """
         GIVEN a model instance with enable_none_updates=True
         WHEN update_with_logs is called with None value
         THEN the update should be applied
         """
         PriceUpdateLogModel.fk_name = "market_price"
-        updates = {"price": None, "logs": "None update log."}
-        logging_on_fields = ["price"]
+        updates: dict[str, object] = {"price": None, "logs": "None update log."}
+        logging_on_fields: list[str] = ["price"]
 
-        result = update_with_logs(
+        result: MarketPriceModel = update_with_logs(
             model_to_update=self.market_price,
             log_model=PriceUpdateLogModel,
             updates=updates,
@@ -138,21 +143,23 @@ class TestUpdateWithLogs(TestCase):
         )
 
         assert result.price is None
-        result = PriceUpdateLogModel.objects.all()
-        assert parse_query_for_testing(result) == [
+        price_update_logs: QuerySet[PriceUpdateLogModel] = (
+            PriceUpdateLogModel.objects.all()
+        )
+        assert parse_query_for_testing(queryset=price_update_logs) == [
             {
                 "market_price_id": self.market_price.pk,
                 "logs": "None update log. Updated price from 100.0 to None.",
             }
         ]
 
-    def test_update_with_logs_missing_required_parameters(self):
+    def test_update_with_logs_missing_required_parameters(self) -> None:
         """
         GIVEN update_with_logs is called without required parameters
         WHEN neither none_skip_fields nor enable_none_updates is provided
         THEN a ValueError should be raised
         """
-        updates = {"price": 150.0}
+        updates: dict[str, object] = {"price": 150.0}
 
         with pytest.raises(ValueError) as exc_info:
             update_with_logs(
@@ -168,14 +175,14 @@ class TestUpdateWithLogs(TestCase):
             exc_info.value
         )
 
-    def test_update_with_logs_invalid_skip_fields(self):
+    def test_update_with_logs_invalid_skip_fields(self) -> None:
         """
         GIVEN update_with_logs is called with invalid skip fields
         WHEN none_skip_fields contains fields not in the model
         THEN a ValueError should be raised
         """
-        updates = {"price": 150.0}
-        none_skip_fields = ["invalid_field"]
+        updates: dict[str, object] = {"price": 150.0}
+        none_skip_fields: list[str] = ["invalid_field"]
 
         with pytest.raises(ValueError) as exc_info:
             update_with_logs(
@@ -193,36 +200,36 @@ class TestUpdateWithLogs(TestCase):
 class TestUpsertWithLogs(TestCase):
     """Test cases for upsert_with_logs function."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Set up test fixtures."""
-        self.asset = AssetModel.objects.create(
+        self.asset: AssetModel = AssetModel.objects.create(
             short_name="TEST",
             full_name="Test Asset",
             asset_id=1,
             asset_class=AssetClassChoices.STOCKS,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
         )
-        self.market_price = MarketPriceModel.objects.create(
+        self.market_price: MarketPriceModel = MarketPriceModel.objects.create(
             asset=self.asset,
             date="2025-12-15",
             price=100.0,
         )
 
-    def test_upsert_with_logs_update_existing(self):
+    def test_upsert_with_logs_update_existing(self) -> None:
         """
         GIVEN an existing model instance
         WHEN upsert_with_logs is called with matching lookup_kwargs
         THEN the instance should be updated with logs
         """
         PriceUpdateLogModel.fk_name = "market_price"
-        lookup_kwargs = {
+        lookup_kwargs: dict[str, object] = {
             "asset": self.asset,
-            "date": date(2025, 12, 15),
+            "date": date(year=2025, month=12, day=15),
         }
-        updates = {"price": 150.0, "logs": "Update log."}
-        logging_on_fields = ["price"]
+        updates: dict[str, object] = {"price": 150.0, "logs": "Update log."}
+        logging_on_fields: list[str] = ["price"]
 
-        result = upsert_with_logs(
+        result: MarketPriceModel = upsert_with_logs(
             model=MarketPriceModel,
             log_model=PriceUpdateLogModel,
             lookup_kwargs=lookup_kwargs,
@@ -233,37 +240,39 @@ class TestUpsertWithLogs(TestCase):
         )
 
         assert result.price == 150.0
-        result = PriceUpdateLogModel.objects.all()
-        assert parse_query_for_testing(result) == [
+        price_update_logs: QuerySet[PriceUpdateLogModel] = (
+            PriceUpdateLogModel.objects.all()
+        )
+        assert parse_query_for_testing(queryset=price_update_logs) == [
             {
                 "market_price_id": self.market_price.pk,
                 "logs": "Update log. Updated price from 100.0 to 150.0.",
             }
         ]
 
-    def test_upsert_with_logs_create_new(self):
+    def test_upsert_with_logs_create_new(self) -> None:
         """
         GIVEN a non-existent model instance
         WHEN upsert_with_logs is called with non-matching lookup_kwargs
         THEN a new instance should be created
         """
-        lookup_kwargs = {
+        lookup_kwargs: dict[str, object] = {
             "asset": self.asset,
-            "date": date(2025, 12, 16),
+            "date": date(year=2025, month=12, day=16),
         }
-        updates = {"price": 200.0, "logs": "Create log."}
+        updates: dict[str, object] = {"price": 200.0, "logs": "Create log."}
 
-        previous_price_in_db = {
+        previous_price_in_db: dict[str, object] = {
             "asset_id": 1,
             "asset_short_name": "TEST",
             "comment": "",
-            "date": date(2025, 12, 15),
+            "date": date(year=2025, month=12, day=15),
             "price": 100.0,
         }
-        result = MarketPriceModel.objects.all()
-        assert parse_query_for_testing(result) == [previous_price_in_db]
+        market_prices: QuerySet[MarketPriceModel] = MarketPriceModel.objects.all()
+        assert parse_query_for_testing(queryset=market_prices) == [previous_price_in_db]
 
-        result = upsert_with_logs(
+        created_price: MarketPriceModel = upsert_with_logs(
             model=MarketPriceModel,
             log_model=PriceUpdateLogModel,
             lookup_kwargs=lookup_kwargs,
@@ -272,15 +281,16 @@ class TestUpsertWithLogs(TestCase):
             none_skip_fields=[],
             enable_none_updates=True,
         )
-        new_price_in_db = {
+        assert created_price.price == 200.0
+        new_price_in_db: dict[str, object] = {
             "asset_id": 1,
             "asset_short_name": "TEST",
             "comment": "",
-            "date": date(2025, 12, 16),
+            "date": date(year=2025, month=12, day=16),
             "price": 200.0,
         }
-        result = MarketPriceModel.objects.all()
-        assert parse_query_for_testing(result) == [
+        market_prices = MarketPriceModel.objects.all()
+        assert parse_query_for_testing(queryset=market_prices) == [
             previous_price_in_db,
             new_price_in_db,
         ]
@@ -290,22 +300,22 @@ class TestUpsertWithLogs(TestCase):
     @patch.object(MarketPriceModel.objects, "create")
     @patch.object(MarketPriceModel.objects, "get")
     def test_upsert_with_logs_cancels_after_integrity_error(
-        self, mock_get, mock_create
-    ):
+        self, mock_get: MagicMock, mock_create: MagicMock
+    ) -> None:
         """
         GIVEN a concurrent create already inserted the market price
         WHEN upsert_with_logs hits IntegrityError on create
         THEN it should return the existing market price without updating it
         """
-        lookup_kwargs = {
+        lookup_kwargs: dict[str, object] = {
             "asset": self.asset,
-            "date": date(2025, 12, 16),
+            "date": date(year=2025, month=12, day=16),
         }
-        updates = {"price": 200.0, "logs": "Raced create."}
+        updates: dict[str, object] = {"price": 200.0, "logs": "Raced create."}
         # Avoid MarketPriceModel.objects.create — it is patched on this test.
-        raced = MarketPriceModel(
+        raced: MarketPriceModel = MarketPriceModel(
             asset=self.asset,
-            date=date(2025, 12, 16),
+            date=date(year=2025, month=12, day=16),
             price=150.0,
         )
         raced.save()
@@ -315,7 +325,7 @@ class TestUpsertWithLogs(TestCase):
         ]
         mock_create.side_effect = IntegrityError("unique_market_price_per_asset_date")
 
-        result = upsert_with_logs(
+        result: MarketPriceModel = upsert_with_logs(
             model=MarketPriceModel,
             log_model=PriceUpdateLogModel,
             lookup_kwargs=lookup_kwargs,
@@ -331,20 +341,20 @@ class TestUpsertWithLogs(TestCase):
         assert PriceUpdateLogModel.objects.count() == 0
 
 
-@freeze_time(FREEZE_TIME)
+@freeze_time(time_to_freeze=FREEZE_TIME)
 class TestConvertQueryToDictionaryList(TestCase):
     """Test cases for convert_query_to_dictionary_list function."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Set up test fixtures."""
-        self.asset = AssetModel.objects.create(
+        self.asset: AssetModel = AssetModel.objects.create(
             short_name="TEST",
             full_name="Test Asset",
             asset_id=1,
             asset_class=AssetClassChoices.STOCKS,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
         )
-        self.asset2 = AssetModel.objects.create(
+        self.asset2: AssetModel = AssetModel.objects.create(
             short_name="TEST2",
             full_name="Test Asset 2",
             asset_id=2,
@@ -352,14 +362,16 @@ class TestConvertQueryToDictionaryList(TestCase):
             asset_type=AssetTypeChoices.EQUITY_INDEX,
         )
 
-    def test_convert_query_to_dictionary_list_default(self):
+    def test_convert_query_to_dictionary_list_default(self) -> None:
         """
         GIVEN a QuerySet
         WHEN convert_query_to_dictionary_list is called with default parameters
         THEN a list of dictionaries should be returned with auto fields removed
         """
-        queryset = AssetModel.objects.all()
-        result = convert_query_to_dictionary_list(queryset)
+        queryset: QuerySet[AssetModel] = AssetModel.objects.all()
+        result: list[dict[str, object]] = convert_query_to_dictionary_list(
+            queryset=queryset
+        )
         assert result == [
             {
                 "asset_class": "STOCKS",
@@ -385,14 +397,17 @@ class TestConvertQueryToDictionaryList(TestCase):
             },
         ]
 
-    def test_convert_query_to_dictionary_list_keep_auto_fields(self):
+    def test_convert_query_to_dictionary_list_keep_auto_fields(self) -> None:
         """
         GIVEN a QuerySet
         WHEN convert_query_to_dictionary_list is called with remove_auto_fields=False
         THEN auto fields should be included in the result
         """
-        queryset = AssetModel.objects.all()
-        result = convert_query_to_dictionary_list(queryset, remove_auto_fields=False)
+        queryset: QuerySet[AssetModel] = AssetModel.objects.all()
+        result: list[dict[str, object]] = convert_query_to_dictionary_list(
+            queryset=queryset,
+            remove_auto_fields=False,
+        )
 
         assert result == [
             {
@@ -423,51 +438,58 @@ class TestConvertQueryToDictionaryList(TestCase):
             },
         ]
 
-    def test_convert_query_to_dictionary_list_remove_foreign_key(self):
+    def test_convert_query_to_dictionary_list_remove_foreign_key(self) -> None:
         """
         GIVEN a QuerySet with foreign key relationships
         WHEN convert_query_to_dictionary_list is called with remove_foreign_key=True
         THEN foreign key ID fields should be removed
         """
-        market_price = MarketPriceModel.objects.create(
+        market_price: MarketPriceModel = MarketPriceModel.objects.create(
             asset=self.asset,
             date="2025-12-15",
             price=100.0,
         )
-        queryset = MarketPriceModel.objects.filter(pk=market_price.pk)
-        result_without_removal = convert_query_to_dictionary_list(
-            queryset, remove_foreign_key=False
+        queryset: QuerySet[MarketPriceModel] = MarketPriceModel.objects.filter(
+            pk=market_price.pk
+        )
+        result_without_removal: list[dict[str, object]] = (
+            convert_query_to_dictionary_list(
+                queryset=queryset,
+                remove_foreign_key=False,
+            )
         )
         assert result_without_removal == [
             {
                 "asset_id": 1,
                 "asset_short_name": "TEST",
                 "comment": "",
-                "date": date(2025, 12, 15),
+                "date": date(year=2025, month=12, day=15),
                 "price": 100.0,
             }
         ]
 
-        result_with_removal = convert_query_to_dictionary_list(
-            queryset, remove_foreign_key=True
+        result_with_removal: list[dict[str, object]] = convert_query_to_dictionary_list(
+            queryset=queryset,
+            remove_foreign_key=True,
         )
         assert result_with_removal == [
             {
                 "comment": "",
-                "date": date(2025, 12, 15),
+                "date": date(year=2025, month=12, day=15),
                 "price": 100.0,
             }
         ]
 
-    def test_convert_query_to_dictionary_list_remove_specific_fields(self):
+    def test_convert_query_to_dictionary_list_remove_specific_fields(self) -> None:
         """
         GIVEN a QuerySet
         WHEN convert_query_to_dictionary_list is called with remove_specific_fields
         THEN specified fields should be removed
         """
-        queryset = AssetModel.objects.order_by("asset_id")
-        result = convert_query_to_dictionary_list(
-            queryset, remove_specific_fields=["short_name", "full_name"]
+        queryset: QuerySet[AssetModel] = AssetModel.objects.order_by("asset_id")
+        result: list[dict[str, object]] = convert_query_to_dictionary_list(
+            queryset=queryset,
+            remove_specific_fields=["short_name", "full_name"],
         )
         assert result == [
             {
@@ -490,13 +512,17 @@ class TestConvertQueryToDictionaryList(TestCase):
             },
         ]
 
-    def test_convert_query_to_dictionary_list_empty_queryset(self):
+    def test_convert_query_to_dictionary_list_empty_queryset(self) -> None:
         """
         GIVEN an empty QuerySet
         WHEN convert_query_to_dictionary_list is called
         THEN an empty list should be returned
         """
-        queryset = AssetModel.objects.filter(short_name="NONEXISTENT")
-        result = convert_query_to_dictionary_list(queryset)
+        queryset: QuerySet[AssetModel] = AssetModel.objects.filter(
+            short_name="NONEXISTENT"
+        )
+        result: list[dict[str, object]] = convert_query_to_dictionary_list(
+            queryset=queryset
+        )
 
         assert result == []

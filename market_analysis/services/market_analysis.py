@@ -4,19 +4,24 @@ import logging
 from datetime import date
 from typing import NotRequired, TypedDict
 
+import redis.lock
+
 from core.services.locks import release_redis_lock, try_acquire_redis_lock
 from market_analysis.models import DailyRecapModel
-from market_analysis.services import article_extraction, llm_market_recap
+from market_analysis.services import article_extraction
 from market_analysis.services.article_extraction import (
     ArticleData,
     ArticleExtractionResult,
     ExtractedArticles,
 )
-from market_analysis.services.llm_market_recap import ArticleAnalysisFailure
+from market_analysis.services.llm_market_recap import article_analysis, daily_recap
+from market_analysis.services.llm_market_recap.article_analysis import (
+    ArticleAnalysisFailure,
+    ArticleBatchAnalysisResult,
+)
 
-logger = logging.getLogger(__name__)
-
-PIPELINE_LOCK_KEY_PREFIX = "market_analysis:pipeline:"
+logger: logging.Logger = logging.getLogger(name=__name__)
+PIPELINE_LOCK_KEY_PREFIX: str = "market_analysis:pipeline:"
 
 
 class MarketAnalysisResult(TypedDict):
@@ -60,7 +65,7 @@ def _extract_articles_for_daily_pipeline(
 ) -> ExtractedArticles:
     """Run article extraction and log stage boundaries for the daily pipeline."""
     logger.info("Pipeline stage: article extraction starting for %s", reporting_date)
-    extracted_articles = article_extraction.extract_all_articles(
+    extracted_articles: ExtractedArticles = article_extraction.extract_all_articles(
         reporting_date=reporting_date
     )
     logger.info(
@@ -76,15 +81,15 @@ def _extract_articles_for_daily_pipeline(
 def _analyze_articles_for_daily_pipeline(
     reporting_date: date,
     articles: list[ArticleData],
-) -> llm_market_recap._ArticleBatchAnalysisResult:
+) -> ArticleBatchAnalysisResult:
     """Run batch article analysis and log stage boundaries."""
     logger.info(
         "Pipeline stage: article analysis starting for %s (%s article(s))",
         reporting_date.isoformat(),
         len(articles),
     )
-    analyzed = llm_market_recap.analyze_extracted_articles(
-        articles,
+    analyzed: ArticleBatchAnalysisResult = article_analysis.analyze_extracted_articles(
+        articles=articles,
         reporting_date=reporting_date,
     )
     logger.info(
@@ -102,15 +107,15 @@ def _analyze_articles_for_daily_pipeline(
 def _generate_daily_recap_for_pipeline(
     reporting_date: date,
     extracted_articles: ExtractedArticles,
-    analyzed,
+    analyzed: ArticleBatchAnalysisResult,
 ) -> DailyRecapModel:
     """Run daily recap generation and log stage boundaries."""
     logger.info(
         "Pipeline stage: daily recap generation starting for %s",
         reporting_date.isoformat(),
     )
-    daily_recap = llm_market_recap.generate_daily_recap(
-        reporting_date,
+    daily_recap_model: DailyRecapModel = daily_recap.generate_daily_recap(
+        reporting_date=reporting_date,
         analyses=analyzed["analyses"],
         extraction_sources=extracted_articles["sources"],
         analysis_failures=analyzed["failed"],
@@ -119,10 +124,10 @@ def _generate_daily_recap_for_pipeline(
         "Pipeline stage: daily recap generation finished for %s "
         "(recap_id=%s, title=%r)",
         reporting_date.isoformat(),
-        daily_recap.pk,
-        daily_recap.title,
+        daily_recap_model.pk,
+        daily_recap_model.title,
     )
-    return daily_recap
+    return daily_recap_model
 
 
 def _build_pipeline_success_result(
@@ -156,7 +161,9 @@ def run_daily_analysis_pipeline(
 
     Skips when a recap already exists (unless `force` is True).
     """
-    skipped = _skip_daily_analysis_when_recap_exists(reporting_date, force)
+    skipped: MarketAnalysisResult | None = _skip_daily_analysis_when_recap_exists(
+        reporting_date=reporting_date, force=force
+    )
     if skipped is not None:
         return skipped
 
@@ -166,12 +173,16 @@ def run_daily_analysis_pipeline(
         force,
     )
 
-    extracted_articles = _extract_articles_for_daily_pipeline(reporting_date)
-    analyzed = _analyze_articles_for_daily_pipeline(
-        reporting_date, extracted_articles["articles"]
+    extracted_articles: ExtractedArticles = _extract_articles_for_daily_pipeline(
+        reporting_date=reporting_date
     )
-    daily_recap = _generate_daily_recap_for_pipeline(
-        reporting_date, extracted_articles, analyzed
+    analyzed: ArticleBatchAnalysisResult = _analyze_articles_for_daily_pipeline(
+        reporting_date=reporting_date, articles=extracted_articles["articles"]
+    )
+    daily_recap: DailyRecapModel = _generate_daily_recap_for_pipeline(
+        reporting_date=reporting_date,
+        extracted_articles=extracted_articles,
+        analyzed=analyzed,
     )
 
     logger.info(
@@ -179,13 +190,13 @@ def run_daily_analysis_pipeline(
         reporting_date.isoformat(),
     )
     return _build_pipeline_success_result(
-        reporting_date,
-        extracted_articles,
-        analyzed["analyzed_count"],
-        analyzed["failed"],
-        analyzed.get("cache_hits", 0),
-        analyzed.get("cache_misses", 0),
-        daily_recap,
+        reporting_date=reporting_date,
+        extracted_articles=extracted_articles,
+        analyzed_count=analyzed["analyzed_count"],
+        analysis_failed=analyzed["failed"],
+        cache_hits=analyzed.get("cache_hits", 0),
+        cache_misses=analyzed.get("cache_misses", 0),
+        daily_recap=daily_recap,
     )
 
 
@@ -194,8 +205,8 @@ def run_daily_analysis_pipeline_with_lock(
     force: bool = False,
 ) -> MarketAnalysisResult:
     """Run the pipeline under a per-date Redis lock (HTTP and Celery share this)."""
-    lock_key = f"{PIPELINE_LOCK_KEY_PREFIX}{reporting_date.isoformat()}"
-    lock = try_acquire_redis_lock(lock_key)
+    lock_key: str = f"{PIPELINE_LOCK_KEY_PREFIX}{reporting_date.isoformat()}"
+    lock: redis.lock.Lock | None = try_acquire_redis_lock(key=lock_key)
     if lock is None:
         logger.info(
             "Market analysis pipeline skipped for %s: already in progress",
@@ -208,6 +219,6 @@ def run_daily_analysis_pipeline_with_lock(
             reporting_date=reporting_date.isoformat(),
         )
     try:
-        return run_daily_analysis_pipeline(reporting_date, force=force)
+        return run_daily_analysis_pipeline(reporting_date=reporting_date, force=force)
     finally:
-        release_redis_lock(lock, lock_key)
+        release_redis_lock(lock=lock, key=lock_key)

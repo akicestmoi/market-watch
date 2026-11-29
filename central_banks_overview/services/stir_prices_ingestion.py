@@ -4,15 +4,18 @@ import logging
 from collections.abc import Hashable
 from datetime import date, datetime
 from io import BytesIO
-from typing import Literal, NamedTuple, TypedDict
+from logging import Logger
+from typing import Literal, NamedTuple, Protocol, TypedDict
 
 import pandas as pd
+from django.db.models.query import QuerySet
 from django.utils import timezone
 
 import core.services.orm as core_services
 from central_banks_overview.models import (
     CentralBankChoices,
     StirFuturesModel,
+    StirFuturesNameChoices,
     StirFuturesPriceUpdateLogModel,
 )
 from central_banks_overview.services.cache import bump_probability_matrix_cache
@@ -24,7 +27,7 @@ from central_banks_overview.services.scrapers.tfx_mutan_futures import (
     get_mutan_futures_prices,
 )
 
-logger = logging.getLogger(__name__)
+logger: Logger = logging.getLogger(name=__name__)
 
 # Usage of tuple: fixed CSV header column order for bulk STIR price uploads.
 EXPECTED_CSV_COLUMNS: tuple[
@@ -40,9 +43,22 @@ STIR_FUTURES_CSV_DTYPES: dict[Hashable, type[str]] = {
     column: str for column in EXPECTED_CSV_COLUMNS
 }
 
-STIR_FUTURES_PRICES_MAP = {
-    CentralBankChoices.FRB: lambda price_date: get_fedfunds_futures_prices(price_date),
-    CentralBankChoices.BOJ: lambda price_date: get_mutan_futures_prices(price_date),
+
+class _StirFuturesPricesExtractor(Protocol):
+    """Callable that scrapes STIR futures prices for one central bank."""
+
+    def __call__(self, target_date: date) -> list[StirFutures]:
+        """Return scraped STIR futures for 'target_date'."""
+        ...
+
+
+STIR_FUTURES_PRICES_MAP: dict[CentralBankChoices, _StirFuturesPricesExtractor] = {
+    CentralBankChoices.FRB: (
+        lambda target_date: get_fedfunds_futures_prices(target_date=target_date)
+    ),
+    CentralBankChoices.BOJ: (
+        lambda target_date: get_mutan_futures_prices(target_date=target_date)
+    ),
 }
 
 
@@ -53,12 +69,14 @@ def get_lock_key_for_stir_price_ingestion(price_date: date) -> str:
 
 def extract_all_stir_futures_prices(price_date: date) -> list[StirFutures]:
     """Get all Stir Futures Prices."""
-    stir_futures_prices = []
+    stir_futures_prices: list[StirFutures] = []
     for central_bank in CentralBankChoices:
         if central_bank not in STIR_FUTURES_PRICES_MAP:
             continue
         logger.info(f"Extracting Stir Futures Prices for {central_bank}")
-        stir_futures_prices.extend(STIR_FUTURES_PRICES_MAP[central_bank](price_date))
+        stir_futures_prices.extend(
+            STIR_FUTURES_PRICES_MAP[central_bank](target_date=price_date)
+        )
     return stir_futures_prices
 
 
@@ -107,18 +125,19 @@ def _get_stir_futures_identity_from_model(
 
 def _list_existing_stir_futures_by_identity(
     stir_futures_prices: list[StirFutures],
+    # Usage of dict: keys are STIR futures identity tuples; values are StirFuturesModel rows.
 ) -> dict[_StirFuturesIdentity, StirFuturesModel]:
     """Load stored STIR prices that may match 'stir_futures_prices' identities."""
     if not stir_futures_prices:
         return {}
-    price_dates = {
+    price_dates: set[date] = {
         stir_future_price["date"] for stir_future_price in stir_futures_prices
     }
-    short_names = {
+    short_names: set[StirFuturesNameChoices] = {
         stir_future_price["short_name"] for stir_future_price in stir_futures_prices
     }
     return {
-        _get_stir_futures_identity_from_model(stir_futures): stir_futures
+        _get_stir_futures_identity_from_model(stir_futures=stir_futures): stir_futures
         for stir_futures in StirFuturesModel.objects.filter(
             date__in=price_dates,
             short_name__in=short_names,
@@ -134,16 +153,23 @@ def ingest_stir_futures_prices(
     Automated scrapes skip per-row change logs; manual CSV bulk updates still
     use 'update_with_logs'.
     """
-    existing_by_identity = _list_existing_stir_futures_by_identity(stir_futures_prices)
-    now = timezone.now()
+    # Usage of dict: keys are STIR futures identity tuples; values are StirFuturesModel rows.
+    existing_by_identity: dict[_StirFuturesIdentity, StirFuturesModel] = (
+        _list_existing_stir_futures_by_identity(stir_futures_prices=stir_futures_prices)
+    )
+    now: datetime = timezone.now()
     stir_futures_to_create: list[StirFuturesModel] = []
     stir_futures_to_update: list[StirFuturesModel] = []
     stir_futures_updated: list[StirFutures] = []
     for stir_future_price in stir_futures_prices:
-        identity = _get_stir_futures_identity(stir_future_price)
-        price = stir_future_price["price"]
-        comment = stir_future_price["comment"]
-        existing_stir_futures = existing_by_identity.get(identity)
+        identity: _StirFuturesIdentity = _get_stir_futures_identity(
+            stir_future_price=stir_future_price
+        )
+        price: float | None = stir_future_price["price"]
+        comment: str | None = stir_future_price["comment"]
+        existing_stir_futures: StirFuturesModel | None = existing_by_identity.get(
+            identity
+        )
         if existing_stir_futures is None:
             stir_futures_to_create.append(
                 StirFuturesModel(
@@ -172,21 +198,20 @@ def ingest_stir_futures_prices(
         if price:
             stir_futures_updated.append(stir_future_price)
     if stir_futures_to_create:
-        StirFuturesModel.objects.bulk_create(stir_futures_to_create)
+        StirFuturesModel.objects.bulk_create(objs=stir_futures_to_create)
     if stir_futures_to_update:
         StirFuturesModel.objects.bulk_update(
-            stir_futures_to_update,
-            ["price", "comment", "last_modified"],
+            objs=stir_futures_to_update, fields=["price", "comment", "last_modified"]
         )
     bump_probability_matrix_cache()
     return stir_futures_updated
 
 
 def get_futures_prices(
-    price_date: date, central_banks: list[CentralBankChoices] = []
+    price_date: date, central_banks: list[CentralBankChoices] | None = None
 ) -> list[StirFuturesModel]:
     """Get futures prices for a given date and central banks."""
-    query = StirFuturesModel.objects.filter(date=price_date)
+    query: QuerySet[StirFuturesModel] = StirFuturesModel.objects.filter(date=price_date)
     if central_banks:
         query = query.filter(central_bank__in=central_banks)
     return list(query.order_by("central_bank", "maturity"))
@@ -194,8 +219,10 @@ def get_futures_prices(
 
 def delete_stir_futures_prices(ids: list[int]) -> int:
     """Delete STIR futures prices."""
-    futures_queryset = StirFuturesModel.objects.filter(pk__in=ids)
-    deleted_count = futures_queryset.count()
+    futures_queryset: QuerySet[StirFuturesModel] = StirFuturesModel.objects.filter(
+        pk__in=ids
+    )
+    deleted_count: int = futures_queryset.count()
     futures_queryset.delete()
     bump_probability_matrix_cache()
     return deleted_count
@@ -215,22 +242,24 @@ def bulk_update_futures_prices(
     updates: list[BulkUpdateFuturesPricesItem],
 ) -> list[StirFuturesModel]:
     """Bulk update futures prices."""
-    updated_futures = []
+    updated_futures: list[StirFuturesModel] = []
     for update in updates:
-        future = StirFuturesModel.objects.get(
+        future: StirFuturesModel = StirFuturesModel.objects.get(
             date=update["date"],
             short_name=update["short_name"],
             maturity=update["maturity"],
         )
+        # Usage of dict: field keys vary by model for update_with_logs.
+        updates_payload: dict[str, object] = {
+            "logs": update["logs"],
+            "price": update["price"],
+            "comment": update["logs"],
+        }
         updated_futures.append(
             core_services.update_with_logs(
                 model_to_update=future,
                 log_model=StirFuturesPriceUpdateLogModel,
-                updates={
-                    "logs": update["logs"],
-                    "price": update["price"],
-                    "comment": update["logs"],
-                },
+                updates=updates_payload,
                 logging_on_fields=["price"],
                 none_skip_fields=["price"],
             )
@@ -243,10 +272,13 @@ def bulk_update_futures_prices_from_csv(
     csv_file: bytes,
 ) -> list[StirFuturesModel]:
     """Bulk update futures prices from a CSV file."""
-    df = pd.read_csv(BytesIO(csv_file), dtype=STIR_FUTURES_CSV_DTYPES)
-    df.fillna("", inplace=True)
+    df: pd.DataFrame = pd.read_csv(
+        filepath_or_buffer=BytesIO(initial_bytes=csv_file),
+        dtype=STIR_FUTURES_CSV_DTYPES,
+    )
+    df.fillna(value="", inplace=True)
 
-    missing_columns = [
+    missing_columns: list[str] = [
         column for column in EXPECTED_CSV_COLUMNS if column not in df.columns
     ]
     if missing_columns:
@@ -255,7 +287,7 @@ def bulk_update_futures_prices_from_csv(
             f"{', '.join(sorted(missing_columns))}."
         )
 
-    updates = [
+    updates: list[BulkUpdateFuturesPricesItem] = [
         BulkUpdateFuturesPricesItem(
             date=datetime.strptime(csv_record["date"], "%Y-%m-%d").date(),
             short_name=csv_record["short_name"],
@@ -272,17 +304,17 @@ def bulk_update_futures_prices_from_csv(
         )
         for csv_record in df.to_dict(orient="records")
     ]
-    return bulk_update_futures_prices(updates)
+    return bulk_update_futures_prices(updates=updates)
 
 
-def delete_stir_futures_price_update_logs_before_date(logs_date: date):
+def delete_stir_futures_price_update_logs_before_date(logs_date: date) -> None:
     """Delete stir futures price update logs before a given date."""
     StirFuturesPriceUpdateLogModel.objects.filter(date_added__lt=logs_date).delete()
 
 
 def delete_stir_futures_prices_before_date(
     central_bank: CentralBankChoices, price_date: date
-):
+) -> None:
     """Delete stir futures prices before a given date and for a given central bank."""
     StirFuturesModel.objects.filter(
         central_bank=central_bank, date__lt=price_date

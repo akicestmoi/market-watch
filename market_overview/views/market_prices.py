@@ -2,7 +2,7 @@
 
 import logging
 from datetime import date
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 from django.core.files.uploadedfile import UploadedFile
 from rest_framework import status
@@ -19,6 +19,7 @@ from core.open_api.schema import (
     OkOpenApiResponse,
     open_api,
 )
+from core.open_api.serializers import get_serializer_payload
 from core.services.locks import acquire_redis_lock
 from core.views import BaseAPIView
 from market_overview.models.market_prices import MarketPriceModel
@@ -42,12 +43,19 @@ from market_overview.open_api.response_serializers import (
     MarketPriceResponseSerializer,
 )
 from market_overview.services.market_data import (
+    AssetWithoutPrice,
     BulkUpdateAssetsPricesItem,
     MarkAsHolidayItem,
+    MarkAsHolidayResult,
 )
-from market_overview.services.price_ingestion import BatchPriceIngestionItem
+from market_overview.services.price_ingestion import (
+    BatchPriceIngestionItem,
+    BatchPriceIngestionResult,
+    IngestionNotUpdatedResult,
+    MarketData,
+)
 
-logger = logging.getLogger(__name__)
+logger: logging.Logger = logging.getLogger(name=__name__)
 
 
 class _MarketPriceIngestionValidatedData(TypedDict):
@@ -64,11 +72,13 @@ class IngestMarketPricesView(BaseAPIView):
         summary="Ingest Market Prices",
         description="Ingest market prices gathered from various sources for a specific date. This endpoint scrapes data from multiple sources and stores it in the database.",
         request_serializer=MarketPriceIngestionSerializer,
-        response=CreatedOpenApiResponse(MarketPriceIngestionResponseSerializer),
+        response=CreatedOpenApiResponse(
+            response_serializer=MarketPriceIngestionResponseSerializer
+        ),
         error_responses=[
-            BadRequestOpenApiResponse("Date is required"),
+            BadRequestOpenApiResponse(message="Date is required"),
             ConflictOpenApiResponse(
-                "Market price ingestion is already in progress for this date."
+                message="Market price ingestion is already in progress for this date."
             ),
         ],
     )
@@ -76,29 +86,43 @@ class IngestMarketPricesView(BaseAPIView):
         """Ingest market prices gathered from various sources."""
         price_date: date = validated_data["date"]
 
-        logger.info(f"Ingesting market data for date: {price_date}")
+        logger.info(msg=f"Ingesting market data for date: {price_date}")
         with acquire_redis_lock(
-            price_ingestion.get_lock_key_for_market_price_ingestion(price_date),
-            locked_detail=(
-                "Market price ingestion is already in progress for "
-                f"{price_date.isoformat()}."
+            key=price_ingestion.get_lock_key_for_market_price_ingestion(
+                price_date=price_date
             ),
+            locked_detail="Market price ingestion is already in progress for "
+            f"{price_date.isoformat()}.",
         ):
-            prices_to_ingest = price_ingestion.get_market_data(price_date)
-            ingestion_result = price_ingestion.ingest_market_data(prices_to_ingest)
+            prices_to_ingest: list[MarketData] = price_ingestion.get_market_data(
+                target_date=price_date
+            )
+            ingestion_result: IngestionNotUpdatedResult = (
+                price_ingestion.ingest_market_data(market_data=prices_to_ingest)
+            )
         return Response(
-            data=MarketPriceIngestionResponseSerializer(
-                {
-                    "message": "Market prices successfully ingested",
-                    "asset_not_updated": ingestion_result["asset_not_updated"],
-                    "asset_not_updated_holiday": ingestion_result[
-                        "asset_not_updated_holiday"
-                    ],
-                    "date": price_date,
-                }
-            ).data,
+            data=get_serializer_payload(
+                serializer=MarketPriceIngestionResponseSerializer(
+                    instance={
+                        "message": "Market prices successfully ingested",
+                        "asset_not_updated": ingestion_result["asset_not_updated"],
+                        "asset_not_updated_holiday": ingestion_result[
+                            "asset_not_updated_holiday"
+                        ],
+                        "date": price_date,
+                    },
+                )
+            ),
             status=status.HTTP_201_CREATED,
         )
+
+
+class _BatchIngestMarketPricesItemValidatedData(TypedDict):
+    """Validated data for one item of 'BatchPriceIngestionSerializer'."""
+
+    short_name: str
+    start_date: date
+    end_date: NotRequired[date | None]
 
 
 class BatchIngestMarketPricesView(BaseAPIView):
@@ -109,29 +133,44 @@ class BatchIngestMarketPricesView(BaseAPIView):
         summary="Batch Ingest Market Prices",
         description="Ingest market prices for specific assets over target periods. This endpoint scrapes historical data for multiple assets.",
         request_serializer=BatchPriceIngestionSerializer,
-        response=CreatedOpenApiResponse(BatchPriceIngestionResponseSerializer),
+        response=CreatedOpenApiResponse(
+            response_serializer=BatchPriceIngestionResponseSerializer
+        ),
         error_responses=[
             BadRequestOpenApiResponse(
-                "List cannot be empty. | "
+                message="List cannot be empty. | "
                 "end_date must be greater than or equal to start_date."
             )
         ],
     )
-    def post(self, validated_data: list[BatchPriceIngestionItem]) -> Response:
+    def post(
+        self, validated_data: list[_BatchIngestMarketPricesItemValidatedData]
+    ) -> Response:
         """Ingest market prices for specific assets over target periods."""
-        batch_ingestion_items: list[BatchPriceIngestionItem] = validated_data
+        batch_ingestion_items: list[BatchPriceIngestionItem] = [
+            BatchPriceIngestionItem(
+                short_name=item["short_name"],
+                start_date=item["start_date"],
+                end_date=item.get("end_date"),
+            )
+            for item in validated_data
+        ]
 
-        results = price_ingestion.batch_ingest_specific_asset_market_prices(
-            batch_ingestion_items
+        results: list[BatchPriceIngestionResult] = (
+            price_ingestion.batch_ingest_specific_asset_market_prices(
+                batch_ingestion_items=batch_ingestion_items
+            )
         )
 
         return Response(
-            BatchPriceIngestionResponseSerializer(
-                {
-                    "message": "Asset prices ingestion completed",
-                    "results": results,
-                }
-            ).data,
+            data=get_serializer_payload(
+                serializer=BatchPriceIngestionResponseSerializer(
+                    instance={
+                        "message": "Asset prices ingestion completed",
+                        "results": results,
+                    },
+                )
+            ),
             status=status.HTTP_201_CREATED,
         )
 
@@ -157,10 +196,12 @@ class GetMarketPriceView(BaseAPIView):
         summary="Get Market Price",
         description="Get market price for a specific asset and date.",
         request_serializer=GetMarketPriceSerializer,
-        response=OkOpenApiResponse(MarketPriceResponseSerializer),
+        response=OkOpenApiResponse(response_serializer=MarketPriceResponseSerializer),
         error_responses=[
-            BadRequestOpenApiResponse("date is required | short_name is required"),
-            NotFoundOpenApiResponse("Market price not found"),
+            BadRequestOpenApiResponse(
+                message="date is required | short_name is required"
+            ),
+            NotFoundOpenApiResponse(message="Market price not found"),
         ],
     )
     def get(self, validated_data: _GetMarketPriceValidatedData) -> Response:
@@ -168,11 +209,14 @@ class GetMarketPriceView(BaseAPIView):
         price_date: date = validated_data["date"]
         short_name: str = validated_data["short_name"]
 
-        asset = MarketPriceModel.objects.get(
+        asset: MarketPriceModel = MarketPriceModel.objects.get(
             date=price_date, asset__short_name=short_name
         )
         return Response(
-            data=MarketPriceResponseSerializer(asset).data, status=status.HTTP_200_OK
+            data=get_serializer_payload(
+                serializer=MarketPriceResponseSerializer(instance=asset)
+            ),
+            status=status.HTTP_200_OK,
         )
 
     @open_api(
@@ -180,23 +224,27 @@ class GetMarketPriceView(BaseAPIView):
         summary="Delete Market Prices",
         description="Delete market prices by IDs.",
         request_serializer=DeleteMarketPricesSerializer,
-        response=OkOpenApiResponse(DeleteMarketPricesResponseSerializer),
+        response=OkOpenApiResponse(
+            response_serializer=DeleteMarketPricesResponseSerializer
+        ),
         error_responses=[
-            BadRequestOpenApiResponse("IDs must be comma-separated integers.")
+            BadRequestOpenApiResponse(message="IDs must be comma-separated integers.")
         ],
     )
     def delete(self, validated_data: _DeleteMarketPricesValidatedData) -> Response:
         """Delete market prices by IDs."""
         ids: list[int] = validated_data.get("ids") or []
 
-        deleted_count = market_data.delete_market_prices(ids)
+        deleted_count: int = market_data.delete_market_prices(ids=ids)
         return Response(
-            data=DeleteMarketPricesResponseSerializer(
-                {
-                    "message": "Market prices successfully deleted.",
-                    "deleted_count": deleted_count,
-                }
-            ).data,
+            data=get_serializer_payload(
+                serializer=DeleteMarketPricesResponseSerializer(
+                    instance={
+                        "message": "Market prices successfully deleted.",
+                        "deleted_count": deleted_count,
+                    },
+                )
+            ),
             status=status.HTTP_200_OK,
         )
 
@@ -215,16 +263,22 @@ class ListMarketPricesView(BaseAPIView):
         summary="List Market Prices",
         description="List all market prices for a specific date.",
         request_serializer=ListMarketPricesSerializer,
-        response=OkOpenApiResponse(MarketPriceResponseSerializer),
-        error_responses=[BadRequestOpenApiResponse("date is required")],
+        response=OkOpenApiResponse(response_serializer=MarketPriceResponseSerializer),
+        error_responses=[BadRequestOpenApiResponse(message="date is required")],
     )
     def get(self, validated_data: _ListMarketPricesValidatedData) -> Response:
         """List all market prices for a specific date."""
         price_date: date = validated_data["date"]
 
-        market_prices = market_data.get_all_asset_prices_for_date(price_date)
+        market_prices: list[MarketPriceModel] = (
+            market_data.get_all_asset_prices_for_date(price_date=price_date)
+        )
         return Response(
-            data=MarketPriceResponseSerializer(market_prices, many=True).data,
+            data=get_serializer_payload(
+                serializer=MarketPriceResponseSerializer(
+                    instance=market_prices, many=True
+                )
+            ),
             status=status.HTTP_200_OK,
         )
 
@@ -245,10 +299,12 @@ class GetAssetsWithoutPricesView(BaseAPIView):
         summary="Get Assets Without Prices",
         description="Get assets without prices.",
         request_serializer=GetAssetsWithoutPricesSerializer,
-        response=OkOpenApiResponse(GetAssetWithoutPriceResponseSerializer),
+        response=OkOpenApiResponse(
+            response_serializer=GetAssetWithoutPriceResponseSerializer
+        ),
         error_responses=[
             BadRequestOpenApiResponse(
-                "end_date must be greater than or equal to start_date."
+                message="end_date must be greater than or equal to start_date."
             )
         ],
     )
@@ -257,15 +313,31 @@ class GetAssetsWithoutPricesView(BaseAPIView):
         start_date: date | None = validated_data.get("start_date")
         end_date: date | None = validated_data.get("end_date")
         include_holidays: bool = validated_data.get("include_holidays", False)
-        assets_queryset = market_data.get_assets_without_prices(
-            start_date, end_date, include_holidays
+        assets_without_prices: list[AssetWithoutPrice] = (
+            market_data.get_assets_without_prices(
+                start_date=start_date,
+                end_date=end_date,
+                include_holidays=include_holidays,
+            )
         )
         return Response(
-            data=GetAssetWithoutPriceResponseSerializer(
-                assets_queryset, many=True
-            ).data,
+            data=get_serializer_payload(
+                serializer=GetAssetWithoutPriceResponseSerializer(
+                    instance=assets_without_prices,
+                    many=True,
+                )
+            ),
             status=status.HTTP_200_OK,
         )
+
+
+class _BulkUpdateAssetsPricesItemValidatedData(TypedDict):
+    """Validated data for one item of 'BulkUpdateAssetsPricesSerializer'."""
+
+    short_name: str
+    date: date
+    price: float
+    logs: NotRequired[str | None]
 
 
 class BulkUpdateAssetsPricesView(BaseAPIView):
@@ -276,21 +348,37 @@ class BulkUpdateAssetsPricesView(BaseAPIView):
         summary="Bulk Update Assets Prices",
         description="Bulk update assets prices.",
         request_serializer=BulkUpdateAssetsPricesSerializer,
-        response=OkOpenApiResponse(MarketPriceResponseSerializer),
+        response=OkOpenApiResponse(response_serializer=MarketPriceResponseSerializer),
         error_responses=[
             BadRequestOpenApiResponse(
-                "short_name is required | date is required | price is required"
+                message="short_name is required | date is required | price is required"
             ),
-            NotFoundOpenApiResponse("Market price not found"),
+            NotFoundOpenApiResponse(message="Market price not found"),
         ],
     )
-    def patch(self, validated_data: list[BulkUpdateAssetsPricesItem]) -> Response:
+    def patch(
+        self, validated_data: list[_BulkUpdateAssetsPricesItemValidatedData]
+    ) -> Response:
         """Bulk update assets prices."""
-        updates: list[BulkUpdateAssetsPricesItem] = validated_data
+        updates: list[BulkUpdateAssetsPricesItem] = [
+            BulkUpdateAssetsPricesItem(
+                short_name=item["short_name"],
+                date=item["date"],
+                price=item["price"],
+                logs=item.get("logs"),
+            )
+            for item in validated_data
+        ]
 
-        assets = market_data.bulk_update_assets_prices(updates)
+        updated_prices: list[MarketPriceModel] = market_data.bulk_update_assets_prices(
+            updates=updates
+        )
         return Response(
-            data=MarketPriceResponseSerializer(assets, many=True).data,
+            data=get_serializer_payload(
+                serializer=MarketPriceResponseSerializer(
+                    instance=updated_prices, many=True
+                )
+            ),
             status=status.HTTP_200_OK,
         )
 
@@ -298,7 +386,7 @@ class BulkUpdateAssetsPricesView(BaseAPIView):
 class _CsvBulkUpdateAssetsPricesValidatedData(TypedDict):
     """Validated data for 'CsvBulkUpdateAssetsPricesSerializer'."""
 
-    csv_file: UploadedFile
+    csv_file: UploadedFile[bytes]
 
 
 class CsvBulkUpdateAssetsPricesView(BaseAPIView):
@@ -309,21 +397,36 @@ class CsvBulkUpdateAssetsPricesView(BaseAPIView):
         summary="Bulk Update Assets Prices from CSV",
         description="Bulk update assets prices from a CSV file.",
         request_serializer=CsvBulkUpdateAssetsPricesSerializer,
-        response=OkOpenApiResponse(MarketPriceResponseSerializer),
+        response=OkOpenApiResponse(response_serializer=MarketPriceResponseSerializer),
         error_responses=[
-            BadRequestOpenApiResponse("Invalid request data. Please check your input."),
-            NotFoundOpenApiResponse("Market price not found"),
+            BadRequestOpenApiResponse(
+                message="Invalid request data. Please check your input."
+            ),
+            NotFoundOpenApiResponse(message="Market price not found"),
         ],
     )
     def post(self, validated_data: _CsvBulkUpdateAssetsPricesValidatedData) -> Response:
         """Bulk update assets prices from a CSV file."""
-        uploaded_file = validated_data["csv_file"]
-        csv_file_bytes = uploaded_file.read()
-        assets = market_data.bulk_update_assets_prices_from_csv(csv_file_bytes)
+        uploaded_file: UploadedFile[bytes] = validated_data["csv_file"]
+        csv_file_bytes: bytes = uploaded_file.read()
+        updated_prices: list[MarketPriceModel] = (
+            market_data.bulk_update_assets_prices_from_csv(csv_file=csv_file_bytes)
+        )
         return Response(
-            data=MarketPriceResponseSerializer(assets, many=True).data,
+            data=get_serializer_payload(
+                serializer=MarketPriceResponseSerializer(
+                    instance=updated_prices, many=True
+                )
+            ),
             status=status.HTTP_200_OK,
         )
+
+
+class _MarkAsHolidayItemValidatedData(TypedDict):
+    """Validated data for one item of 'MarkAsHolidaySerializer'."""
+
+    short_name: str
+    date: date
 
 
 class MarkAsHolidayView(BaseAPIView):
@@ -335,22 +438,31 @@ class MarkAsHolidayView(BaseAPIView):
         description="Mark market prices as holiday for the given assets and dates. "
         "Sets the comment to 'Bank holiday' and price to null.",
         request_serializer=MarkAsHolidaySerializer,
-        response=CreatedOpenApiResponse(MarkAsHolidayResponseSerializer),
-        error_responses=[BadRequestOpenApiResponse("List cannot be empty.")],
+        response=CreatedOpenApiResponse(
+            response_serializer=MarkAsHolidayResponseSerializer
+        ),
+        error_responses=[BadRequestOpenApiResponse(message="List cannot be empty.")],
     )
-    def post(self, validated_data: list[MarkAsHolidayItem]) -> Response:
+    def post(self, validated_data: list[_MarkAsHolidayItemValidatedData]) -> Response:
         """Mark market prices as holiday."""
-        items: list[MarkAsHolidayItem] = validated_data
+        items: list[MarkAsHolidayItem] = [
+            MarkAsHolidayItem(short_name=item["short_name"], date=item["date"])
+            for item in validated_data
+        ]
 
-        result = market_data.mark_prices_as_holiday(items)
+        holiday_mark_result: MarkAsHolidayResult = market_data.mark_prices_as_holiday(
+            items=items
+        )
 
         return Response(
-            data=MarkAsHolidayResponseSerializer(
-                {
-                    "message": "Market prices marked as holiday.",
-                    "updated_count": result["updated_count"],
-                    "not_found": result["not_found"],
-                }
-            ).data,
+            data=get_serializer_payload(
+                serializer=MarkAsHolidayResponseSerializer(
+                    instance={
+                        "message": "Market prices marked as holiday.",
+                        "updated_count": holiday_mark_result["updated_count"],
+                        "not_found": holiday_mark_result["not_found"],
+                    },
+                )
+            ),
             status=status.HTTP_201_CREATED,
         )

@@ -1,7 +1,7 @@
 """Tests for TFX Mutan futures scraper."""
 
 from datetime import date
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pandas as pd
 import pytest
@@ -25,17 +25,17 @@ from core.testing import MockResponse, read_file_content
 class TestMutanFuturesPricesIngestion(TestCase):
     """Test cases for ingestion functions related to mutan futures."""
 
-    MOCK_MUTAN_CSV_SUCCESS = read_file_content(
-        "central_banks_overview/tests/mock_web_data/mutan_stir_futures/success.csv"
+    MOCK_MUTAN_CSV_SUCCESS: bytes = read_file_content(
+        file_path="central_banks_overview/tests/mock_web_data/mutan_stir_futures/success.csv"
     )
 
-    MOCK_MUTAN_REFERENCE_DATES_SUCCESS = read_file_content(
-        "central_banks_overview/tests/mock_web_data/mutan_stir_futures/reference_date_success.html"
+    MOCK_MUTAN_REFERENCE_DATES_SUCCESS: bytes = read_file_content(
+        file_path="central_banks_overview/tests/mock_web_data/mutan_stir_futures/reference_date_success.html"
     )
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Set up maturity months and mock HTML/CSV fixtures."""
-        self.maturity_months = [
+        self.maturity_months: list[str] = [
             "25.09",
             "25.12",
             "26.03",
@@ -58,14 +58,16 @@ class TestMutanFuturesPricesIngestion(TestCase):
             "30.06",
         ]
 
-    def tearDown(self):
+    def tearDown(self) -> None:
         """Clear cache after each test to prevent state leakage between tests."""
         _get_mutan_futures_prices_from_tfx.cache_clear()
         _get_mutan_futures_accrual_dates.cache_clear()
 
     @patch("central_banks_overview.services.scrapers.tfx_mutan_futures.requests.get")
-    @freeze_time("2025-12-05 12:00:00")
-    def test_get_mutan_futures_prices_from_tfx_success(self, mock_get):
+    @freeze_time(time_to_freeze="2025-12-05 12:00:00")
+    def test_get_mutan_futures_prices_from_tfx_success(
+        self, mock_get: MagicMock
+    ) -> None:
         """
         GIVEN TFX CSV response with mutan futures prices
         WHEN getting mutan futures prices from TFX
@@ -75,13 +77,15 @@ class TestMutanFuturesPricesIngestion(TestCase):
             status_code=200, content=self.MOCK_MUTAN_CSV_SUCCESS
         )
 
-        target_date = date(2025, 12, 5)
-        result = _get_mutan_futures_prices_from_tfx(target_date)
-        expected_data_length = 20
-        jp_product_name = "無担保コールオーバーナイト３ヵ月金利先物"
-        en_product_name = "Three-month TONA Futures"
-        price_day = "2025-12-05"
-        prices = [
+        target_date: date = date(year=2025, month=12, day=5)
+        result: pd.DataFrame = _get_mutan_futures_prices_from_tfx(
+            target_date=target_date
+        )
+        expected_data_length: int = 20
+        jp_product_name: str = "無担保コールオーバーナイト３ヵ月金利先物"
+        en_product_name: str = "Three-month TONA Futures"
+        price_day: str = "2025-12-05"
+        prices: list[float] = [
             99.521,
             99.311,
             99.248,
@@ -103,7 +107,7 @@ class TestMutanFuturesPricesIngestion(TestCase):
             98.297,
             98.268,
         ]
-        expected = pd.DataFrame(
+        expected: pd.DataFrame = pd.DataFrame(
             {
                 "商品名": [jp_product_name] * expected_data_length,
                 "Product": [en_product_name] * expected_data_length,
@@ -112,11 +116,13 @@ class TestMutanFuturesPricesIngestion(TestCase):
                 "公式終値": prices,
             }
         )
-        pd.testing.assert_frame_equal(result, expected)
+        pd.testing.assert_frame_equal(left=result, right=expected)
 
     @patch("central_banks_overview.services.scrapers.tfx_mutan_futures.requests.get")
-    @freeze_time("2025-12-05 12:00:00")
-    def test_get_mutan_futures_prices_from_tfx_no_data_for_date(self, mock_get):
+    @freeze_time(time_to_freeze="2025-12-05 12:00:00")
+    def test_get_mutan_futures_prices_from_tfx_no_data_for_date(
+        self, mock_get: MagicMock
+    ) -> None:
         """
         GIVEN TFX CSV response with no data for target date
         WHEN getting mutan futures prices from TFX
@@ -126,19 +132,23 @@ class TestMutanFuturesPricesIngestion(TestCase):
             status_code=200, content=self.MOCK_MUTAN_CSV_SUCCESS
         )
 
-        target_date = date(2026, 1, 1)  # Date not in mock data
-        result = _get_mutan_futures_prices_from_tfx(target_date)
+        target_date: date = date(year=2026, month=1, day=1)  # Date not in mock data
+        result: pd.DataFrame = _get_mutan_futures_prices_from_tfx(
+            target_date=target_date
+        )
         # When there's no data, the function returns an empty DataFrame
         # but with the same column structure (5 columns)
         # The "公式終値" column should be float64 (pandas infers it from CSV)
-        expected = pd.DataFrame(
+        expected: pd.DataFrame = pd.DataFrame(
             columns=["商品名", "Product", "限月", "取引日", "公式終値"]
         )
         expected["公式終値"] = expected["公式終値"].astype("float64")
-        pd.testing.assert_frame_equal(result, expected)
+        pd.testing.assert_frame_equal(left=result, right=expected)
 
     @patch("central_banks_overview.services.scrapers.tfx_mutan_futures.requests.get")
-    def test_get_mutan_futures_prices_from_tfx_request_exception(self, mock_get):
+    def test_get_mutan_futures_prices_from_tfx_request_exception(
+        self, mock_get: MagicMock
+    ) -> None:
         """
         GIVEN a request exception when fetching from TFX
         WHEN getting mutan futures prices from TFX
@@ -146,12 +156,14 @@ class TestMutanFuturesPricesIngestion(TestCase):
         """
         mock_get.side_effect = Exception("Connection error")
 
-        target_date = date(2025, 12, 5)
+        target_date: date = date(year=2025, month=12, day=5)
         with pytest.raises(ValueError, match="Failed to fetch data from TFX"):
-            _get_mutan_futures_prices_from_tfx(target_date)
+            _get_mutan_futures_prices_from_tfx(target_date=target_date)
 
     @patch("central_banks_overview.services.scrapers.tfx_mutan_futures.requests.get")
-    def test_get_mutan_futures_prices_from_tfx_no_header(self, mock_get):
+    def test_get_mutan_futures_prices_from_tfx_no_header(
+        self, mock_get: MagicMock
+    ) -> None:
         """
         GIVEN TFX CSV response without expected header
         WHEN getting mutan futures prices from TFX
@@ -161,12 +173,12 @@ class TestMutanFuturesPricesIngestion(TestCase):
             status_code=200, content=b"No header here\nJust data"
         )
 
-        target_date = date(2025, 12, 5)
+        target_date: date = date(year=2025, month=12, day=5)
         with pytest.raises(ValueError, match="Could not find data header"):
-            _get_mutan_futures_prices_from_tfx(target_date)
+            _get_mutan_futures_prices_from_tfx(target_date=target_date)
 
     @patch("central_banks_overview.services.scrapers.tfx_mutan_futures.requests.get")
-    def test_get_mutan_futures_accrual_dates_success(self, mock_get):
+    def test_get_mutan_futures_accrual_dates_success(self, mock_get: MagicMock) -> None:
         """
         GIVEN TFX HTML response with trading calendar
         WHEN getting mutan futures reference dates
@@ -176,8 +188,8 @@ class TestMutanFuturesPricesIngestion(TestCase):
             status_code=200, content=self.MOCK_MUTAN_REFERENCE_DATES_SUCCESS
         )
 
-        result = _get_mutan_futures_accrual_dates()
-        additional_maturity_months = [
+        result: pd.DataFrame = _get_mutan_futures_accrual_dates()
+        additional_maturity_months: list[str] = [
             "23.03",
             "23.06",
             "23.09",
@@ -189,81 +201,83 @@ class TestMutanFuturesPricesIngestion(TestCase):
             "25.03",
             "25.06",
         ]
-        first_accrual_dates = [
-            date(2023, 3, 15),
-            date(2023, 6, 21),
-            date(2023, 9, 20),
-            date(2023, 12, 20),
-            date(2024, 3, 21),
-            date(2024, 6, 19),
-            date(2024, 9, 18),
-            date(2024, 12, 18),
-            date(2025, 3, 19),
-            date(2025, 6, 18),
-            date(2025, 9, 17),
-            date(2025, 12, 17),
-            date(2026, 3, 18),
-            date(2026, 6, 17),
-            date(2026, 9, 16),
-            date(2026, 12, 16),
-            date(2027, 3, 17),
-            date(2027, 6, 16),
-            date(2027, 9, 15),
-            date(2027, 12, 15),
-            date(2028, 3, 15),
-            date(2028, 6, 21),
-            date(2028, 9, 20),
-            date(2028, 12, 20),
-            date(2029, 3, 21),
-            date(2029, 6, 20),
-            date(2029, 9, 19),
-            date(2029, 12, 19),
-            date(2030, 3, 21),
-            date(2030, 6, 19),
+        first_accrual_dates: list[date] = [
+            date(year=2023, month=3, day=15),
+            date(year=2023, month=6, day=21),
+            date(year=2023, month=9, day=20),
+            date(year=2023, month=12, day=20),
+            date(year=2024, month=3, day=21),
+            date(year=2024, month=6, day=19),
+            date(year=2024, month=9, day=18),
+            date(year=2024, month=12, day=18),
+            date(year=2025, month=3, day=19),
+            date(year=2025, month=6, day=18),
+            date(year=2025, month=9, day=17),
+            date(year=2025, month=12, day=17),
+            date(year=2026, month=3, day=18),
+            date(year=2026, month=6, day=17),
+            date(year=2026, month=9, day=16),
+            date(year=2026, month=12, day=16),
+            date(year=2027, month=3, day=17),
+            date(year=2027, month=6, day=16),
+            date(year=2027, month=9, day=15),
+            date(year=2027, month=12, day=15),
+            date(year=2028, month=3, day=15),
+            date(year=2028, month=6, day=21),
+            date(year=2028, month=9, day=20),
+            date(year=2028, month=12, day=20),
+            date(year=2029, month=3, day=21),
+            date(year=2029, month=6, day=20),
+            date(year=2029, month=9, day=19),
+            date(year=2029, month=12, day=19),
+            date(year=2030, month=3, day=21),
+            date(year=2030, month=6, day=19),
         ]
-        last_accrual_dates = [
-            date(2023, 6, 20),
-            date(2023, 9, 19),
-            date(2023, 12, 19),
-            date(2024, 3, 20),
-            date(2024, 6, 18),
-            date(2024, 9, 17),
-            date(2024, 12, 17),
-            date(2025, 3, 18),
-            date(2025, 6, 17),
-            date(2025, 9, 16),
-            date(2025, 12, 16),
-            date(2026, 3, 17),
-            date(2026, 6, 16),
-            date(2026, 9, 15),
-            date(2026, 12, 15),
-            date(2027, 3, 16),
-            date(2027, 6, 15),
-            date(2027, 9, 14),
-            date(2027, 12, 14),
-            date(2028, 3, 14),
-            date(2028, 6, 20),
-            date(2028, 9, 19),
-            date(2028, 12, 19),
-            date(2029, 3, 20),
-            date(2029, 6, 19),
-            date(2029, 9, 18),
-            date(2029, 12, 18),
-            date(2030, 3, 20),
-            date(2030, 6, 18),
-            date(2030, 9, 17),
+        last_accrual_dates: list[date] = [
+            date(year=2023, month=6, day=20),
+            date(year=2023, month=9, day=19),
+            date(year=2023, month=12, day=19),
+            date(year=2024, month=3, day=20),
+            date(year=2024, month=6, day=18),
+            date(year=2024, month=9, day=17),
+            date(year=2024, month=12, day=17),
+            date(year=2025, month=3, day=18),
+            date(year=2025, month=6, day=17),
+            date(year=2025, month=9, day=16),
+            date(year=2025, month=12, day=16),
+            date(year=2026, month=3, day=17),
+            date(year=2026, month=6, day=16),
+            date(year=2026, month=9, day=15),
+            date(year=2026, month=12, day=15),
+            date(year=2027, month=3, day=16),
+            date(year=2027, month=6, day=15),
+            date(year=2027, month=9, day=14),
+            date(year=2027, month=12, day=14),
+            date(year=2028, month=3, day=14),
+            date(year=2028, month=6, day=20),
+            date(year=2028, month=9, day=19),
+            date(year=2028, month=12, day=19),
+            date(year=2029, month=3, day=20),
+            date(year=2029, month=6, day=19),
+            date(year=2029, month=9, day=18),
+            date(year=2029, month=12, day=18),
+            date(year=2030, month=3, day=20),
+            date(year=2030, month=6, day=18),
+            date(year=2030, month=9, day=17),
         ]
-        expected = pd.DataFrame(
+        expected: pd.DataFrame = pd.DataFrame(
             {
                 "限月": additional_maturity_months + self.maturity_months,
                 "first_accrual_date": first_accrual_dates,
                 "last_accrual_date": last_accrual_dates,
             }
         )
-        pd.testing.assert_frame_equal(result, expected)
+        pd.testing.assert_frame_equal(left=result, right=expected)
 
     @patch("central_banks_overview.services.scrapers.tfx_mutan_futures.requests.get")
-    def test_get_mutan_futures_accrual_dates_request_exception(self, mock_get):
+    def test_get_mutan_futures_accrual_dates_request_exception(
+        self, mock_get: MagicMock
+    ) -> None:
         """
         GIVEN a request exception when fetching trading calendar
         WHEN getting mutan futures reference dates
@@ -275,7 +289,9 @@ class TestMutanFuturesPricesIngestion(TestCase):
             _get_mutan_futures_accrual_dates()
 
     @patch("central_banks_overview.services.scrapers.tfx_mutan_futures.requests.get")
-    def test_get_mutan_futures_accrual_dates_no_table(self, mock_get):
+    def test_get_mutan_futures_accrual_dates_no_table(
+        self, mock_get: MagicMock
+    ) -> None:
         """
         GIVEN TFX HTML response without expected table
         WHEN getting mutan futures reference dates
@@ -294,8 +310,10 @@ class TestMutanFuturesPricesIngestion(TestCase):
     @patch(
         "central_banks_overview.services.scrapers.tfx_mutan_futures._get_mutan_futures_accrual_dates"
     )
-    @freeze_time("2025-12-05 12:00:00")
-    def test_get_mutan_futures_prices_success(self, mock_ref_dates, mock_prices):
+    @freeze_time(time_to_freeze="2025-12-05 12:00:00")
+    def test_get_mutan_futures_prices_success(
+        self, mock_ref_dates: MagicMock, mock_prices: MagicMock
+    ) -> None:
         """
         GIVEN TFX prices and reference dates DataFrames
         WHEN getting mutan futures prices
@@ -314,22 +332,22 @@ class TestMutanFuturesPricesIngestion(TestCase):
             [
                 {
                     "限月": "25.12",
-                    "first_accrual_date": date(2025, 12, 17),
-                    "last_accrual_date": date(2026, 3, 16),
+                    "first_accrual_date": date(year=2025, month=12, day=17),
+                    "last_accrual_date": date(year=2026, month=3, day=16),
                 }
             ]
         )
 
-        target_date = date(2025, 12, 5)
-        result = get_mutan_futures_prices(target_date)
+        target_date: date = date(year=2025, month=12, day=5)
+        result: list[StirFutures] = get_mutan_futures_prices(target_date=target_date)
         assert result == [
             StirFutures(
                 central_bank=CentralBankChoices.BOJ,
                 short_name=StirFuturesNameChoices.MUTAN3M,
                 full_name="3 Month Mutan STIR Futures",
                 maturity="25.12",
-                first_accrual_date=date(2025, 12, 17),
-                last_accrual_date=date(2026, 3, 16),
+                first_accrual_date=date(year=2025, month=12, day=17),
+                last_accrual_date=date(year=2026, month=3, day=16),
                 date=target_date,
                 price=99.500,
                 source=StirFuturesSourceChoices.TFX,
@@ -343,10 +361,10 @@ class TestMutanFuturesPricesIngestion(TestCase):
     @patch(
         "central_banks_overview.services.scrapers.tfx_mutan_futures._get_mutan_futures_accrual_dates"
     )
-    @freeze_time("2025-12-05 12:00:00")
+    @freeze_time(time_to_freeze="2025-12-05 12:00:00")
     def test_get_mutan_futures_prices_no_matching_maturity(
-        self, mock_ref_dates, mock_prices
-    ):
+        self, mock_ref_dates: MagicMock, mock_prices: MagicMock
+    ) -> None:
         """
         GIVEN TFX prices with no matching reference dates
         WHEN getting mutan futures prices
@@ -365,14 +383,14 @@ class TestMutanFuturesPricesIngestion(TestCase):
             [
                 {
                     "限月": "25.06",  # Different maturity
-                    "first_accrual_date": date(2025, 6, 18),
-                    "last_accrual_date": date(2025, 9, 16),
+                    "first_accrual_date": date(year=2025, month=6, day=18),
+                    "last_accrual_date": date(year=2025, month=9, day=16),
                 }
             ]
         )
 
-        target_date = date(2025, 12, 5)
-        result = get_mutan_futures_prices(target_date)
+        target_date: date = date(year=2025, month=12, day=5)
+        result: list[StirFutures] = get_mutan_futures_prices(target_date=target_date)
         assert result == [
             StirFutures(
                 central_bank=CentralBankChoices.BOJ,

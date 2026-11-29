@@ -1,105 +1,123 @@
 """DRF response serializers for market analysis API outputs."""
 
 from rest_framework import serializers
+from rest_framework.fields import (
+    BooleanField,
+    CharField,
+    DateField,
+    DateTimeField,
+    IntegerField,
+    JSONField,
+    ListField,
+)
+
+from core.open_api.serializers import APISerializer
 
 
-class RecapResponseSerializer(serializers.Serializer):
+class RecapResponseSerializer(APISerializer):
     """Persisted daily market analysis recap."""
 
-    id = serializers.IntegerField()
-    reporting_date = serializers.DateField()
-    title = serializers.CharField()
-    main_summary = serializers.CharField()
-    us_summary = serializers.CharField()
-    eur_summary = serializers.CharField()
-    jp_summary = serializers.CharField()
-    additional_summary = serializers.CharField()
-    source_urls = serializers.JSONField()
-    model_name = serializers.CharField()
-    prompt_version = serializers.CharField()
-    date_added = serializers.DateTimeField()
+    id: IntegerField = serializers.IntegerField()
+    reporting_date: DateField = serializers.DateField()
+    title: CharField = serializers.CharField()
+    main_summary: CharField = serializers.CharField()
+    us_summary: CharField = serializers.CharField()
+    eur_summary: CharField = serializers.CharField()
+    jp_summary: CharField = serializers.CharField()
+    additional_summary: CharField = serializers.CharField()
+    source_urls: JSONField = serializers.JSONField()
+    model_name: CharField = serializers.CharField()
+    prompt_version: CharField = serializers.CharField()
+    date_added: DateTimeField = serializers.DateTimeField()
 
 
-class ChatResponseSerializer(serializers.Serializer):
+class ChatResponseSerializer(APISerializer):
     """Chat turn result, including updated message history."""
 
-    answer = serializers.CharField()
-    citations = serializers.JSONField()
-    missing_information = serializers.JSONField()
-    uncertainties = serializers.JSONField()
-    messages = serializers.JSONField()
-    proposed_recap_title = serializers.CharField(
+    answer: CharField = serializers.CharField()
+    citations: JSONField = serializers.JSONField()
+    missing_information: JSONField = serializers.JSONField()
+    uncertainties: JSONField = serializers.JSONField()
+    messages: JSONField = serializers.JSONField()
+    proposed_recap_title: CharField = serializers.CharField(
         required=False, allow_null=True, allow_blank=True
     )
-    proposed_main_summary = serializers.CharField(
+    proposed_main_summary: CharField = serializers.CharField(
         required=False, allow_null=True, allow_blank=True
     )
-    proposed_us_summary = serializers.CharField(
+    proposed_us_summary: CharField = serializers.CharField(
         required=False, allow_null=True, allow_blank=True
     )
-    proposed_eur_summary = serializers.CharField(
+    proposed_eur_summary: CharField = serializers.CharField(
         required=False, allow_null=True, allow_blank=True
     )
-    proposed_jp_summary = serializers.CharField(
+    proposed_jp_summary: CharField = serializers.CharField(
         required=False, allow_null=True, allow_blank=True
     )
-    proposed_additional_summary = serializers.CharField(
+    proposed_additional_summary: CharField = serializers.CharField(
         required=False, allow_null=True, allow_blank=True
     )
-    proposed_recap_reporting_date = serializers.CharField(
+    proposed_recap_reporting_date: CharField = serializers.CharField(
         required=False, allow_null=True, allow_blank=True
     )
-    cursor_guidelines_prompt = serializers.CharField(
+    cursor_guidelines_prompt: CharField = serializers.CharField(
         required=False, allow_null=True, allow_blank=True
     )
-    recap_updated = serializers.BooleanField(required=False, default=False)
+    recap_updated: BooleanField = serializers.BooleanField(
+        required=False, default=False
+    )
 
 
-class ArticleCacheResponseSerializer(serializers.Serializer):
+class ArticleCacheResponseSerializer(APISerializer):
     """Redis-cached article analysis digests for a reporting date."""
 
-    reporting_date = serializers.CharField()
-    prompt_version = serializers.CharField()
-    ttl_seconds = serializers.IntegerField()
-    count = serializers.IntegerField()
-    items = serializers.JSONField()
-    error = serializers.CharField(required=False)
+    reporting_date: CharField = serializers.CharField()
+    prompt_version: CharField = serializers.CharField()
+    ttl_seconds: IntegerField = serializers.IntegerField()
+    count: IntegerField = serializers.IntegerField()
+    items: JSONField = serializers.JSONField()
+    error: CharField = serializers.CharField(required=False)
 
 
-class ExtractedArticleItemSerializer(serializers.Serializer):
+class ExtractedArticleItemSerializer(APISerializer):
     """One scraped wrap returned by article extraction."""
 
-    source_key = serializers.CharField()
-    source_name = serializers.CharField()
-    regions = serializers.ListField(child=serializers.CharField())
-    url = serializers.CharField()
-    title = serializers.CharField()
-    content = serializers.CharField()
+    source_key: CharField = serializers.CharField()
+    source_name: CharField = serializers.CharField()
+    regions: ListField = serializers.ListField(child=serializers.CharField())
+    url: CharField = serializers.CharField()
+    title: CharField = serializers.CharField()
+    content: CharField = serializers.CharField()
 
 
-class ExtractArticleSourceResultSerializer(serializers.Serializer):
+class ExtractArticleSourceResultSerializer(APISerializer):
     """Per-source scrape status for an extract-article run (no nested articles)."""
 
-    source_id = serializers.CharField()
-    name = serializers.CharField()
-    base_url = serializers.CharField()
-    regions = serializers.ListField(child=serializers.CharField())
-    comment = serializers.CharField(required=False, allow_null=True, allow_blank=True)
+    source_id: CharField = serializers.CharField()
+    name: CharField = serializers.CharField()
+    base_url: CharField = serializers.CharField()
+    regions: ListField = serializers.ListField(child=serializers.CharField())
+    comment: CharField = serializers.CharField(
+        required=False, allow_null=True, allow_blank=True
+    )
 
 
-class ExtractArticleResponseSerializer(serializers.Serializer):
+class ExtractArticleResponseSerializer(APISerializer):
     """Result of scraping catalog news wraps for a reporting date."""
 
-    reporting_date = serializers.DateField()
-    source = serializers.CharField(
+    reporting_date: DateField = serializers.DateField()
+    # djangorestframework-stubs: field name "source" shadows Field.source; invariant in stubs.
+    source: CharField = serializers.CharField(  # pyright: ignore[reportIncompatibleVariableOverride]
         required=False,
         allow_null=True,
         help_text="Source filter applied to this extraction, when provided.",
     )
-    region = serializers.CharField(
+    region: CharField = serializers.CharField(
         required=False,
         allow_null=True,
         help_text="Region filter applied to this extraction, when provided.",
     )
-    articles = ExtractedArticleItemSerializer(many=True)
-    sources = ExtractArticleSourceResultSerializer(many=True)
+    articles: ExtractedArticleItemSerializer = ExtractedArticleItemSerializer(many=True)
+    sources: ExtractArticleSourceResultSerializer = (
+        ExtractArticleSourceResultSerializer(many=True)
+    )

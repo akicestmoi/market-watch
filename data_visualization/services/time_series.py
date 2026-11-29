@@ -14,15 +14,16 @@ from core.services.calculations.time_series import (
     build_percent_change_vs_lookback_period,
     build_ratio_percent_time_series,
     build_same_period_year_over_year_percent_time_series,
-)
-from core.services.calculations.time_series import (
-    build_year_to_date_cumulative_time_series as build_ytd_cumulative_with_step,
-)
-from core.services.calculations.time_series import (
     collapse_to_latest_point_per_calendar_year,
     convert_annualized_levels_to_period_amounts,
     scale_value_by_thousand_powers,
     sum_points_by_calendar_year,
+)
+from core.services.calculations.time_series import (
+    build_year_to_date_cumulative_time_series as build_ytd_cumulative_with_step,
+)
+from data_visualization.services.economic_recap.display_modes import (
+    get_lookback_months_for_mode_change,
 )
 from economic_overview.models.common import (
     IndicatorAmountMagnitudeChoices,
@@ -33,8 +34,7 @@ from economic_overview.models.economic_indicators import (
     IndicatorDisplayModeChoices,
     IndicatorMeasureTypeChoices,
 )
-from economic_overview.services.config import ANNUALIZED_ABS_LEVEL_TICKERS
-from economic_overview.services.economic_data import get_lookback_months_for_mode_change
+from economic_overview.services.config.common import ANNUALIZED_ABS_LEVEL_TICKERS
 
 # YTD ladder step for each publication frequency.
 YTD_STEP_BY_FREQUENCY: dict[EconomicPublicationFrequencyChoices, YearToDateStep] = {
@@ -83,9 +83,11 @@ def scale_amount_between_magnitudes(
     to_magnitude: IndicatorAmountMagnitudeChoices,
 ) -> float:
     """Convert an amount between K / M / B / T magnitudes."""
-    magnitude_order = IndicatorAmountMagnitudeChoices.ordered()
+    magnitude_order: list[IndicatorAmountMagnitudeChoices] = (
+        IndicatorAmountMagnitudeChoices.ordered()
+    )
     return scale_value_by_thousand_powers(
-        value,
+        value=value,
         power_difference=magnitude_order.index(from_magnitude)
         - magnitude_order.index(to_magnitude),
     )
@@ -99,34 +101,41 @@ def convert_points_to_period_level(
     """Turn SAAR / annualized quarterly levels into one-period amounts (÷4)."""
     if not is_annualized:
         return points
-    return convert_annualized_levels_to_period_amounts(points, periods_per_year=4)
+    return convert_annualized_levels_to_period_amounts(
+        points=points, periods_per_year=4
+    )
 
 
-def change_series_mode(
+def transform_time_series_for_display_mode(
     points: list[TimeSeriesPoint],
     frequency: EconomicPublicationFrequencyChoices,
     mode: IndicatorDisplayModeChoices,
 ) -> list[TimeSeriesPoint]:
-    """Change a raw absolute time series to Raw / MoM / QoQ / QoQy / YoY.
+    """Transform a raw absolute time series to Raw / MoM / QoQ / QoQy / YoY.
 
     Callers that want vsGDP must pass an already-scaled share series;
     those modes are treated like Raw (identity on the incoming points).
     """
     if not points:
         return []
-    ordered_points = sorted(points, key=lambda point: point.period)
+    ordered_points: list[TimeSeriesPoint] = sorted(
+        points,
+        key=lambda point: point.period,
+    )
     if mode in _MODES_WITHOUT_SERIES_TRANSFORM:
         # Rel / Contr need a parent series; charts keep Raw levels for those modes.
         # YTD modes are pre-transformed by the caller before this helper runs.
         return ordered_points
-    lookback_months = get_lookback_months_for_mode_change(frequency, mode)
+    lookback_months: int = get_lookback_months_for_mode_change(
+        frequency=frequency, mode=mode
+    )
     if lookback_months <= 0:
         return ordered_points
-    annualized_ratio = (
+    annualized_ratio: float | None = (
         4.0 if mode == IndicatorDisplayModeChoices.ANNUALIZED_QUARTER else None
     )
     return build_percent_change_vs_lookback_period(
-        ordered_points,
+        points=ordered_points,
         lookback_months=lookback_months,
         annualized_ratio=annualized_ratio,
     )
@@ -139,7 +148,7 @@ def build_year_to_date_cumulative_time_series(
 ) -> list[TimeSeriesPoint]:
     """Return running calendar year-to-date sums for the indicator frequency."""
     return build_ytd_cumulative_with_step(
-        points, step=_get_year_to_date_step(frequency)
+        points=points, step=_get_year_to_date_step(frequency=frequency)
     )
 
 
@@ -147,14 +156,14 @@ def collapse_ytd_time_series_to_annual_points(
     ytd_points: list[TimeSeriesPoint],
 ) -> list[TimeSeriesPoint]:
     """Return the latest year-to-date total of each calendar year on an annual axis."""
-    return collapse_to_latest_point_per_calendar_year(ytd_points)
+    return collapse_to_latest_point_per_calendar_year(points=ytd_points)
 
 
 def build_ytd_yoy_time_series(
     ytd_points: list[TimeSeriesPoint],
 ) -> list[TimeSeriesPoint]:
     """Return YoY of year-to-date levels vs the same period prior year."""
-    return build_same_period_year_over_year_percent_time_series(ytd_points)
+    return build_same_period_year_over_year_percent_time_series(points=ytd_points)
 
 
 def _get_complete_calendar_year_observation_count(
@@ -167,7 +176,7 @@ def _get_complete_calendar_year_observation_count(
         observation_count_by_year[point.period.year] = (
             observation_count_by_year.get(point.period.year, 0) + 1
         )
-    observation_counts = list(observation_count_by_year.values())
+    observation_counts: list[int] = list(observation_count_by_year.values())
     if 4 in observation_counts:
         return 4
     if 12 in observation_counts:
@@ -194,31 +203,35 @@ def _get_vs_gdp_denominator_context(
     gdp_ticker: str,
 ) -> _VsGdpDenominatorContext:
     """Choose GDP alignment and annualization flags for outstanding / GDP."""
-    outstanding_is_stock = outstanding_measure_type == IndicatorMeasureTypeChoices.STOCK
-    outstanding_is_annual_frequency = (
+    outstanding_is_stock: bool = (
+        outstanding_measure_type == IndicatorMeasureTypeChoices.STOCK
+    )
+    outstanding_is_annual_frequency: bool = (
         outstanding_frequency == EconomicPublicationFrequencyChoices.ANNUAL
     )
-    outstanding_annual_scale = (
+    outstanding_annual_scale: bool = (
         outstanding_ticker in ANNUALIZED_ABS_LEVEL_TICKERS
         or outstanding_is_annual_frequency
     )
-    gdp_annualized = gdp_ticker in ANNUALIZED_ABS_LEVEL_TICKERS
-    use_calendar_year_gdp = (
+    gdp_annualized: bool = gdp_ticker in ANNUALIZED_ABS_LEVEL_TICKERS
+    use_calendar_year_gdp: bool = (
         outstanding_is_annual_frequency
         and not outstanding_is_stock
         and not gdp_annualized
     )
-    use_calendar_year_average_gdp = (
+    use_calendar_year_average_gdp: bool = (
         outstanding_is_annual_frequency and not outstanding_is_stock and gdp_annualized
     )
-    required_observations = _get_complete_calendar_year_observation_count(gdp_points)
+    required_observations: int | None = _get_complete_calendar_year_observation_count(
+        period_points=gdp_points
+    )
     if use_calendar_year_gdp:
-        matched_gdp_points = sum_points_by_calendar_year(
-            gdp_points, required_observations=required_observations
+        matched_gdp_points: list[TimeSeriesPoint] = sum_points_by_calendar_year(
+            points=gdp_points, required_observations=required_observations
         )
     elif use_calendar_year_average_gdp:
         matched_gdp_points = average_points_by_calendar_year(
-            gdp_points, required_observations=required_observations
+            points=gdp_points, required_observations=required_observations
         )
     else:
         matched_gdp_points = gdp_points
@@ -244,9 +257,9 @@ def _scale_outstanding_value_to_gdp_unit(
         and outstanding_unit != gdp_unit
     ):
         return scale_amount_between_magnitudes(
-            outstanding_value,
-            IndicatorAmountMagnitudeChoices(outstanding_unit),
-            IndicatorAmountMagnitudeChoices(gdp_unit),
+            value=outstanding_value,
+            from_magnitude=IndicatorAmountMagnitudeChoices(value=outstanding_unit),
+            to_magnitude=IndicatorAmountMagnitudeChoices(value=gdp_unit),
         )
     return outstanding_value
 
@@ -303,7 +316,7 @@ def build_vs_gdp_time_series(
     """
     if not outstanding_points or not gdp_points:
         return []
-    denominator_context = _get_vs_gdp_denominator_context(
+    denominator_context: _VsGdpDenominatorContext = _get_vs_gdp_denominator_context(
         outstanding_ticker=outstanding_ticker,
         outstanding_measure_type=outstanding_measure_type,
         outstanding_frequency=outstanding_frequency,
@@ -317,17 +330,17 @@ def build_vs_gdp_time_series(
     scaled_numerator: list[TimeSeriesPoint] = []
     scaled_denominator: list[TimeSeriesPoint] = []
     for outstanding_point in outstanding_points:
-        gdp_value = gdp_by_period.get(outstanding_point.period)
+        gdp_value: float | None = gdp_by_period.get(outstanding_point.period)
         if gdp_value is None or gdp_value == 0:
             continue
-        outstanding_value = _scale_outstanding_value_to_gdp_unit(
-            outstanding_point.value,
+        outstanding_value: float = _scale_outstanding_value_to_gdp_unit(
+            outstanding_value=outstanding_point.value,
             outstanding_unit=outstanding_unit,
             gdp_unit=gdp_unit,
         )
         outstanding_value, gdp_value = _apply_vs_gdp_annualization_to_levels(
-            outstanding_value,
-            gdp_value,
+            outstanding_value=outstanding_value,
+            gdp_value=gdp_value,
             denominator_context=denominator_context,
         )
         scaled_numerator.append(
@@ -336,7 +349,9 @@ def build_vs_gdp_time_series(
         scaled_denominator.append(
             TimeSeriesPoint(period=outstanding_point.period, value=gdp_value)
         )
-    return build_ratio_percent_time_series(scaled_numerator, scaled_denominator)
+    return build_ratio_percent_time_series(
+        numerator_points=scaled_numerator, denominator_points=scaled_denominator
+    )
 
 
 class _AlignedPeriodLevelSeries(NamedTuple):
@@ -354,12 +369,12 @@ def _align_period_level_series_on_shared_periods(
     gdp_ticker: str,
 ) -> _AlignedPeriodLevelSeries:
     """Return period-level outstanding and GDP series on matching periods."""
-    period_outstanding = convert_points_to_period_level(
-        outstanding_points,
+    period_outstanding: list[TimeSeriesPoint] = convert_points_to_period_level(
+        points=outstanding_points,
         is_annualized=outstanding_ticker in ANNUALIZED_ABS_LEVEL_TICKERS,
     )
-    period_gdp = convert_points_to_period_level(
-        gdp_points,
+    period_gdp: list[TimeSeriesPoint] = convert_points_to_period_level(
+        points=gdp_points,
         is_annualized=gdp_ticker in ANNUALIZED_ABS_LEVEL_TICKERS,
     )
     # Usage of dict: period → GDP period-level value for alignment.
@@ -369,7 +384,7 @@ def _align_period_level_series_on_shared_periods(
     aligned_outstanding: list[TimeSeriesPoint] = []
     aligned_gdp: list[TimeSeriesPoint] = []
     for point in sorted(period_outstanding, key=lambda point: point.period):
-        gdp_value = gdp_by_period.get(point.period)
+        gdp_value: float | None = gdp_by_period.get(point.period)
         if gdp_value is None:
             continue
         aligned_outstanding.append(point)
@@ -394,9 +409,9 @@ def _scale_series_amount_unit(
         TimeSeriesPoint(
             period=point.period,
             value=scale_amount_between_magnitudes(
-                point.value,
-                IndicatorAmountMagnitudeChoices(from_unit),
-                IndicatorAmountMagnitudeChoices(to_unit),
+                value=point.value,
+                from_magnitude=IndicatorAmountMagnitudeChoices(value=from_unit),
+                to_magnitude=IndicatorAmountMagnitudeChoices(value=to_unit),
             ),
         )
         for point in points
@@ -414,19 +429,23 @@ def build_ytd_vs_gdp_time_series(
     gdp_unit: str,
 ) -> list[TimeSeriesPoint]:
     """Return year-to-date flow over year-to-date GDP, in percent."""
-    aligned_series = _align_period_level_series_on_shared_periods(
-        outstanding_points,
-        gdp_points,
-        outstanding_ticker=outstanding_ticker,
-        gdp_ticker=gdp_ticker,
+    aligned_series: _AlignedPeriodLevelSeries = (
+        _align_period_level_series_on_shared_periods(
+            outstanding_points=outstanding_points,
+            gdp_points=gdp_points,
+            outstanding_ticker=outstanding_ticker,
+            gdp_ticker=gdp_ticker,
+        )
     )
-    ytd_outstanding = build_year_to_date_cumulative_time_series(
-        aligned_series.outstanding_points, frequency=outstanding_frequency
+    ytd_outstanding: list[TimeSeriesPoint] = build_year_to_date_cumulative_time_series(
+        points=aligned_series.outstanding_points, frequency=outstanding_frequency
     )
-    ytd_gdp = build_year_to_date_cumulative_time_series(
-        aligned_series.gdp_points, frequency=outstanding_frequency
+    ytd_gdp: list[TimeSeriesPoint] = build_year_to_date_cumulative_time_series(
+        points=aligned_series.gdp_points, frequency=outstanding_frequency
     )
-    scaled_ytd_outstanding = _scale_series_amount_unit(
-        ytd_outstanding, from_unit=outstanding_unit, to_unit=gdp_unit
+    scaled_ytd_outstanding: list[TimeSeriesPoint] = _scale_series_amount_unit(
+        points=ytd_outstanding, from_unit=outstanding_unit, to_unit=gdp_unit
     )
-    return build_ratio_percent_time_series(scaled_ytd_outstanding, ytd_gdp)
+    return build_ratio_percent_time_series(
+        numerator_points=scaled_ytd_outstanding, denominator_points=ytd_gdp
+    )

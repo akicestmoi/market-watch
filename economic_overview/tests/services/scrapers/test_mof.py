@@ -1,7 +1,7 @@
 """Tests for the MOF balance-of-payments and corporate-survey scrapers."""
 
 from datetime import date
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.test import TestCase, override_settings
 
@@ -25,16 +25,18 @@ from economic_overview.services.scrapers.stat_of_jp import (
 class TestMofDataIngestion(TestCase):
     """Tests for MOF 6s-a-1 seasonally adjusted BoP scraping."""
 
-    MOCK_MOF_CSV = read_file_content(
-        "economic_overview/tests/mock_web_data/mof/data/success.csv"
+    MOCK_MOF_CSV: str = read_file_content(
+        file_path="economic_overview/tests/mock_web_data/mof/data/success.csv"
     ).decode()
 
-    def tearDown(self):
+    def tearDown(self) -> None:
         """Clear cache after each test to prevent state leakage between tests."""
         get_data_from_mof.cache_clear()
 
-    @patch("economic_overview.services.scrapers.mof.requests.get")
-    def test_get_data_from_mof_current_account_success(self, mock_get):
+    @patch(target="economic_overview.services.scrapers.mof.requests.get")
+    def test_get_data_from_mof_current_account_success(
+        self, mock_get: MagicMock
+    ) -> None:
         """
         GIVEN a successful MOF 6s-a-1 CSV response
         WHEN getting the current-account series
@@ -46,19 +48,29 @@ class TestMofDataIngestion(TestCase):
             text=self.MOCK_MOF_CSV,
         )
 
-        result = get_data_from_mof(
-            "mof_bop_ca",
+        result: list[ScrapingResult] = get_data_from_mof(
+            ticker="mof_bop_ca",
             frequency=EconomicPublicationFrequencyChoices.QUARTERLY,
         )
         assert result == [
-            ScrapingResult(period=date(2026, 4, 1), data_value=8964.6, comment=""),
-            ScrapingResult(period=date(2026, 1, 1), data_value=9878.0, comment=""),
-            ScrapingResult(period=date(1996, 4, 1), data_value=1627.6, comment=""),
-            ScrapingResult(period=date(1996, 1, 1), data_value=2064.1, comment=""),
+            ScrapingResult(
+                period=date(year=2026, month=4, day=1), data_value=8964.6, comment=""
+            ),
+            ScrapingResult(
+                period=date(year=2026, month=1, day=1), data_value=9878.0, comment=""
+            ),
+            ScrapingResult(
+                period=date(year=1996, month=4, day=1), data_value=1627.6, comment=""
+            ),
+            ScrapingResult(
+                period=date(year=1996, month=1, day=1), data_value=2064.1, comment=""
+            ),
         ]
 
-    @patch("economic_overview.services.scrapers.mof.requests.get")
-    def test_get_data_from_mof_goods_services_success(self, mock_get):
+    @patch(target="economic_overview.services.scrapers.mof.requests.get")
+    def test_get_data_from_mof_goods_services_success(
+        self, mock_get: MagicMock
+    ) -> None:
         """
         GIVEN a successful MOF 6s-a-1 CSV response
         WHEN getting the goods-and-services balance
@@ -70,25 +82,33 @@ class TestMofDataIngestion(TestCase):
             text=self.MOCK_MOF_CSV,
         )
 
-        result = get_data_from_mof(
-            "mof_bop_gs",
+        result: list[ScrapingResult] = get_data_from_mof(
+            ticker="mof_bop_gs",
             frequency=EconomicPublicationFrequencyChoices.QUARTERLY,
         )
         assert result == [
-            ScrapingResult(period=date(2026, 4, 1), data_value=62.9, comment=""),
-            ScrapingResult(period=date(2026, 1, 1), data_value=-237.3, comment=""),
-            ScrapingResult(period=date(1996, 4, 1), data_value=232.8, comment=""),
-            ScrapingResult(period=date(1996, 1, 1), data_value=976.1, comment=""),
+            ScrapingResult(
+                period=date(year=2026, month=4, day=1), data_value=62.9, comment=""
+            ),
+            ScrapingResult(
+                period=date(year=2026, month=1, day=1), data_value=-237.3, comment=""
+            ),
+            ScrapingResult(
+                period=date(year=1996, month=4, day=1), data_value=232.8, comment=""
+            ),
+            ScrapingResult(
+                period=date(year=1996, month=1, day=1), data_value=976.1, comment=""
+            ),
         ]
 
-    @patch("economic_overview.services.scrapers.mof.requests.get")
-    def test_get_data_from_mof_unsupported_ticker(self, mock_get):
+    @patch(target="economic_overview.services.scrapers.mof.requests.get")
+    def test_get_data_from_mof_unsupported_ticker(self, mock_get: MagicMock) -> None:
         """
         GIVEN an unknown MOF ticker
         WHEN getting data
         THEN an unsupported-ticker error result is returned
         """
-        result = get_data_from_mof("not_a_series")
+        result: list[ScrapingResult] = get_data_from_mof(ticker="not_a_series")
         assert result == [
             ScrapingResult(
                 period=None,
@@ -102,21 +122,21 @@ class TestMofDataIngestion(TestCase):
 class TestGetIndustryProfitabilityFromMof(TestCase):
     """Tests for get_industry_profitability_from_mof."""
 
-    def tearDown(self):
+    def tearDown(self) -> None:
         """Clear scrape caches after each test."""
         get_industry_profitability_from_mof.cache_clear()
         _fetch_estat_stats_data_cached.cache_clear()
 
     @override_settings(ESTAT_APP_ID="test-estat-app-id")
-    @patch("economic_overview.services.scrapers.stat_of_jp.requests.get")
-    def test_get_industry_profitability_from_mof(self, mock_get):
+    @patch(target="economic_overview.services.scrapers.stat_of_jp.requests.get")
+    def test_get_industry_profitability_from_mof(self, mock_get: MagicMock) -> None:
         """
         GIVEN e-Stat payloads for MOF sales and operating profit
         WHEN scraping MOF corporate industry profitability
         THEN aggregate and discontinued industries are skipped and amounts are kept
         """
 
-        def _build_payload(item_code: str, food_amount: str) -> dict:
+        def _build_payload(item_code: str, food_amount: str) -> dict[str, object]:
             return {
                 "GET_STATS_DATA": {
                     "RESULT": {"STATUS": 0, "ERROR_MSG": "正常に終了しました。"},
@@ -172,15 +192,17 @@ class TestGetIndustryProfitabilityFromMof(TestCase):
         mock_get.return_value.status_code = 200
         mock_get.return_value.raise_for_status.return_value = None
         mock_get.return_value.json.side_effect = [
-            _build_payload("045", "19167000"),
-            _build_payload("048", "1916700"),
+            _build_payload(item_code="045", food_amount="19167000"),
+            _build_payload(item_code="048", food_amount="1916700"),
         ]
-        scraped_industry_profitabilities = get_industry_profitability_from_mof()
+        scraped_industry_profitabilities: list[ScrapedIndustryProfitability] = (
+            get_industry_profitability_from_mof()
+        )
         assert scraped_industry_profitabilities == [
             ScrapedIndustryProfitability(
                 industry_code="109",
                 industry_label="食料品製造業",
-                period=date(2024, 1, 1),
+                period=date(year=2024, month=1, day=1),
                 turnover=19167000.0,
                 operating_profit=1916700.0,
                 gva=None,

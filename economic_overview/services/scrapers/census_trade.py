@@ -12,7 +12,7 @@ from economic_overview.models.trade_ranking import (
     TradeBreakdownChoices,
     TradeFlowChoices,
 )
-from economic_overview.services.config import (
+from economic_overview.services.config.trade_ranking import (
     CENSUS_INTLTRADE_EXCLUDED_CTY_CODES,
     CENSUS_INTLTRADE_EXPORTS_HS_URL,
     CENSUS_INTLTRADE_IMPORTS_HS_URL,
@@ -24,7 +24,7 @@ from economic_overview.services.scrapers.common import (
     TradeProductCodesByPeriodFlow,
 )
 
-logger = logging.getLogger(__name__)
+logger: logging.Logger = logging.getLogger(name=__name__)
 
 _CENSUS_URL_BY_FLOW: dict[TradeFlowChoices, str] = {
     TradeFlowChoices.IMPORT: CENSUS_INTLTRADE_IMPORTS_HS_URL,
@@ -54,7 +54,9 @@ class _CensusTradeRow(TypedDict, total=False):
     trade_value: Required[float]
 
 
-_CENSUS_TABLE_ADAPTER = TypeAdapter(list[list[str]])
+_CENSUS_TABLE_ADAPTER: TypeAdapter[list[list[str]]] = TypeAdapter[list[list[str]]](
+    type=list[list[str]]
+)
 
 
 def _get_census_api_key() -> str:
@@ -67,10 +69,11 @@ def _fetch_census_table(
     flow: TradeFlowChoices,
     year: int,
     get_fields: list[str],
+    # Usage of dict: built for requests.get(params=...); keys are API query parameter names.
     extra_params: dict[str, str],
 ) -> list[list[str]] | None:
     """GET one Census intltrade HS table; return header + data rows."""
-    api_key = _get_census_api_key()
+    api_key: str = _get_census_api_key()
     if not api_key:
         logger.warning("CENSUS_API_KEY is empty; skipping Census trade scrape.")
         return None
@@ -82,8 +85,8 @@ def _fetch_census_table(
         "key": api_key,
         **extra_params,
     }
-    response = requests.get(
-        _CENSUS_URL_BY_FLOW[flow],
+    response: requests.Response = requests.get(
+        url=_CENSUS_URL_BY_FLOW[flow],
         params=request_params,
         timeout=180,
         allow_redirects=True,
@@ -106,7 +109,10 @@ def _fetch_census_table(
         )
         return None
     try:
-        return _CENSUS_TABLE_ADAPTER.validate_python(response.json())
+        table_payload: list[list[str]] = _CENSUS_TABLE_ADAPTER.validate_python(
+            response.json()
+        )
+        return table_payload
     except (ValidationError, ValueError, TypeError) as exc:
         logger.warning("Census trade JSON validation failed: %s", exc)
         return None
@@ -123,25 +129,26 @@ def _list_census_trade_rows(
     if len(table) < 2:
         return []
     # Header row is always first in Census JSON tables.
-    header = table[0]
-    commodity_field = _CENSUS_COMMODITY_FIELD_BY_FLOW[flow]
-    commodity_label_field = _CENSUS_COMMODITY_LABEL_FIELD_BY_FLOW[flow]
-    value_field = _CENSUS_VALUE_FIELD_BY_FLOW[flow]
+    header: list[str] = table[0]
+    commodity_field: str = _CENSUS_COMMODITY_FIELD_BY_FLOW[flow]
+    commodity_label_field: str = _CENSUS_COMMODITY_LABEL_FIELD_BY_FLOW[flow]
+    value_field: str = _CENSUS_VALUE_FIELD_BY_FLOW[flow]
     rows: list[_CensusTradeRow] = []
+    raw_row: list[str]
     for raw_row in table[1:]:
         # Usage of dict: keys are Census column names from the header row.
         cells_by_name: dict[str, str] = {
             header[index]: raw_row[index]
             for index in range(min(len(header), len(raw_row)))
         }
-        raw_value = cells_by_name.get(value_field, "")
+        raw_value: str = cells_by_name.get(value_field, "")
         try:
-            trade_value = float(raw_value)
+            trade_value: float = float(raw_value)
         except ValueError:
             continue
         if trade_value <= 0:
             continue
-        trade_row = _CensusTradeRow(trade_value=trade_value)
+        trade_row: _CensusTradeRow = _CensusTradeRow(trade_value=trade_value)
         if include_commodity:
             trade_row["commodity_code"] = cells_by_name.get(commodity_field, "").strip()
             trade_row["commodity_label"] = cells_by_name.get(
@@ -191,14 +198,17 @@ def _list_top_trade_rankings_from_rows(
     """Filter aggregates, sort Census rows, and keep Top-N rankings."""
     # Usage of dict: keys are item codes; values are label + summed trade value.
     totals_by_item_code: dict[str, tuple[str, float]] = {}
+    row: _CensusTradeRow
+    previous_label: str
+    previous_value: float
     for row in rows:
         if breakdown == TradeBreakdownChoices.PRODUCT:
-            item_code = row.get("commodity_code", "")
-            item_label = row.get("commodity_label", "") or item_code
+            item_code: str = row.get("commodity_code", "")
+            item_label: str = row.get("commodity_label", "") or item_code
         else:
             item_code = row.get("partner_code", "")
             item_label = row.get("partner_label", "") or item_code
-            if not _is_census_country_partner(item_code):
+            if not _is_census_country_partner(partner_code=item_code):
                 continue
         if not item_code:
             continue
@@ -210,7 +220,7 @@ def _list_top_trade_rankings_from_rows(
             previous_value + row["trade_value"],
         )
 
-    ranked_rows = sorted(
+    ranked_rows: list[tuple[str, tuple[str, float]]] = sorted(
         totals_by_item_code.items(),
         key=lambda item: item[1][1],
         reverse=True,
@@ -218,8 +228,8 @@ def _list_top_trade_rankings_from_rows(
     return [
         ScrapedTradeRanking(
             period=period,
-            flow=flow.value,
-            breakdown=breakdown.value,
+            flow=flow,
+            breakdown=breakdown,
             rank=rank,
             item_code=item_code,
             item_label=item_label,
@@ -241,15 +251,19 @@ def _list_ranked_census_partner_cells(
 ) -> list[ScrapedTradeProductPartnerRanking]:
     """Turn ranked Census partner rows into product×partner scrape cells."""
     scraped_rankings: list[ScrapedTradeProductPartnerRanking] = []
+    rank: int
+    row: _CensusTradeRow
     for rank, row in enumerate(ranked_partners, start=1):
-        partner_code = row.get("partner_code", "")
+        partner_code: str = row.get("partner_code", "")
         if not partner_code:
             continue
-        resolved_label = row.get("commodity_label", "") or product_label or product_code
+        resolved_label: str = (
+            row.get("commodity_label", "") or product_label or product_code
+        )
         scraped_rankings.append(
             ScrapedTradeProductPartnerRanking(
                 period=period,
-                flow=flow.value,
+                flow=flow,
                 product_code=product_code,
                 product_label=resolved_label,
                 partner_code=partner_code,
@@ -271,10 +285,10 @@ def _list_census_partners_for_product(
     top_n: int,
 ) -> list[ScrapedTradeProductPartnerRanking]:
     """Fetch Top-N country partners for one Census commodity code."""
-    commodity_field = _CENSUS_COMMODITY_FIELD_BY_FLOW[flow]
-    commodity_label_field = _CENSUS_COMMODITY_LABEL_FIELD_BY_FLOW[flow]
-    value_field = _CENSUS_VALUE_FIELD_BY_FLOW[flow]
-    table = _fetch_census_table(
+    commodity_field: str = _CENSUS_COMMODITY_FIELD_BY_FLOW[flow]
+    commodity_label_field: str = _CENSUS_COMMODITY_LABEL_FIELD_BY_FLOW[flow]
+    value_field: str = _CENSUS_VALUE_FIELD_BY_FLOW[flow]
+    table: list[list[str]] | None = _fetch_census_table(
         flow=flow,
         year=period.year,
         get_fields=[
@@ -291,23 +305,23 @@ def _list_census_partners_for_product(
     )
     if table is None:
         return []
-    partner_rows = [
+    partner_rows: list[_CensusTradeRow] = [
         row
         for row in _list_census_trade_rows(
-            table,
+            table=table,
             flow=flow,
             include_commodity=True,
             include_partner=True,
         )
-        if _is_census_country_partner(row.get("partner_code", ""))
+        if _is_census_country_partner(partner_code=row.get("partner_code", ""))
     ]
-    ranked_partners = sorted(
+    ranked_partners: list[_CensusTradeRow] = sorted(
         partner_rows,
         key=lambda row: row["trade_value"],
         reverse=True,
     )[:top_n]
     return _list_ranked_census_partner_cells(
-        ranked_partners,
+        ranked_partners=ranked_partners,
         period=period,
         flow=flow,
         product_code=product_code,
@@ -316,19 +330,21 @@ def _list_census_partners_for_product(
 
 
 def _add_census_product_world_total_for_code(
+    # Usage of dict: keys are trade dimension codes from scraped/API payloads.
     totals_by_product_code: dict[str, tuple[str, float]],
     *,
     period: date,
     flow: TradeFlowChoices,
     product_code: str,
+    # Usage of dict: keys are provider classification '@code' values; values are human labels.
     product_label_by_code: dict[str, str],
 ) -> None:
     """Add world-total trade value for one product code into 'totals_by_product_code'."""
-    commodity_level = _get_census_commodity_level(product_code)
-    commodity_field = _CENSUS_COMMODITY_FIELD_BY_FLOW[flow]
-    commodity_label_field = _CENSUS_COMMODITY_LABEL_FIELD_BY_FLOW[flow]
-    value_field = _CENSUS_VALUE_FIELD_BY_FLOW[flow]
-    table = _fetch_census_table(
+    commodity_level: str = _get_census_commodity_level(product_code=product_code)
+    commodity_field: str = _CENSUS_COMMODITY_FIELD_BY_FLOW[flow]
+    commodity_label_field: str = _CENSUS_COMMODITY_LABEL_FIELD_BY_FLOW[flow]
+    value_field: str = _CENSUS_VALUE_FIELD_BY_FLOW[flow]
+    table: list[list[str]] | None = _fetch_census_table(
         flow=flow,
         year=period.year,
         get_fields=[commodity_field, commodity_label_field, value_field],
@@ -340,18 +356,21 @@ def _add_census_product_world_total_for_code(
     )
     if table is None:
         return
+    row: _CensusTradeRow
     for row in _list_census_trade_rows(
-        table,
+        table=table,
         flow=flow,
         include_commodity=True,
         include_partner=False,
     ):
-        item_code = row.get("commodity_code", "") or product_code
-        item_label = (
+        item_code: str = row.get("commodity_code", "") or product_code
+        item_label: str = (
             product_label_by_code.get(item_code)
             or row.get("commodity_label", "")
             or item_code
         )
+        previous_label: str
+        previous_value: float
         previous_label, previous_value = totals_by_product_code.get(
             item_code, (item_label, 0.0)
         )
@@ -366,21 +385,23 @@ def _list_census_product_rankings_for_codes(
     period: date,
     flow: TradeFlowChoices,
     product_codes: list[str],
+    # Usage of dict: keys are provider classification '@code' values; values are human labels.
     product_label_by_code: dict[str, str],
     top_n: int,
 ) -> list[ScrapedTradeRanking]:
     """Build product Top-N from world totals for an explicit product-code list."""
     # Usage of dict: keys are product codes; values are label + world trade value.
     totals_by_product_code: dict[str, tuple[str, float]] = {}
+    product_code: str
     for product_code in product_codes:
         _add_census_product_world_total_for_code(
-            totals_by_product_code,
+            totals_by_product_code=totals_by_product_code,
             period=period,
             flow=flow,
             product_code=product_code,
             product_label_by_code=product_label_by_code,
         )
-    ranked_items = sorted(
+    ranked_items: list[tuple[str, tuple[str, float]]] = sorted(
         totals_by_product_code.items(),
         key=lambda item: item[1][1],
         reverse=True,
@@ -388,8 +409,8 @@ def _list_census_product_rankings_for_codes(
     return [
         ScrapedTradeRanking(
             period=period,
-            flow=flow.value,
-            breakdown=TradeBreakdownChoices.PRODUCT.value,
+            flow=flow,
+            breakdown=TradeBreakdownChoices.PRODUCT,
             rank=rank,
             item_code=item_code,
             item_label=item_label,
@@ -406,23 +427,30 @@ def _list_census_partner_rankings_for_codes(
     period: date,
     flow: TradeFlowChoices,
     product_codes: list[str],
+    # Usage of dict: keys are provider classification '@code' values; values are human labels.
     product_label_by_code: dict[str, str],
     top_n: int,
 ) -> list[ScrapedTradeRanking]:
     """Sum country partners across the product-code filter into a partner Top-N."""
     # Usage of dict: keys are partner codes; values are label + summed trade value.
     totals_by_partner_code: dict[str, tuple[str, float]] = {}
+    product_code: str
+    partner_cell: ScrapedTradeProductPartnerRanking
     for product_code in product_codes:
-        partner_cells = _list_census_partners_for_product(
-            period=period,
-            flow=flow,
-            product_code=product_code,
-            product_label=product_label_by_code.get(product_code, product_code),
-            commodity_level=_get_census_commodity_level(product_code),
-            top_n=10_000,
+        partner_cells: list[ScrapedTradeProductPartnerRanking] = (
+            _list_census_partners_for_product(
+                period=period,
+                flow=flow,
+                product_code=product_code,
+                product_label=product_label_by_code.get(product_code, product_code),
+                commodity_level=_get_census_commodity_level(product_code),
+                top_n=10_000,
+            )
         )
+        previous_label: str
+        previous_value: float
         for partner_cell in partner_cells:
-            partner_code = partner_cell["partner_code"]
+            partner_code: str = partner_cell["partner_code"]
             previous_label, previous_value = totals_by_partner_code.get(
                 partner_code, (partner_cell["partner_label"], 0.0)
             )
@@ -430,7 +458,7 @@ def _list_census_partner_rankings_for_codes(
                 previous_label or partner_cell["partner_label"],
                 previous_value + partner_cell["trade_value"],
             )
-    ranked_partners = sorted(
+    ranked_partners: list[tuple[str, tuple[str, float]]] = sorted(
         totals_by_partner_code.items(),
         key=lambda item: item[1][1],
         reverse=True,
@@ -438,8 +466,8 @@ def _list_census_partner_rankings_for_codes(
     return [
         ScrapedTradeRanking(
             period=period,
-            flow=flow.value,
-            breakdown=TradeBreakdownChoices.PARTNER.value,
+            flow=flow,
+            breakdown=TradeBreakdownChoices.PARTNER,
             rank=rank,
             item_code=partner_code,
             item_label=partner_label,
@@ -456,6 +484,7 @@ def _list_census_scraped_rankings_for_period_with_product_filter(
     period: date,
     flow: TradeFlowChoices,
     product_codes: list[str],
+    # Usage of dict: keys are provider classification '@code' values; values are human labels.
     product_label_by_code: dict[str, str],
     top_n: int,
 ) -> list[ScrapedTradeRanking]:
@@ -486,11 +515,11 @@ def _list_census_scraped_rankings_for_period_default_universe(
     top_n: int,
 ) -> list[ScrapedTradeRanking]:
     """Scrape default HS2 product and all-commodity partner Top-N for one period."""
-    commodity_field = _CENSUS_COMMODITY_FIELD_BY_FLOW[flow]
-    commodity_label_field = _CENSUS_COMMODITY_LABEL_FIELD_BY_FLOW[flow]
-    value_field = _CENSUS_VALUE_FIELD_BY_FLOW[flow]
+    commodity_field: str = _CENSUS_COMMODITY_FIELD_BY_FLOW[flow]
+    commodity_label_field: str = _CENSUS_COMMODITY_LABEL_FIELD_BY_FLOW[flow]
+    value_field: str = _CENSUS_VALUE_FIELD_BY_FLOW[flow]
     scraped_rankings: list[ScrapedTradeRanking] = []
-    product_table = _fetch_census_table(
+    product_table: list[list[str]] | None = _fetch_census_table(
         flow=flow,
         year=year,
         get_fields=[commodity_field, commodity_label_field, value_field],
@@ -502,8 +531,8 @@ def _list_census_scraped_rankings_for_period_default_universe(
     if product_table is not None:
         scraped_rankings.extend(
             _list_top_trade_rankings_from_rows(
-                _list_census_trade_rows(
-                    product_table,
+                rows=_list_census_trade_rows(
+                    table=product_table,
                     flow=flow,
                     include_commodity=True,
                     include_partner=False,
@@ -516,7 +545,7 @@ def _list_census_scraped_rankings_for_period_default_universe(
         )
     # Total trade by partner: all commodities ("-") without COMM_LVL.
     # COMM_LVL=HS2 + commodity="-" returns HTTP 204 from Census.
-    partner_table = _fetch_census_table(
+    partner_table: list[list[str]] | None = _fetch_census_table(
         flow=flow,
         year=year,
         get_fields=["CTY_CODE", "CTY_NAME", value_field],
@@ -525,8 +554,8 @@ def _list_census_scraped_rankings_for_period_default_universe(
     if partner_table is not None:
         scraped_rankings.extend(
             _list_top_trade_rankings_from_rows(
-                _list_census_trade_rows(
-                    partner_table,
+                rows=_list_census_trade_rows(
+                    table=partner_table,
                     flow=flow,
                     include_commodity=False,
                     include_partner=True,
@@ -545,6 +574,7 @@ def get_trade_rankings_from_census(
     *,
     top_n: int,
     product_codes: list[str] | None = None,
+    # Usage of dict: keys are provider classification '@code' values; values are human labels.
     product_label_by_code: dict[str, str] | None = None,
 ) -> list[ScrapedTradeRanking]:
     """Scrape US Top-N product and partner rankings from Census.
@@ -552,9 +582,12 @@ def get_trade_rankings_from_census(
     When 'product_codes' is set, product and partner rankings use that universe.
     """
     scraped_rankings: list[ScrapedTradeRanking] = []
-    label_by_code = product_label_by_code or {}
+    # Usage of dict: keys are provider classification '@code' values; values are human labels.
+    label_by_code: dict[str, str] = product_label_by_code or {}
+    year: int
+    flow: TradeFlowChoices
     for year in years:
-        period = date(year, 1, 1)
+        period: date = date(year=year, month=1, day=1)
         for flow in TradeFlowChoices:
             if product_codes is not None:
                 scraped_rankings.extend(
@@ -583,15 +616,19 @@ def list_trade_partners_by_product_from_census(
     *,
     trade_product_codes_by_period_flow: list[TradeProductCodesByPeriodFlow],
     top_n: int,
+    # Usage of dict: keys are provider classification '@code' values; values are human labels.
     product_label_by_code: dict[str, str] | None = None,
 ) -> list[ScrapedTradeProductPartnerRanking]:
     """Scrape Top-N partners per product for the charts product filter."""
     scraped_rankings: list[ScrapedTradeProductPartnerRanking] = []
-    label_by_code = product_label_by_code or {}
+    # Usage of dict: keys are provider classification '@code' values; values are human labels.
+    label_by_code: dict[str, str] = product_label_by_code or {}
+    trade_product_codes: TradeProductCodesByPeriodFlow
+    product_code: str
     for trade_product_codes in trade_product_codes_by_period_flow:
         if trade_product_codes["period"].year not in years:
             continue
-        flow = TradeFlowChoices(trade_product_codes["flow"])
+        flow: TradeFlowChoices = TradeFlowChoices(trade_product_codes["flow"])
         for product_code in trade_product_codes["product_codes"]:
             scraped_rankings.extend(
                 _list_census_partners_for_product(
@@ -599,7 +636,9 @@ def list_trade_partners_by_product_from_census(
                     flow=flow,
                     product_code=product_code,
                     product_label=label_by_code.get(product_code, product_code),
-                    commodity_level=_get_census_commodity_level(product_code),
+                    commodity_level=_get_census_commodity_level(
+                        product_code=product_code
+                    ),
                     top_n=top_n,
                 )
             )

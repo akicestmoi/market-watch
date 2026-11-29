@@ -2,7 +2,7 @@
 
 import hashlib
 from datetime import date
-from enum import Enum
+from enum import StrEnum
 from typing import TypeVar
 
 from pydantic import TypeAdapter
@@ -18,18 +18,20 @@ from core.services.cache import (
 )
 from market_overview.models.common import LocationChoices
 
-_ECONOMIC_KEY_PREFIX = "data_visualization:economic_display"
-_ECONOMIC_VERSION_KEY = f"{_ECONOMIC_KEY_PREFIX}:version"
-_SECTOR_ANALYSIS_KEY_PREFIX = "data_visualization:sector_analysis_page"
-_SECTOR_ANALYSIS_VERSION_KEY = f"{_SECTOR_ANALYSIS_KEY_PREFIX}:version"
-_TTL_SECONDS = UI_CACHE_TTL_SECONDS
-_ECONOMIC_LOG_LABEL = RedisCacheLogLabel.ECONOMIC_DISPLAY
-_SECTOR_ANALYSIS_LOG_LABEL = RedisCacheLogLabel.SECTOR_ANALYSIS_PAGE
+_ECONOMIC_KEY_PREFIX: str = "data_visualization:economic_display"
+_ECONOMIC_VERSION_KEY: str = f"{_ECONOMIC_KEY_PREFIX}:version"
+_SECTOR_ANALYSIS_KEY_PREFIX: str = "data_visualization:sector_analysis_page"
+_SECTOR_ANALYSIS_VERSION_KEY: str = f"{_SECTOR_ANALYSIS_KEY_PREFIX}:version"
+_TTL_SECONDS: int = UI_CACHE_TTL_SECONDS
+_ECONOMIC_LOG_LABEL: RedisCacheLogLabel = RedisCacheLogLabel.ECONOMIC_DISPLAY
+_SECTOR_ANALYSIS_LOG_LABEL: RedisCacheLogLabel = RedisCacheLogLabel.SECTOR_ANALYSIS_PAGE
 
-T = TypeVar("T")
+# TypeVars must stay unannotated — `name: TypeVar = TypeVar(...)` makes pyright
+# treat the name as the TypeVar class instead of a type variable.
+T = TypeVar(name="T")
 
 
-class EconomicDisplayCacheType(str, Enum):
+class EconomicDisplayCacheType(StrEnum):
     """Redis namespace for economic display payload caches."""
 
     CHARTS = "charts"
@@ -42,25 +44,34 @@ def get_cache_version_for_economic_display() -> str:
     Ingest paths bump this stamp (and drop old payload keys) so pages miss
     stale entries without scanning economic tables on every read.
     """
-    return get_redis_cache_version(_ECONOMIC_VERSION_KEY, log_label=_ECONOMIC_LOG_LABEL)
+    return get_redis_cache_version(
+        version_key=_ECONOMIC_VERSION_KEY,
+        log_label=_ECONOMIC_LOG_LABEL,
+    )
 
 
 def bump_economic_display_cache() -> None:
     """Bump the economic display version and delete cached payload keys."""
-    bump_redis_cache_version(_ECONOMIC_VERSION_KEY, log_label=_ECONOMIC_LOG_LABEL)
+    bump_redis_cache_version(
+        version_key=_ECONOMIC_VERSION_KEY,
+        log_label=_ECONOMIC_LOG_LABEL,
+    )
     delete_redis_keys_with_prefix(
-        _ECONOMIC_KEY_PREFIX,
+        key_prefix=_ECONOMIC_KEY_PREFIX,
         keep_keys=frozenset({_ECONOMIC_VERSION_KEY}),
         log_label=_ECONOMIC_LOG_LABEL,
     )
 
 
 def _format_economic_display_cache_key(
-    cache_type: EconomicDisplayCacheType, fingerprint: str
+    cache_type: EconomicDisplayCacheType,
+    fingerprint: str,
 ) -> str:
     """Build a Redis key for one computed economic display payload."""
-    fingerprint_digest = hashlib.sha256(fingerprint.encode("utf-8")).hexdigest()[:32]
-    version = get_cache_version_for_economic_display()
+    fingerprint_digest: str = hashlib.sha256(
+        data=fingerprint.encode(encoding="utf-8")
+    ).hexdigest()[:32]
+    version: str = get_cache_version_for_economic_display()
     return f"{_ECONOMIC_KEY_PREFIX}:{cache_type.value}:{version}:{fingerprint_digest}"
 
 
@@ -71,8 +82,11 @@ def get_cached_economic_display(
 ) -> T | None:
     """Fetch and validate a cached economic display payload."""
     return get_cached_json(
-        _format_economic_display_cache_key(cache_type, fingerprint),
-        adapter,
+        key=_format_economic_display_cache_key(
+            cache_type=cache_type,
+            fingerprint=fingerprint,
+        ),
+        adapter=adapter,
         log_label=_ECONOMIC_LOG_LABEL,
     )
 
@@ -80,13 +94,16 @@ def get_cached_economic_display(
 def set_cached_economic_display(
     cache_type: EconomicDisplayCacheType,
     fingerprint: str,
-    payload: T,
+    payload: object,
 ) -> None:
     """Store a computed economic display payload in Redis."""
     set_cached_json(
-        _format_economic_display_cache_key(cache_type, fingerprint),
-        payload,
-        _TTL_SECONDS,
+        key=_format_economic_display_cache_key(
+            cache_type=cache_type,
+            fingerprint=fingerprint,
+        ),
+        payload=payload,
+        ttl_seconds=_TTL_SECONDS,
         log_label=_ECONOMIC_LOG_LABEL,
     )
 
@@ -98,29 +115,34 @@ def get_cache_version_for_sector_analysis_page() -> str:
     entries without aggregating move / watchlist tables on every read.
     """
     return get_redis_cache_version(
-        _SECTOR_ANALYSIS_VERSION_KEY, log_label=_SECTOR_ANALYSIS_LOG_LABEL
+        version_key=_SECTOR_ANALYSIS_VERSION_KEY,
+        log_label=_SECTOR_ANALYSIS_LOG_LABEL,
     )
 
 
 def bump_sector_analysis_page_cache() -> None:
     """Bump the sector-analysis page version and delete cached payload keys."""
     bump_redis_cache_version(
-        _SECTOR_ANALYSIS_VERSION_KEY, log_label=_SECTOR_ANALYSIS_LOG_LABEL
+        version_key=_SECTOR_ANALYSIS_VERSION_KEY,
+        log_label=_SECTOR_ANALYSIS_LOG_LABEL,
     )
     delete_redis_keys_with_prefix(
-        _SECTOR_ANALYSIS_KEY_PREFIX,
+        key_prefix=_SECTOR_ANALYSIS_KEY_PREFIX,
         keep_keys=frozenset({_SECTOR_ANALYSIS_VERSION_KEY}),
         log_label=_SECTOR_ANALYSIS_LOG_LABEL,
     )
 
 
 def _format_sector_analysis_page_cache_key(
-    location: LocationChoices, as_of: date
+    location: LocationChoices,
+    as_of: date,
 ) -> str:
     """Build a Redis key for one sector-analysis page payload."""
-    fingerprint = f"{location.value}|{as_of.isoformat()}"
-    fingerprint_digest = hashlib.sha256(fingerprint.encode("utf-8")).hexdigest()[:32]
-    version = get_cache_version_for_sector_analysis_page()
+    fingerprint: str = f"{location.value}|{as_of.isoformat()}"
+    fingerprint_digest: str = hashlib.sha256(
+        data=fingerprint.encode(encoding="utf-8")
+    ).hexdigest()[:32]
+    version: str = get_cache_version_for_sector_analysis_page()
     return f"{_SECTOR_ANALYSIS_KEY_PREFIX}:{version}:{fingerprint_digest}"
 
 
@@ -131,8 +153,11 @@ def get_cached_sector_analysis_page(
 ) -> T | None:
     """Fetch and validate a cached sector-analysis page payload."""
     return get_cached_json(
-        _format_sector_analysis_page_cache_key(location, as_of),
-        adapter,
+        key=_format_sector_analysis_page_cache_key(
+            location=location,
+            as_of=as_of,
+        ),
+        adapter=adapter,
         log_label=_SECTOR_ANALYSIS_LOG_LABEL,
     )
 
@@ -140,12 +165,15 @@ def get_cached_sector_analysis_page(
 def set_cached_sector_analysis_page(
     location: LocationChoices,
     as_of: date,
-    payload: T,
+    payload: object,
 ) -> None:
     """Store a computed sector-analysis page payload in Redis."""
     set_cached_json(
-        _format_sector_analysis_page_cache_key(location, as_of),
-        payload,
-        _TTL_SECONDS,
+        key=_format_sector_analysis_page_cache_key(
+            location=location,
+            as_of=as_of,
+        ),
+        payload=payload,
+        ttl_seconds=_TTL_SECONDS,
         log_label=_SECTOR_ANALYSIS_LOG_LABEL,
     )

@@ -2,16 +2,19 @@
 
 from market_analysis.models import ArticleRegionChoices, NewsSourceChoices
 from market_analysis.services.config import MARKET_CLOSE_TITLE_CUES_BY_SOURCE_REGION
-from market_analysis.services.scrapers.boursorama import _collect_boursorama_candidates
+from market_analysis.services.scrapers.boursorama import (
+    _BoursoramaCandidate,
+    _collect_boursorama_candidates,
+)
 
 
-def test_collect_boursorama_candidates_prefers_close_over_open():
+def test_collect_boursorama_candidates_prefers_close_over_open() -> None:
     """
     GIVEN Boursorama list HTML with Paris close and Wall Street open headlines
     WHEN _collect_boursorama_candidates is called with France close cues
     THEN only the Paris close wrap is kept
     """
-    html = """
+    html: str = """
     <html><body>
       <ul>
         <li class="c-list-news__line">
@@ -44,9 +47,9 @@ def test_collect_boursorama_candidates_prefers_close_over_open():
       </ul>
     </body></html>
     """
-    candidates = _collect_boursorama_candidates(
-        html,
-        MARKET_CLOSE_TITLE_CUES_BY_SOURCE_REGION[
+    candidates: list[_BoursoramaCandidate] = _collect_boursorama_candidates(
+        html=html,
+        close_cues=MARKET_CLOSE_TITLE_CUES_BY_SOURCE_REGION[
             (NewsSourceChoices.BOURSORAMA, ArticleRegionChoices.FR)
         ],
     )

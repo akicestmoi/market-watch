@@ -2,18 +2,19 @@
 
 from datetime import date
 
+from market_analysis.services.scrapers.common import ArticleLink
 from market_analysis.services.scrapers.tokyo_closing_bell import (
     _parse_tokyo_closing_bell_card,
 )
 
 
-def test_parse_tokyo_closing_bell_card_prefers_url_session_date():
+def test_parse_tokyo_closing_bell_card_prefers_url_session_date() -> None:
     """
     GIVEN homepage HTML where publish datetime differs from the URL session date
     WHEN _parse_tokyo_closing_bell_card is called for the session date
     THEN the Nikkei wrap whose URL slug matches that date is returned
     """
-    html = """
+    html: str = """
     <html><body>
       <article>
         <h2 class="entry-title">
@@ -33,8 +34,10 @@ def test_parse_tokyo_closing_bell_card_prefers_url_session_date():
       </article>
     </body></html>
     """
-    article_link = _parse_tokyo_closing_bell_card(html, date(2026, 10, 23))
-    assert article_link == {
-        "title": "Nikkei Claws Back a Plunge",
-        "url": "https://tokyoclosingbell.com/nikkei-claws-back-2026-10-23/",
-    }
+    article_link: ArticleLink | None = _parse_tokyo_closing_bell_card(
+        html=html, reporting_date=date(year=2026, month=10, day=23)
+    )
+    assert article_link == ArticleLink(
+        title="Nikkei Claws Back a Plunge",
+        url="https://tokyoclosingbell.com/nikkei-claws-back-2026-10-23/",
+    )

@@ -1,12 +1,13 @@
 """Tests for asset API views."""
 
-from datetime import date, timedelta
+from datetime import timedelta
 from unittest.mock import MagicMock, patch
 
-from django.test import TestCase
 from rest_framework import status
-from rest_framework.test import APIClient
+from rest_framework.response import Response
+from rest_framework.test import APITestCase
 
+from core.services.calendar import get_local_today
 from market_overview.models.common import LocationChoices
 from market_overview.models.market_prices import (
     AssetClassChoices,
@@ -14,19 +15,19 @@ from market_overview.models.market_prices import (
     AssetTypeChoices,
     MarketPriceModel,
 )
+from market_overview.services.market_data import AssetNames
 
 
-class TestAssetsViews(TestCase):
+class TestAssetsViews(APITestCase):
     """Test cases for Assets Views."""
 
-    GENERATE_BASE_ASSETS_URL = "/generate-base-assets-data"
-    GET_ASSET_NAMES_URL = "/get-asset-names"
+    GENERATE_BASE_ASSETS_URL: str = "/generate-base-assets-data"
+    GET_ASSET_NAMES_URL: str = "/get-asset-names"
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Set up test fixtures."""
-        self.client = APIClient()
-        self.base_url = "/markets/asset"
-        self.asset = AssetModel.objects.create(
+        self.base_url: str = "/markets/asset"
+        self.asset: AssetModel = AssetModel.objects.create(
             short_name="TEST",
             full_name="Test Asset",
             asset_id=1,
@@ -34,9 +35,11 @@ class TestAssetsViews(TestCase):
             asset_type=AssetTypeChoices.EQUITY_INDEX,
         )
 
-    @patch("json.load")
-    @patch("builtins.open")
-    def test_generate_base_assets_data_success(self, mock_open, mock_json_load):
+    @patch(target="json.load")
+    @patch(target="builtins.open")
+    def test_generate_base_assets_data_success(
+        self, mock_open: MagicMock, mock_json_load: MagicMock
+    ) -> None:
         """
         GIVEN a valid JSON file
         WHEN the generate base assets data view is called
@@ -57,18 +60,20 @@ class TestAssetsViews(TestCase):
             }
         ]
 
-        response = self.client.post(f"{self.base_url}{self.GENERATE_BASE_ASSETS_URL}")
+        response: Response = self.client.post(
+            path=f"{self.base_url}{self.GENERATE_BASE_ASSETS_URL}",
+        )
 
         assert response.status_code == status.HTTP_200_OK
         assert response.json() == {"message": "Asset data successfully generated."}
         assert AssetModel.objects.filter(short_name="NEW_TEST").exists()
         assert AssetModel.objects.filter(short_name="TEST").exists()
 
-    @patch("builtins.open")
-    @patch("json.load")
+    @patch(target="builtins.open")
+    @patch(target="json.load")
     def test_generate_base_assets_data_update_existing_asset(
-        self, mock_json_load, mock_open
-    ):
+        self, mock_json_load: MagicMock, mock_open: MagicMock
+    ) -> None:
         """
         GIVEN an existing in database
         WHEN asset generation is called for an asset with the same short_name
@@ -87,20 +92,24 @@ class TestAssetsViews(TestCase):
                 "source": "YAHOO",
             }
         ]
-        mock_file = MagicMock()
+        mock_file: MagicMock = MagicMock()
         mock_open.return_value.__enter__.return_value = mock_file
 
-        response = self.client.post(f"{self.base_url}{self.GENERATE_BASE_ASSETS_URL}")
+        response: Response = self.client.post(
+            path=f"{self.base_url}{self.GENERATE_BASE_ASSETS_URL}",
+        )
 
         assert response.status_code == status.HTTP_200_OK
         assert AssetModel.objects.count() == 1
-        asset = AssetModel.objects.get(short_name="TEST")
+        asset: AssetModel = AssetModel.objects.get(short_name="TEST")
         assert asset.asset_id == 2
         assert asset.full_name == "Updated Asset"
 
-    @patch("builtins.open")
-    @patch("json.load")
-    def test_generate_base_assets_data_empty_array(self, mock_json_load, mock_open):
+    @patch(target="builtins.open")
+    @patch(target="json.load")
+    def test_generate_base_assets_data_empty_array(
+        self, mock_json_load: MagicMock, mock_open: MagicMock
+    ) -> None:
         """
         GIVEN an empty JSON array
         WHEN the generate base assets data view is called
@@ -108,19 +117,21 @@ class TestAssetsViews(TestCase):
         """
         self.asset.delete()
         mock_json_load.return_value = []
-        mock_file = MagicMock()
+        mock_file: MagicMock = MagicMock()
         mock_open.return_value.__enter__.return_value = mock_file
 
-        response = self.client.post(f"{self.base_url}{self.GENERATE_BASE_ASSETS_URL}")
+        response: Response = self.client.post(
+            path=f"{self.base_url}{self.GENERATE_BASE_ASSETS_URL}",
+        )
 
         assert response.status_code == status.HTTP_200_OK
         assert AssetModel.objects.count() == 0
 
-    @patch("builtins.open")
-    @patch("json.load")
+    @patch(target="builtins.open")
+    @patch(target="json.load")
     def test_generate_base_assets_data_cannot_duplicate_asset_short_name(
-        self, mock_json_load, mock_open
-    ):
+        self, mock_json_load: MagicMock, mock_open: MagicMock
+    ) -> None:
         """
         GIVEN an existing asset in database
         WHEN asset generation is called for an asset with the same short_name
@@ -150,10 +161,12 @@ class TestAssetsViews(TestCase):
                 "source": "YAHOO",
             },
         ]
-        mock_file = MagicMock()
+        mock_file: MagicMock = MagicMock()
         mock_open.return_value.__enter__.return_value = mock_file
 
-        response = self.client.post(f"{self.base_url}{self.GENERATE_BASE_ASSETS_URL}")
+        response: Response = self.client.post(
+            path=f"{self.base_url}{self.GENERATE_BASE_ASSETS_URL}",
+        )
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert response.json() == {
@@ -162,11 +175,11 @@ class TestAssetsViews(TestCase):
             "status_code": 400,
         }
 
-    @patch("builtins.open")
-    @patch("json.load")
+    @patch(target="builtins.open")
+    @patch(target="json.load")
     def test_generate_base_assets_data_missing_required_fields(
-        self, mock_json_load, mock_open
-    ):
+        self, mock_json_load: MagicMock, mock_open: MagicMock
+    ) -> None:
         """
         GIVEN a JSON file with missing required fields (short_name)
         WHEN the generate base assets data view is called
@@ -177,61 +190,78 @@ class TestAssetsViews(TestCase):
                 "id": 1,
             }
         ]
-        mock_file = MagicMock()
+        mock_file: MagicMock = MagicMock()
         mock_open.return_value.__enter__.return_value = mock_file
 
-        response = self.client.post(f"{self.base_url}{self.GENERATE_BASE_ASSETS_URL}")
+        response: Response = self.client.post(
+            path=f"{self.base_url}{self.GENERATE_BASE_ASSETS_URL}",
+        )
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
+        _pydantic_missing_detail: str = (
+            "    For further information visit "
+            "https://errors.pydantic.dev/2.14/v/missing\n"
+        )
         assert response.json() == {
             "error": "Validation",
             "status_code": 400,
             "message": (
-                "Invalid market_data.json: 8 validation errors for list[_AssetJsonRecord]\n"
+                "Invalid market_data.json: 8 validation errors for "
+                "list[_AssetJsonRecord]\n"
                 "0.short_name\n"
-                "  Field required [type=missing, input_value={'id': 1}, input_type=dict]\n"
-                "    For further information visit https://errors.pydantic.dev/2.14/v/missing\n"
+                "  Field required [type=missing, input_value={'id': 1}, "
+                "input_type=dict]\n"
+                f"{_pydantic_missing_detail}"
                 "0.asset_class\n"
-                "  Field required [type=missing, input_value={'id': 1}, input_type=dict]\n"
-                "    For further information visit https://errors.pydantic.dev/2.14/v/missing\n"
+                "  Field required [type=missing, input_value={'id': 1}, "
+                "input_type=dict]\n"
+                f"{_pydantic_missing_detail}"
                 "0.location\n"
-                "  Field required [type=missing, input_value={'id': 1}, input_type=dict]\n"
-                "    For further information visit https://errors.pydantic.dev/2.14/v/missing\n"
+                "  Field required [type=missing, input_value={'id': 1}, "
+                "input_type=dict]\n"
+                f"{_pydantic_missing_detail}"
                 "0.full_name\n"
-                "  Field required [type=missing, input_value={'id': 1}, input_type=dict]\n"
-                "    For further information visit https://errors.pydantic.dev/2.14/v/missing\n"
+                "  Field required [type=missing, input_value={'id': 1}, "
+                "input_type=dict]\n"
+                f"{_pydantic_missing_detail}"
                 "0.maturity\n"
-                "  Field required [type=missing, input_value={'id': 1}, input_type=dict]\n"
-                "    For further information visit https://errors.pydantic.dev/2.14/v/missing\n"
+                "  Field required [type=missing, input_value={'id': 1}, "
+                "input_type=dict]\n"
+                f"{_pydantic_missing_detail}"
                 "0.asset_type\n"
-                "  Field required [type=missing, input_value={'id': 1}, input_type=dict]\n"
-                "    For further information visit https://errors.pydantic.dev/2.14/v/missing\n"
+                "  Field required [type=missing, input_value={'id': 1}, "
+                "input_type=dict]\n"
+                f"{_pydantic_missing_detail}"
                 "0.ticker\n"
-                "  Field required [type=missing, input_value={'id': 1}, input_type=dict]\n"
-                "    For further information visit https://errors.pydantic.dev/2.14/v/missing\n"
+                "  Field required [type=missing, input_value={'id': 1}, "
+                "input_type=dict]\n"
+                f"{_pydantic_missing_detail}"
                 "0.source\n"
-                "  Field required [type=missing, input_value={'id': 1}, input_type=dict]\n"
-                "    For further information visit https://errors.pydantic.dev/2.14/v/missing"
+                "  Field required [type=missing, input_value={'id': 1}, "
+                "input_type=dict]\n"
+                f"{_pydantic_missing_detail.rstrip(chr(10))}"
             ),
         }
 
-    def test_get_asset_names_success(self):
+    def test_get_asset_names_success(self) -> None:
         """
         GIVEN existing assets in database
         WHEN the get asset names view is called
         THEN the asset names should be returned
         """
-        response = self.client.get(f"{self.base_url}{self.GET_ASSET_NAMES_URL}")
+        response: Response = self.client.get(
+            f"{self.base_url}{self.GET_ASSET_NAMES_URL}"
+        )
 
         assert response.status_code == status.HTTP_200_OK
         assert response.json() == [
-            {
-                "full_name": "Test Asset",
-                "short_name": "TEST",
-            }
+            AssetNames(
+                short_name="TEST",
+                full_name="Test Asset",
+            )
         ]
 
-    def test_get_asset_names_with_filters(self):
+    def test_get_asset_names_with_filters(self) -> None:
         """
         GIVEN existing assets in database
         WHEN the get asset names view is called with filters
@@ -245,9 +275,9 @@ class TestAssetsViews(TestCase):
             asset_type=AssetTypeChoices.GOVERNMENT_BOND_RATE,
             location=LocationChoices.US,
         )
-        response = self.client.get(
-            f"{self.base_url}{self.GET_ASSET_NAMES_URL}",
-            {
+        response: Response = self.client.get(
+            path=f"{self.base_url}{self.GET_ASSET_NAMES_URL}",
+            data={
                 "asset_class": AssetClassChoices.RATES,
                 "asset_type": AssetTypeChoices.GOVERNMENT_BOND_RATE,
             },
@@ -255,27 +285,27 @@ class TestAssetsViews(TestCase):
 
         assert response.status_code == status.HTTP_200_OK
         assert response.json() == [
-            {
-                "full_name": "Test Asset 2",
-                "short_name": "TEST2",
-            }
+            AssetNames(
+                short_name="TEST2",
+                full_name="Test Asset 2",
+            )
         ]
 
-    def test_get_asset_names_with_non_existent_filter(self):
+    def test_get_asset_names_with_non_existent_filter(self) -> None:
         """
         GIVEN non-existent filter values
         WHEN the get asset names view is called
         THEN an empty result should be returned
         """
-        response = self.client.get(
-            f"{self.base_url}{self.GET_ASSET_NAMES_URL}",
-            {"asset_class": AssetClassChoices.CRYPTO},
+        response: Response = self.client.get(
+            path=f"{self.base_url}{self.GET_ASSET_NAMES_URL}",
+            data={"asset_class": AssetClassChoices.CRYPTO},
         )
 
         assert response.status_code == status.HTTP_200_OK
         assert response.json() == []
 
-    def test_get_asset_names_ordering(self):
+    def test_get_asset_names_ordering(self) -> None:
         """
         GIVEN existing assets in database
         WHEN the get asset names view is called
@@ -296,8 +326,10 @@ class TestAssetsViews(TestCase):
             asset_type=AssetTypeChoices.EQUITY_INDEX,
         )
 
-        response = self.client.get(f"{self.base_url}{self.GET_ASSET_NAMES_URL}")
-        response_data = response.json()
+        response: Response = self.client.get(
+            path=f"{self.base_url}{self.GET_ASSET_NAMES_URL}"
+        )
+        response_data: list[AssetNames] = response.json()
 
         assert response.status_code == status.HTTP_200_OK
         assert len(response_data) == 3
@@ -307,16 +339,16 @@ class TestAssetsViews(TestCase):
             "TEST3",
         ]
 
-    def test_get_asset_details_success(self):
+    def test_get_asset_details_success(self) -> None:
         """
         GIVEN an existing asset in database
         WHEN the get asset details view is called
         THEN the asset details should be returned
         """
-        params = {
+        params: dict[str, str] = {
             "short_name": "TEST",
         }
-        response = self.client.get(self.base_url, params)
+        response: Response = self.client.get(path=self.base_url, data=params)
 
         assert response.status_code == status.HTTP_200_OK
         assert response.json() == {
@@ -331,16 +363,16 @@ class TestAssetsViews(TestCase):
             "ticker": "",
         }
 
-    def test_get_asset_details_not_found(self):
+    def test_get_asset_details_not_found(self) -> None:
         """
         GIVEN a non-existent asset
         WHEN the get asset details view is called
         THEN a 404 Not Found error should be returned
         """
-        params = {
+        params: dict[str, str] = {
             "short_name": "NONEXISTENT",
         }
-        response = self.client.get(self.base_url, params)
+        response: Response = self.client.get(path=self.base_url, data=params)
 
         assert response.status_code == status.HTTP_404_NOT_FOUND
         assert response.json() == {
@@ -349,27 +381,27 @@ class TestAssetsViews(TestCase):
             "status_code": 404,
         }
 
-    def test_delete_asset_success(self):
+    def test_delete_asset_success(self) -> None:
         """
         GIVEN an existing asset in database
         WHEN the delete asset view is called
         THEN the asset should be deleted
         """
-        query_params = "short_name=TEST"
-        response = self.client.delete(f"{self.base_url}?{query_params}")
+        query_params: str = "short_name=TEST"
+        response: Response = self.client.delete(path=f"{self.base_url}?{query_params}")
 
         assert response.status_code == status.HTTP_200_OK
         assert response.json() == {"message": "Asset deleted successfully."}
         assert not AssetModel.objects.filter(short_name="TEST").exists()
 
-    def test_delete_asset_not_found(self):
+    def test_delete_asset_not_found(self) -> None:
         """
         GIVEN a non-existent asset
         WHEN the delete asset view is called
         THEN a 404 Not Found error should be returned
         """
-        query_params = "short_name=NONEXISTENT"
-        response = self.client.delete(f"{self.base_url}?{query_params}")
+        query_params: str = "short_name=NONEXISTENT"
+        response: Response = self.client.delete(path=f"{self.base_url}?{query_params}")
 
         assert response.status_code == status.HTTP_404_NOT_FOUND
         assert response.json() == {
@@ -378,20 +410,20 @@ class TestAssetsViews(TestCase):
             "status_code": 404,
         }
 
-    def test_get_asset_details_missing_short_name(self):
+    def test_get_asset_details_missing_short_name(self) -> None:
         """
         GIVEN a missing short_name parameter
         WHEN the get asset details view is called
         THEN a 400 Bad Request error should be returned
         """
-        response = self.client.get(f"{self.base_url}")
+        response: Response = self.client.get(path=f"{self.base_url}")
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert response.json() == {
             "error_message": {"short_name": ["This field is required."]}
         }
 
-    def test_delete_asset_with_related_market_price(self):
+    def test_delete_asset_with_related_market_price(self) -> None:
         """
         GIVEN an asset with related MarketPriceModel
         WHEN the delete asset view is called
@@ -399,16 +431,16 @@ class TestAssetsViews(TestCase):
         """
         MarketPriceModel.objects.create(
             asset=self.asset,
-            date=date.today(),
+            date=get_local_today(),
             price=100.0,
         )
         MarketPriceModel.objects.create(
             asset=self.asset,
-            date=date.today() - timedelta(days=1),
+            date=get_local_today() - timedelta(days=1),
             price=110.0,
         )
 
-        response = self.client.delete(f"{self.base_url}?short_name=TEST")
+        response: Response = self.client.delete(path=f"{self.base_url}?short_name=TEST")
 
         assert response.status_code == status.HTTP_200_OK
         assert response.json() == {"message": "Asset deleted successfully."}

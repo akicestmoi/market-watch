@@ -1,15 +1,24 @@
 """DRF request serializers for central banks overview API inputs."""
 
 from rest_framework import serializers
+from rest_framework.fields import (
+    BooleanField,
+    CharField,
+    ChoiceField,
+    DateField,
+    FileField,
+    FloatField,
+)
 
 from central_banks_overview.models import CentralBankChoices
 from core.open_api.fields import CommaSeparatedChoiceField, CommaSeparatedIntegerField
+from core.open_api.serializers import APIListSerializer, APISerializer
 
 
-class CentralBankBaseSerializer(serializers.Serializer):
+class CentralBankBaseSerializer(APISerializer):
     """Central Bank Base Serializer."""
 
-    central_banks = CommaSeparatedChoiceField(
+    central_banks: CommaSeparatedChoiceField = CommaSeparatedChoiceField(
         choices=CentralBankChoices.choices,
         enum_class=CentralBankChoices,
         required=False,
@@ -18,24 +27,30 @@ class CentralBankBaseSerializer(serializers.Serializer):
     )
 
 
-class CentralBankDataIngestionItemSerializer(serializers.Serializer):
+class CentralBankDataIngestionItemSerializer(APISerializer):
     """Central Bank Data Ingestion Item Serializer."""
 
-    central_bank = serializers.ChoiceField(choices=CentralBankChoices.choices)
-    date = serializers.DateField()
+    central_bank: ChoiceField = serializers.ChoiceField(
+        choices=CentralBankChoices.choices
+    )
+    date: DateField = serializers.DateField()
 
 
-class CentralBankDataIngestionSerializer(serializers.ListSerializer):
+class CentralBankDataIngestionSerializer(APIListSerializer):
     """Central Bank Data Ingestion Serializer."""
 
-    child = CentralBankDataIngestionItemSerializer(required=False)
+    # djangorestframework-stubs: ListSerializer.child is invariant Field|BaseSerializer;
+    # djangorestframework-stubs: ListSerializer.child is invariant; no stub types our concrete child without an override mismatch.
+    child: CentralBankDataIngestionItemSerializer = (  # pyright: ignore[reportIncompatibleVariableOverride]
+        CentralBankDataIngestionItemSerializer(required=False)
+    )
 
 
 class ListCentralBankDataSerializer(CentralBankBaseSerializer):
     """List Central Bank Data Serializer."""
 
-    date = serializers.DateField(required=False, allow_null=True)
-    last_value = serializers.BooleanField(required=False, default=False)
+    date: DateField = serializers.DateField(required=False, allow_null=True)
+    last_value: BooleanField = serializers.BooleanField(required=False, default=False)
 
 
 class GetCentralBankMeetingDatesSerializer(CentralBankBaseSerializer):
@@ -44,60 +59,68 @@ class GetCentralBankMeetingDatesSerializer(CentralBankBaseSerializer):
     pass
 
 
-class StirFuturesPriceIngestionSerializer(serializers.Serializer):
+class StirFuturesPriceIngestionSerializer(APISerializer):
     """Stir Futures Price Ingestion Serializer."""
 
-    date = serializers.DateField()
+    date: DateField = serializers.DateField()
 
 
-class EstrPriceIngestionViaPdfSerializer(serializers.Serializer):
+class EstrPriceIngestionViaPdfSerializer(APISerializer):
     """ESTR Price Ingestion via PDF Serializer."""
 
-    pdf_file = serializers.FileField()
-    date = serializers.DateField()
+    pdf_file: FileField = serializers.FileField()
+    date: DateField = serializers.DateField()
 
 
 class ListStirFuturesPricesSerializer(CentralBankBaseSerializer):
     """List Stir Futures Prices Serializer."""
 
-    date = serializers.DateField(required=False, allow_null=True)
+    date: DateField = serializers.DateField(required=False, allow_null=True)
 
 
-class BulkUpdateStirFuturesPricesItemSerializer(serializers.Serializer):
+class BulkUpdateStirFuturesPricesItemSerializer(APISerializer):
     """Bulk Update Stir Futures Prices Item Serializer."""
 
-    date = serializers.DateField()
-    short_name = serializers.CharField()
-    maturity = serializers.CharField()
-    price = serializers.FloatField()
-    logs = serializers.CharField(required=False)
+    date: DateField = serializers.DateField()
+    short_name: CharField = serializers.CharField()
+    maturity: CharField = serializers.CharField()
+    price: FloatField = serializers.FloatField()
+    logs: CharField = serializers.CharField(required=False)
 
 
-class BulkUpdateStirFuturesPricesSerializer(serializers.ListSerializer):
+class BulkUpdateStirFuturesPricesSerializer(APIListSerializer):
     """Bulk Update Stir Futures Prices Serializer."""
 
-    child = BulkUpdateStirFuturesPricesItemSerializer()
+    # djangorestframework-stubs: ListSerializer.child is invariant Field|BaseSerializer;
+    # djangorestframework-stubs: ListSerializer.child is invariant; no stub types our concrete child without an override mismatch.
+    child: BulkUpdateStirFuturesPricesItemSerializer = (  # pyright: ignore[reportIncompatibleVariableOverride]
+        BulkUpdateStirFuturesPricesItemSerializer()
+    )
 
 
-class CsvBulkUpdateStirFuturesPricesSerializer(serializers.Serializer):
+class CsvBulkUpdateStirFuturesPricesSerializer(APISerializer):
     """Csv Bulk Update Stir Futures Prices Serializer."""
 
-    csv_file = serializers.FileField()
+    csv_file: FileField = serializers.FileField()
 
 
 class GetCentralBankProbabilityMatrixSerializer(CentralBankBaseSerializer):
     """Get Central Bank Probability Matrix Serializer."""
 
-    date = serializers.DateField()
+    date: DateField = serializers.DateField()
 
 
 class DeleteStirFuturesPricesSerializer(CentralBankBaseSerializer):
     """Delete STIR Futures Prices Serializer."""
 
-    ids = CommaSeparatedIntegerField(required=False, allow_blank=True, allow_null=True)
+    ids: CommaSeparatedIntegerField = CommaSeparatedIntegerField(
+        required=False, allow_blank=True, allow_null=True
+    )
 
 
 class DeleteCentralBankDataSerializer(CentralBankBaseSerializer):
     """Delete Central Bank Data Serializer."""
 
-    ids = CommaSeparatedIntegerField(required=False, allow_blank=True, allow_null=True)
+    ids: CommaSeparatedIntegerField = CommaSeparatedIntegerField(
+        required=False, allow_blank=True, allow_null=True
+    )

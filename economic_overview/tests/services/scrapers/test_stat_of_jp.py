@@ -2,16 +2,21 @@
 
 import io
 from datetime import date
-from unittest.mock import patch
+from io import BytesIO
+from unittest.mock import MagicMock, patch
 
 import openpyxl
 from django.test import TestCase
+from openpyxl.worksheet.worksheet import Worksheet
 
 from core.testing import MockResponse, load_json_mock
 from economic_overview.models.economic_indicators import (
     EconomicPublicationFrequencyChoices,
 )
-from economic_overview.services.config import FIES_GINI_TICKER, FIES_PALMA_TICKER
+from economic_overview.services.config.japan_economics import (
+    FIES_GINI_TICKER,
+    FIES_PALMA_TICKER,
+)
 from economic_overview.services.scrapers.common import (
     ScrapingResult,
     calculate_equal_group_gini,
@@ -26,16 +31,16 @@ from economic_overview.services.scrapers.stat_of_jp import (
 class TestStatOfJpDataIngestion(TestCase):
     """Tests for e-Stat Statistics Dashboard scraping."""
 
-    MOCK_STAT_OF_JP_SUCCESS = load_json_mock(
-        "economic_overview/tests/mock_web_data/stat_of_jp/data/success.json"
+    MOCK_STAT_OF_JP_SUCCESS: dict[str, object] | list[object] = load_json_mock(
+        file_path="economic_overview/tests/mock_web_data/stat_of_jp/data/success.json"
     )
 
-    def tearDown(self):
+    def tearDown(self) -> None:
         """Clear cache after each test to prevent state leakage between tests."""
         get_data_from_stat_of_jp.cache_clear()
 
-    @patch("economic_overview.services.scrapers.stat_of_jp.requests.get")
-    def test_get_data_from_stat_of_jp_success(self, mock_get):
+    @patch(target="economic_overview.services.scrapers.stat_of_jp.requests.get")
+    def test_get_data_from_stat_of_jp_success(self, mock_get: MagicMock) -> None:
         """
         GIVEN a successful e-Stat Dashboard CPI response
         WHEN getting data without target period
@@ -46,23 +51,25 @@ class TestStatOfJpDataIngestion(TestCase):
             json_data=self.MOCK_STAT_OF_JP_SUCCESS,
         )
 
-        result = get_data_from_stat_of_jp(
-            "0703010601010090000",
+        result: list[ScrapingResult] = get_data_from_stat_of_jp(
+            ticker="0703010601010090000",
             frequency=EconomicPublicationFrequencyChoices.MONTHLY,
         )
         assert result[0] == ScrapingResult(
-            period=date(2026, 9, 1), data_value=102.2, comment=""
+            period=date(year=2026, month=9, day=1), data_value=102.2, comment=""
         )
         assert len(result) == 3
 
-    @patch("economic_overview.services.scrapers.stat_of_jp.requests.get")
-    def test_get_data_from_stat_of_jp_unknown_ticker(self, mock_get):
+    @patch(target="economic_overview.services.scrapers.stat_of_jp.requests.get")
+    def test_get_data_from_stat_of_jp_unknown_ticker(self, mock_get: MagicMock) -> None:
         """
         GIVEN a configured series ID not in STAT_OF_JP_SERIES_BY_TICKER
         WHEN getting data
         THEN an unsupported-ticker ScrapingResult is returned without calling the API
         """
-        result = get_data_from_stat_of_jp("0000000000000000000")
+        result: list[ScrapingResult] = get_data_from_stat_of_jp(
+            ticker="0000000000000000000"
+        )
         assert result == [
             ScrapingResult(
                 period=None,
@@ -72,8 +79,10 @@ class TestStatOfJpDataIngestion(TestCase):
         ]
         mock_get.assert_not_called()
 
-    @patch("economic_overview.services.scrapers.stat_of_jp.requests.get")
-    def test_get_data_from_stat_of_jp_applies_value_scale(self, mock_get):
+    @patch(target="economic_overview.services.scrapers.stat_of_jp.requests.get")
+    def test_get_data_from_stat_of_jp_applies_value_scale(
+        self, mock_get: MagicMock
+    ) -> None:
         """
         GIVEN employed-persons levels published in 10 thousand persons
         WHEN scraping the Employment Level ticker
@@ -99,16 +108,20 @@ class TestStatOfJpDataIngestion(TestCase):
             },
         )
 
-        result = get_data_from_stat_of_jp(
-            "0301010000010010010",
+        result: list[ScrapingResult] = get_data_from_stat_of_jp(
+            ticker="0301010000010010010",
             frequency=EconomicPublicationFrequencyChoices.MONTHLY,
         )
         assert result == [
-            ScrapingResult(period=date(2026, 9, 1), data_value=68680.0, comment="")
+            ScrapingResult(
+                period=date(year=2026, month=9, day=1), data_value=68680.0, comment=""
+            )
         ]
 
-    @patch("economic_overview.services.scrapers.stat_of_jp.requests.get")
-    def test_get_data_from_stat_of_jp_core_cpi_excl_food_and_energy(self, mock_get):
+    @patch(target="economic_overview.services.scrapers.stat_of_jp.requests.get")
+    def test_get_data_from_stat_of_jp_core_cpi_excl_food_and_energy(
+        self, mock_get: MagicMock
+    ) -> None:
         """
         GIVEN e-Stat core-core CPI index levels
         WHEN scraping 0703010601010090040
@@ -140,22 +153,26 @@ class TestStatOfJpDataIngestion(TestCase):
             },
         )
 
-        result = get_data_from_stat_of_jp(
-            "0703010601010090040",
+        result: list[ScrapingResult] = get_data_from_stat_of_jp(
+            ticker="0703010601010090040",
             frequency=EconomicPublicationFrequencyChoices.MONTHLY,
         )
         assert result == [
-            ScrapingResult(period=date(2026, 9, 1), data_value=102.8, comment=""),
-            ScrapingResult(period=date(2026, 8, 1), data_value=102.5, comment=""),
+            ScrapingResult(
+                period=date(year=2026, month=9, day=1), data_value=102.8, comment=""
+            ),
+            ScrapingResult(
+                period=date(year=2026, month=8, day=1), data_value=102.5, comment=""
+            ),
         ]
 
-    def test_calculate_equal_group_gini_and_palma_from_decile_means(self):
+    def test_calculate_equal_group_gini_and_palma_from_decile_means(self) -> None:
         """
         GIVEN FIES-style equal-decile yearly-income means
         WHEN computing Gini and Palma
         THEN the discrete equal-group formulas match the expected values
         """
-        decile_means = [
+        decile_means: list[float] = [
             124.0,
             204.0,
             270.0,
@@ -167,21 +184,26 @@ class TestStatOfJpDataIngestion(TestCase):
             890.0,
             1384.0,
         ]
-        assert calculate_equal_group_gini(decile_means) == 0.35631139944392953
-        assert calculate_palma_from_decile_means(decile_means) == 1.4865735767991408
+        assert (
+            calculate_equal_group_gini(group_means=decile_means) == 0.35631139944392953
+        )
+        assert (
+            calculate_palma_from_decile_means(decile_means=decile_means)
+            == 1.4865735767991408
+        )
 
-    def test_extract_fies_decile_means_from_xlsx(self):
+    def test_extract_fies_decile_means_from_xlsx(self) -> None:
         """
         GIVEN a minimal FIES-like Table 3 workbook with yearly-income deciles
         WHEN extracting yearly-income decile means
         THEN the ten equal-decile means are returned in order
         """
-        workbook = openpyxl.Workbook()
-        worksheet = workbook.active
+        workbook: openpyxl.Workbook = openpyxl.Workbook()
+        worksheet: Worksheet | None = workbook.active
         assert worksheet is not None
         worksheet.title = "総"
         worksheet.cell(row=20, column=8, value="年間収入(万円)")
-        decile_means = [
+        decile_means: list[float] = [
             124.0,
             204.0,
             270.0,
@@ -195,24 +217,24 @@ class TestStatOfJpDataIngestion(TestCase):
         ]
         for column_offset, decile_mean in enumerate(decile_means):
             worksheet.cell(row=20, column=23 + column_offset, value=decile_mean)
-        workbook_buffer = io.BytesIO()
-        workbook.save(workbook_buffer)
-        assert _extract_fies_decile_means_from_xlsx(workbook_buffer.getvalue()) == (
-            decile_means
-        )
+        workbook_buffer: BytesIO = io.BytesIO()
+        workbook.save(filename=workbook_buffer)
+        assert _extract_fies_decile_means_from_xlsx(
+            workbook_bytes=workbook_buffer.getvalue()
+        ) == (decile_means)
 
     @patch(
-        "economic_overview.services.scrapers.stat_of_jp._fetch_fies_decile_means_for_year"
+        target="economic_overview.services.scrapers.stat_of_jp._fetch_fies_decile_means_for_year"
     )
     def test_get_data_from_stat_of_jp_fies_gini_and_palma(
-        self, mock_fetch_fies_decile_means_for_year
-    ):
+        self, mock_fetch_fies_decile_means_for_year: MagicMock
+    ) -> None:
         """
         GIVEN one year of FIES decile means
         WHEN scraping fies_gini and fies_palma
         THEN derived annual points are returned on the 0–100 / raw Palma scales
         """
-        decile_means = [
+        decile_means: list[float] = [
             124.0,
             204.0,
             270.0,
@@ -231,24 +253,24 @@ class TestStatOfJpDataIngestion(TestCase):
             return None
 
         mock_fetch_fies_decile_means_for_year.side_effect = _means_for_year
-        gini_series = get_data_from_stat_of_jp(
-            FIES_GINI_TICKER,
+        gini_series: list[ScrapingResult] = get_data_from_stat_of_jp(
+            ticker=FIES_GINI_TICKER,
             frequency=EconomicPublicationFrequencyChoices.ANNUAL,
         )
-        palma_series = get_data_from_stat_of_jp(
-            FIES_PALMA_TICKER,
+        palma_series: list[ScrapingResult] = get_data_from_stat_of_jp(
+            ticker=FIES_PALMA_TICKER,
             frequency=EconomicPublicationFrequencyChoices.ANNUAL,
         )
         assert gini_series == [
             ScrapingResult(
-                period=date(2025, 1, 1),
+                period=date(year=2025, month=1, day=1),
                 data_value=35.631139944392956,
                 comment="",
             )
         ]
         assert palma_series == [
             ScrapingResult(
-                period=date(2025, 1, 1),
+                period=date(year=2025, month=1, day=1),
                 data_value=1.4865735767991408,
                 comment="",
             )

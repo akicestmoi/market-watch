@@ -1,7 +1,7 @@
 """API views for listing and managing market assets."""
 
 import json
-from typing import TypedDict
+from typing import TypedDict, cast
 
 from pydantic import TypeAdapter
 from pydantic import ValidationError as PydanticValidationError
@@ -18,6 +18,7 @@ from core.open_api.schema import (
     OkOpenApiResponse,
     open_api,
 )
+from core.open_api.serializers import SerializerData, get_serializer_payload
 from core.views import BaseAPIView
 from market_overview.models.common import LocationChoices
 from market_overview.models.market_prices import (
@@ -35,8 +36,9 @@ from market_overview.open_api.response_serializers import (
     DeleteAssetResponseSerializer,
     GetAssetNamesResponseSerializer,
 )
+from market_overview.services.market_data import AssetNames
 
-MARKET_DATA_JSON = "market_overview/data_sources/market_data.json"
+MARKET_DATA_JSON: str = "market_overview/data_sources/market_data.json"
 
 
 class _AssetJsonRecord(TypedDict):
@@ -66,7 +68,9 @@ class _AssetModelDefaults(TypedDict):
     source: PriceSourceChoices
 
 
-_ASSET_JSON_ADAPTER = TypeAdapter(list[_AssetJsonRecord])
+_ASSET_JSON_ADAPTER: TypeAdapter[list[_AssetJsonRecord]] = TypeAdapter[
+    list[_AssetJsonRecord]
+](type=list[_AssetJsonRecord])
 
 
 class GenerateBaseAssetsDataView(BaseAPIView):
@@ -79,7 +83,7 @@ class GenerateBaseAssetsDataView(BaseAPIView):
         response=OkOpenApiResponse(),
         error_responses=[
             BadRequestOpenApiResponse(
-                "short_name is required | Duplicate asset short_name found | "
+                message="short_name is required | Duplicate asset short_name found | "
                 "Invalid market_data.json"
             )
         ],
@@ -87,16 +91,18 @@ class GenerateBaseAssetsDataView(BaseAPIView):
     def post(self, _request: Request) -> Response:
         """Generate asset data from 'market_data.json'."""
         with open(MARKET_DATA_JSON) as f:
-            raw_payload = json.load(f)
+            raw_payload: object = json.load(fp=f)
         try:
-            asset_json_entries = _ASSET_JSON_ADAPTER.validate_python(raw_payload)
+            asset_json_entries: list[_AssetJsonRecord] = (
+                _ASSET_JSON_ADAPTER.validate_python(raw_payload)
+            )
         except PydanticValidationError as exc:
             raise ValidationError(detail=f"Invalid market_data.json: {exc}") from exc
 
         short_names: set[str] = set()
         duplicates: list[str] = []
         for asset_json_entry in asset_json_entries:
-            short_name = asset_json_entry["short_name"]
+            short_name: str = asset_json_entry["short_name"]
             if not short_name:
                 raise ValidationError(detail="short_name is required")
             if short_name in short_names:
@@ -146,18 +152,24 @@ class GetAssetNamesView(BaseAPIView):
         summary="Get Asset Names",
         description="Get all asset names in the database.",
         request_serializer=GetAssetNamesSerializer,
-        response=OkOpenApiResponse(GetAssetNamesResponseSerializer),
+        response=OkOpenApiResponse(response_serializer=GetAssetNamesResponseSerializer),
         error_responses=[
             BadRequestOpenApiResponse(
-                "Invalid asset_class, asset_type, location, or source."
+                message="Invalid asset_class, asset_type, location, or source."
             )
         ],
     )
     def get(self, validated_data: _GetAssetNamesValidatedData) -> Response:
         """List all asset names in the database."""
-        asset_names = market_data.get_asset_names(validated_data)
+        asset_names: list[AssetNames] = market_data.get_asset_names(
+            filters=validated_data
+        )
         return Response(
-            data=GetAssetNamesResponseSerializer(asset_names).data,
+            data=get_serializer_payload(
+                serializer=GetAssetNamesResponseSerializer(
+                    instance=cast(typ=list[SerializerData], val=asset_names),
+                )
+            ),
             status=status.HTTP_200_OK,
         )
 
@@ -176,18 +188,20 @@ class AssetDetailsView(BaseAPIView):
         summary="Get Asset",
         description="Get an asset.",
         request_serializer=BaseAssetSerializer,
-        response=OkOpenApiResponse(AssetResponseSerializer),
+        response=OkOpenApiResponse(response_serializer=AssetResponseSerializer),
         error_responses=[
-            BadRequestOpenApiResponse("short_name is required"),
-            NotFoundOpenApiResponse("Asset not found"),
+            BadRequestOpenApiResponse(message="short_name is required"),
+            NotFoundOpenApiResponse(message="Asset not found"),
         ],
     )
     def get(self, validated_data: _BaseAssetValidatedData) -> Response:
         """Get an asset."""
         short_name: str = validated_data["short_name"]
-        asset = AssetModel.objects.get(short_name=short_name)
+        asset: AssetModel = AssetModel.objects.get(short_name=short_name)
         return Response(
-            data=AssetResponseSerializer(asset).data,
+            data=get_serializer_payload(
+                serializer=AssetResponseSerializer(instance=asset)
+            ),
             status=status.HTTP_200_OK,
         )
 
@@ -196,20 +210,22 @@ class AssetDetailsView(BaseAPIView):
         summary="Delete Asset",
         description="Delete an asset.",
         request_serializer=BaseAssetSerializer,
-        response=OkOpenApiResponse(DeleteAssetResponseSerializer),
+        response=OkOpenApiResponse(response_serializer=DeleteAssetResponseSerializer),
         error_responses=[
-            BadRequestOpenApiResponse("short_name is required"),
-            NotFoundOpenApiResponse("Asset not found"),
+            BadRequestOpenApiResponse(message="short_name is required"),
+            NotFoundOpenApiResponse(message="Asset not found"),
         ],
     )
     def delete(self, validated_data: _BaseAssetValidatedData) -> Response:
         """Delete an asset."""
         short_name: str = validated_data["short_name"]
-        asset = AssetModel.objects.get(short_name=short_name)
+        asset: AssetModel = AssetModel.objects.get(short_name=short_name)
         asset.delete()
         return Response(
-            data=DeleteAssetResponseSerializer(
-                {"message": "Asset deleted successfully."}
-            ).data,
+            data=get_serializer_payload(
+                serializer=DeleteAssetResponseSerializer(
+                    instance={"message": "Asset deleted successfully."},
+                )
+            ),
             status=status.HTTP_200_OK,
         )

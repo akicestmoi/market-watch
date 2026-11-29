@@ -9,6 +9,14 @@ __pycache__
 *.pyd
 *.log
 .pytest_cache
+.venv
+venv
+.uv
+uv-cache
+node_modules
+staticfiles
+htmlcov
+*.egg-info
 
 # Django
 db.sqlite3

@@ -6,13 +6,13 @@ vsGDP, MoM, and similar display transforms.
 """
 
 from datetime import date
-from enum import Enum, IntEnum
+from enum import IntEnum, StrEnum
 from typing import NamedTuple
 
 from dateutil.relativedelta import relativedelta
 
 
-class ValueChangeType(str, Enum):
+class ValueChangeType(StrEnum):
     """Which change metric 'calculate_value_change' should compute."""
 
     ABSOLUTE = "absolute"
@@ -42,7 +42,7 @@ def calculate_value_change(
     """
     if current is None or previous is None:
         return None
-    absolute = current - previous
+    absolute: float = current - previous
     match value_change_type:
         case ValueChangeType.ABSOLUTE:
             return absolute
@@ -53,7 +53,7 @@ def calculate_value_change(
         case ValueChangeType.ANNUALIZED_PERCENT:
             if annualized_ratio is None or previous == 0:
                 return None
-            ratio = current / previous
+            ratio: float = current / previous
             if ratio <= 0:
                 return None
             return ((ratio**annualized_ratio) - 1) * 100
@@ -106,26 +106,30 @@ def build_percent_change_vs_lookback_period(
     """
     if not points or lookback_months <= 0:
         return []
-    ordered_points = sorted(points, key=lambda point: point.period)
+    ordered_points: list[TimeSeriesPoint] = sorted(
+        points, key=lambda point: point.period
+    )
     # Usage of dict: keys are observation periods; values are raw levels.
     value_by_period: dict[date, float] = {
         point.period: point.value for point in ordered_points
     }
     changed_points: list[TimeSeriesPoint] = []
     for current_point in ordered_points:
-        prior_period = current_point.period + relativedelta(months=-lookback_months)
-        prior_value = value_by_period.get(prior_period)
+        prior_period: date = current_point.period + relativedelta(
+            months=-lookback_months
+        )
+        prior_value: float | None = value_by_period.get(prior_period)
         if prior_value is None:
             continue
-        value_change_type = (
+        value_change_type: ValueChangeType = (
             ValueChangeType.ANNUALIZED_PERCENT
             if annualized_ratio is not None
             else ValueChangeType.PERCENT
         )
-        change = calculate_value_change(
-            current_point.value,
-            prior_value,
-            value_change_type,
+        change: float | None = calculate_value_change(
+            current=current_point.value,
+            previous=prior_value,
+            value_change_type=value_change_type,
             annualized_ratio=annualized_ratio,
         )
         if change is None:
@@ -157,7 +161,10 @@ def sum_points_by_calendar_year(
             observation_count_by_year.get(point.period.year, 0) + 1
         )
     return [
-        TimeSeriesPoint(period=date(year, 1, 1), value=year_total)
+        TimeSeriesPoint(
+            period=date(year=year, month=1, day=1),
+            value=year_total,
+        )
         for year, year_total in sorted(total_by_year.items())
         if required_observations is None
         or observation_count_by_year[year] >= required_observations
@@ -185,7 +192,8 @@ def average_points_by_calendar_year(
             ),
         )
         for year_total_point in sum_points_by_calendar_year(
-            points, required_observations=required_observations
+            points=points,
+            required_observations=required_observations,
         )
     ]
 
@@ -201,7 +209,7 @@ def build_ratio_percent_time_series(
     }
     ratio_points: list[TimeSeriesPoint] = []
     for point in numerator_points:
-        denominator_value = denominator_by_period.get(point.period)
+        denominator_value: float | None = denominator_by_period.get(point.period)
         if denominator_value is None or denominator_value == 0:
             continue
         ratio_points.append(
@@ -230,15 +238,17 @@ def build_year_to_date_cumulative_time_series(
     'step' is the ladder gap (monthly / quarterly / annual). The stack stays
     contiguous from period 1 of each year; a gap stops that year.
     """
-    ordered_points = sorted(points, key=lambda point: point.period)
-    step_months = int(step)
+    ordered_points: list[TimeSeriesPoint] = sorted(
+        points, key=lambda point: point.period
+    )
+    step_months: int = int(step)
     # Usage of dict: calendar year → next expected month and running total.
     running_total_by_year: dict[int, _YtdRunningTotal] = {}
     cumulative_points: list[TimeSeriesPoint] = []
     for point in ordered_points:
-        year = point.period.year
-        month = point.period.month
-        running_total = running_total_by_year.get(
+        year: int = point.period.year
+        month: int = point.period.month
+        running_total: _YtdRunningTotal = running_total_by_year.get(
             year, _YtdRunningTotal(next_month=1, total=0.0)
         )
         if running_total.next_month < 0 or month != running_total.next_month:
@@ -246,8 +256,8 @@ def build_year_to_date_cumulative_time_series(
                 next_month=-1, total=running_total.total
             )
             continue
-        updated_total = running_total.total + point.value
-        next_expected_month = month + step_months
+        updated_total: float = running_total.total + point.value
+        next_expected_month: int = month + step_months
         running_total_by_year[year] = _YtdRunningTotal(
             next_month=next_expected_month if next_expected_month <= 12 else -1,
             total=updated_total,
@@ -267,7 +277,10 @@ def collapse_to_latest_point_per_calendar_year(
     for point in sorted(points, key=lambda point: point.period):
         latest_by_year[point.period.year] = point
     return [
-        TimeSeriesPoint(period=date(year, 1, 1), value=year_point.value)
+        TimeSeriesPoint(
+            period=date(year=year, month=1, day=1),
+            value=year_point.value,
+        )
         for year, year_point in sorted(latest_by_year.items())
     ]
 
@@ -280,12 +293,14 @@ def build_same_period_year_over_year_percent_time_series(
     value_by_period: dict[date, float] = {point.period: point.value for point in points}
     yoy_points: list[TimeSeriesPoint] = []
     for point in sorted(points, key=lambda point: point.period):
-        prior_period = point.period + relativedelta(years=-1)
-        prior_value = value_by_period.get(prior_period)
+        prior_period: date = point.period + relativedelta(years=-1)
+        prior_value: float | None = value_by_period.get(prior_period)
         if prior_value is None or prior_value == 0:
             continue
-        change = calculate_value_change(
-            point.value, prior_value, ValueChangeType.PERCENT
+        change: float | None = calculate_value_change(
+            current=point.value,
+            previous=prior_value,
+            value_change_type=ValueChangeType.PERCENT,
         )
         if change is None:
             continue

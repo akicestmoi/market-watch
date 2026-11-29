@@ -1,6 +1,7 @@
-"""
-Django management command to manually trigger scheduled Celery tasks.
-"""
+"""Django management command to manually trigger scheduled Celery tasks."""
+
+from argparse import ArgumentParser
+from typing import Protocol
 
 from django.core.management.base import BaseCommand, CommandError
 
@@ -20,7 +21,24 @@ from market_overview.tasks import (
     scheduled_sector_analysis_ingestion,
 )
 
-TASK_MAP = {
+
+class _CeleryTaskResult(Protocol):
+    """Minimal Celery AsyncResult surface used by this command."""
+
+    id: str
+
+
+class _CeleryTask(Protocol):
+    """Minimal Celery task surface: call sync or '.delay' for async."""
+
+    def __call__(self, *args: object, **kwargs: object) -> object: ...
+
+    def delay(self, *args: object, **kwargs: object) -> _CeleryTaskResult: ...
+
+
+# celery-types: @shared_task objects are not structurally assignable to _CeleryTask.
+# Usage of dict: keys are management command task name strings; values are Celery task callables.
+TASK_MAP: dict[str, _CeleryTask] = {  # pyright: ignore[reportAssignmentType]
     "scheduled_market_data_ingestion": scheduled_market_data_ingestion,
     "scheduled_sector_analysis_ingestion": scheduled_sector_analysis_ingestion,
     "scheduled_stir_prices_ingestion": scheduled_stir_prices_ingestion,
@@ -44,12 +62,12 @@ TASK_MAP = {
 class Command(BaseCommand):
     """Management command to trigger scheduled Celery tasks."""
 
-    help = (
+    help: str = (
         "Manually trigger a scheduled Celery task. "
         f"Available tasks: {', '.join(TASK_MAP.keys())}"
     )
 
-    def add_arguments(self, parser):
+    def add_arguments(self, parser: ArgumentParser) -> None:
         """Add command arguments."""
         parser.add_argument(
             "task_name",
@@ -63,36 +81,40 @@ class Command(BaseCommand):
             help="Run task asynchronously via Celery (default: run synchronously)",
         )
 
-    def handle(self, *args, **options):
+    def handle(self, *args: object, **options: object) -> None:
         """Execute the command."""
-        task_name = options["task_name"]
-        run_async = options["async"]
+        task_name_value: object = options["task_name"]
+        if not isinstance(task_name_value, str):
+            raise CommandError("task_name must be a string.")
+        task_name: str = task_name_value
+        run_async: bool = bool(options["async"])
 
-        task_function = TASK_MAP[task_name]
+        task_function: _CeleryTask = TASK_MAP[task_name]
 
-        self.stdout.write(self.style.SUCCESS(f"Triggering task: {task_name}"))
+        self.stdout.write(msg=self.style.SUCCESS(f"Triggering task: {task_name}"))
 
         try:
             if run_async:
-                # Run via Celery (asynchronously)
-                result = task_function.delay()
+                result: _CeleryTaskResult = task_function.delay()
                 self.stdout.write(
-                    self.style.SUCCESS(
-                        f"Task '{task_name}' queued successfully. "
-                        f"Task ID: {result.id}"
+                    msg=self.style.SUCCESS(
+                        f"Task '{task_name}' queued successfully. Task ID: {result.id}"
                     )
                 )
             else:
-                # Run synchronously (direct function call)
                 self.stdout.write(
-                    self.style.WARNING("Running task synchronously (not via Celery)...")
+                    msg=self.style.WARNING(
+                        "Running task synchronously (not via Celery)..."
+                    )
                 )
-                result = task_function()
+                sync_result: object = task_function()
                 self.stdout.write(
-                    self.style.SUCCESS(f"Task '{task_name}' completed successfully.")
+                    msg=self.style.SUCCESS(
+                        f"Task '{task_name}' completed successfully."
+                    )
                 )
-                if result:
-                    self.stdout.write(f"Result: {result}")
+                if sync_result:
+                    self.stdout.write(msg=f"Result: {sync_result}")
 
-        except Exception as e:
-            raise CommandError(f"Error executing task '{task_name}': {str(e)}")
+        except Exception as exc:
+            raise CommandError(f"Error executing task '{task_name}': {exc}") from exc

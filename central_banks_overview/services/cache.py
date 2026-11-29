@@ -1,14 +1,15 @@
 """Redis cache for computed central-bank probability matrices."""
 
-from __future__ import annotations
-
 import hashlib
 from datetime import date, datetime
-from typing import TYPE_CHECKING
+from typing import LiteralString
 
 from pydantic import TypeAdapter
 
 from central_banks_overview.models import CentralBankChoices, StirFuturesModel
+from central_banks_overview.services.probability_inference.common import (
+    CentralBankProbabilityMatrix,
+)
 from core.services.cache import (
     CACHE_TTL_SECONDS,
     RedisCacheLogLabel,
@@ -19,15 +20,13 @@ from core.services.cache import (
     set_cached_json,
 )
 
-if TYPE_CHECKING:
-    from central_banks_overview.services.central_banks_inference import (
-        CentralBankProbabilityMatrix,
-    )
-
-_KEY_PREFIX = "central_banks_overview:probability_matrix"
-_VERSION_KEY = f"{_KEY_PREFIX}:version"
-_TTL_SECONDS = CACHE_TTL_SECONDS
-_LOG_LABEL = RedisCacheLogLabel.PROBABILITY_MATRIX
+_KEY_PREFIX: LiteralString = "central_banks_overview:probability_matrix"
+_VERSION_KEY: LiteralString = f"{_KEY_PREFIX}:version"
+_TTL_SECONDS: int = CACHE_TTL_SECONDS
+_LOG_LABEL: RedisCacheLogLabel = RedisCacheLogLabel.PROBABILITY_MATRIX
+_PROBABILITY_MATRIX_ADAPTER: TypeAdapter[CentralBankProbabilityMatrix] = TypeAdapter[
+    CentralBankProbabilityMatrix
+](type=CentralBankProbabilityMatrix)
 
 
 def get_cache_version_for_probability_matrix() -> str:
@@ -36,14 +35,14 @@ def get_cache_version_for_probability_matrix() -> str:
     STIR / key-rate / meeting ingest bumps this stamp so matrices miss stale
     entries without recomputing fingerprints on every read.
     """
-    return get_redis_cache_version(_VERSION_KEY, log_label=_LOG_LABEL)
+    return get_redis_cache_version(version_key=_VERSION_KEY, log_label=_LOG_LABEL)
 
 
 def bump_probability_matrix_cache() -> None:
     """Bump the probability-matrix version and delete cached payload keys."""
-    bump_redis_cache_version(_VERSION_KEY, log_label=_LOG_LABEL)
+    bump_redis_cache_version(version_key=_VERSION_KEY, log_label=_LOG_LABEL)
     delete_redis_keys_with_prefix(
-        _KEY_PREFIX,
+        key_prefix=_KEY_PREFIX,
         keep_keys=frozenset({_VERSION_KEY}),
         log_label=_LOG_LABEL,
     )
@@ -57,15 +56,10 @@ def build_probability_matrix_cache_fingerprint(
     future_prices: list[StirFuturesModel],
 ) -> str:
     """Build a fingerprint from the inputs that determine a probability matrix."""
-    meeting_tokens = [
-        (
-            meeting_date.date().isoformat()
-            if isinstance(meeting_date, datetime)
-            else meeting_date.isoformat()
-        )
-        for meeting_date in meeting_dates
+    meeting_tokens: list[str] = [
+        meeting_date.date().isoformat() for meeting_date in meeting_dates
     ]
-    future_price_tokens = [
+    future_price_tokens: list[str] = [
         (
             f"{future_price.short_name}:"
             f"{future_price.maturity or ''}:"
@@ -90,8 +84,11 @@ def build_probability_matrix_cache_fingerprint(
 
 def _format_probability_matrix_cache_key(fingerprint: str) -> str:
     """Build a Redis key for one computed probability matrix."""
-    fingerprint_digest = hashlib.sha256(fingerprint.encode("utf-8")).hexdigest()[:32]
-    version = get_cache_version_for_probability_matrix()
+    # Shorten the SHA-256 hex to 32 chars for a compact Redis key segment.
+    fingerprint_digest: str = hashlib.sha256(
+        data=fingerprint.encode(encoding="utf-8")
+    ).hexdigest()[:32]
+    version: str = get_cache_version_for_probability_matrix()
     return f"{_KEY_PREFIX}:{version}:{fingerprint_digest}"
 
 
@@ -99,14 +96,9 @@ def get_cached_probability_matrix(
     fingerprint: str,
 ) -> CentralBankProbabilityMatrix | None:
     """Fetch and validate a cached probability matrix."""
-    # Circular: cache ↔ central_banks_inference (TypedDict lives on inference).
-    from central_banks_overview.services.central_banks_inference import (
-        CentralBankProbabilityMatrix as ProbabilityMatrixPayload,
-    )
-
     return get_cached_json(
-        _format_probability_matrix_cache_key(fingerprint),
-        TypeAdapter(ProbabilityMatrixPayload),
+        key=_format_probability_matrix_cache_key(fingerprint=fingerprint),
+        adapter=_PROBABILITY_MATRIX_ADAPTER,
         log_label=_LOG_LABEL,
     )
 
@@ -117,8 +109,8 @@ def set_cached_probability_matrix(
 ) -> None:
     """Store a computed probability matrix in Redis."""
     set_cached_json(
-        _format_probability_matrix_cache_key(fingerprint),
-        payload,
-        _TTL_SECONDS,
+        key=_format_probability_matrix_cache_key(fingerprint=fingerprint),
+        payload=payload,
+        ttl_seconds=_TTL_SECONDS,
         log_label=_LOG_LABEL,
     )

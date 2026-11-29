@@ -1,0 +1,379 @@
+function renderWeightReturnPie(canvas, slices, onSliceClick, highlightName) {
+  const chart = new Chart(canvas.getContext("2d"), {
+    type: "doughnut",
+    data: {
+      labels: slices.map((slice) => slice.name),
+      datasets: [
+        {
+          data: slices.map((slice) => slice.weight),
+          backgroundColor: slices.map((slice) => getReturnColor(slice.daily_return)),
+          borderWidth: highlightName
+            ? getSectorPieBorderWidths(slices, highlightName)
+            : 1,
+          borderColor: highlightName
+            ? getSectorPieBorderColors(slices)
+            : "#0f172a",
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      resizeDelay: 50,
+      // Padding sized from full names so callouts stay on-canvas.
+      radius: "100%",
+      layout: {
+        padding: computePieCalloutPadding(
+          canvas.getContext("2d"),
+          slices.map((slice) => slice.name),
+        ),
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label(context) {
+              const slice = chart._sectorAnalysisSlices[context.dataIndex];
+              if (!slice) {
+                return context.label || "";
+              }
+              return [
+                `${slice.name}`,
+                `Weight: ${slice.weight.toFixed(2)}%`,
+                `Return: ${slice.daily_return.toFixed(2)}%`,
+                `Contribution: ${slice.contribution.toFixed(2)} pp`,
+              ];
+            },
+          },
+        },
+      },
+      onHover(event, elements) {
+        const target = event.native && event.native.target;
+        if (target) {
+          target.style.cursor = elements.length ? "pointer" : "default";
+        }
+      },
+      onClick(_event, elements) {
+        if (!onSliceClick || elements.length === 0) {
+          return;
+        }
+        // Chart.js reports the clicked slice index in elements[0].
+        const slice = chart._sectorAnalysisSlices[elements[0].index];
+        if (slice) {
+          onSliceClick(slice.name);
+        }
+      },
+    },
+    plugins: [sectorPieSliceLabelsPlugin],
+  });
+  chart._sectorAnalysisSlices = slices;
+  chartInstances.push(chart);
+  return chart;
+}
+
+function createChartCard(title, canvasId) {
+  const card = document.createElement("article");
+  card.className = "sector-analysis-card";
+  const header = document.createElement("div");
+  header.className = "sector-analysis-chart-header";
+  const heading = document.createElement("h2");
+  heading.textContent = title;
+  header.appendChild(heading);
+  const wrap = document.createElement("div");
+  wrap.className = "sector-analysis-chart-wrap";
+  const canvas = document.createElement("canvas");
+  canvas.id = canvasId;
+  wrap.appendChild(canvas);
+  card.appendChild(header);
+  card.appendChild(wrap);
+  return { card, canvas, heading, wrap, header };
+}
+
+function formatLineMultiselectButtonLabel(sectorNames) {
+  if (sectorNames.length === 0) {
+    return "Select sectors…";
+  }
+  if (sectorNames.length === 1) {
+    return sectorNames[0];
+  }
+  return `${sectorNames.length} sectors selected`;
+}
+
+function syncLineMultiselectCheckboxes(root, sectorNames) {
+  const selected = new Set(sectorNames);
+  root.querySelectorAll(".multiselect-checkbox-item input").forEach((checkbox) => {
+    checkbox.checked = selected.has(checkbox.value);
+  });
+}
+
+function syncLineMultiselectUi(sectorNames) {
+  const root = document.querySelector(
+    ".sector-analysis-header-controls .multiselect-dropdown-wrapper",
+  );
+  if (!root) {
+    return;
+  }
+  const button = root.querySelector(".multiselect-dropdown-button");
+  if (button) {
+    button.textContent = formatLineMultiselectButtonLabel(sectorNames);
+  }
+  syncLineMultiselectCheckboxes(root, sectorNames);
+}
+
+function selectLineChartSector(sectorName) {
+  pendingLineSectorNames = [sectorName];
+  refreshHistoricalLineChart([sectorName]);
+  syncLineMultiselectUi([sectorName]);
+}
+
+function createLineSectorMultiselect(sectorNames, defaultSelectedNames) {
+  // Same markup / classes as economic_charts multiselect controls.
+  const wrapper = document.createElement("div");
+  wrapper.className = "multiselect-dropdown-wrapper";
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "multiselect-dropdown-button";
+  button.textContent = formatLineMultiselectButtonLabel(defaultSelectedNames);
+
+  const dropdown = document.createElement("div");
+  dropdown.className = "multiselect-dropdown-content";
+  dropdown.style.display = "none";
+
+  const actions = document.createElement("div");
+  actions.className = "multiselect-action-buttons";
+  const selectAllBtn = document.createElement("button");
+  selectAllBtn.type = "button";
+  selectAllBtn.className = "multiselect-action-btn";
+  selectAllBtn.textContent = "Select All";
+  const unselectAllBtn = document.createElement("button");
+  unselectAllBtn.type = "button";
+  unselectAllBtn.className = "multiselect-action-btn";
+  unselectAllBtn.textContent = "Unselect All";
+  actions.appendChild(selectAllBtn);
+  actions.appendChild(unselectAllBtn);
+  dropdown.appendChild(actions);
+
+  const options = document.createElement("div");
+  options.className = "multiselect-checkbox-list";
+  sectorNames.forEach((sectorName, index) => {
+    const option = document.createElement("div");
+    option.className = "multiselect-checkbox-item";
+    const checkboxId = `sector-line-multiselect-${index}`;
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.id = checkboxId;
+    checkbox.value = sectorName;
+    checkbox.checked = defaultSelectedNames.includes(sectorName);
+    const label = document.createElement("label");
+    label.htmlFor = checkboxId;
+    label.textContent = sectorName;
+    option.appendChild(checkbox);
+    option.appendChild(label);
+    options.appendChild(option);
+  });
+  dropdown.appendChild(options);
+
+  const validation = document.createElement("div");
+  validation.className = "multiselect-validation-buttons";
+  const applyBtn = document.createElement("button");
+  applyBtn.type = "button";
+  applyBtn.className = "multiselect-apply-btn";
+  applyBtn.textContent = "Apply";
+  const cancelBtn = document.createElement("button");
+  cancelBtn.type = "button";
+  cancelBtn.className = "multiselect-cancel-btn";
+  cancelBtn.textContent = "Cancel";
+  validation.appendChild(applyBtn);
+  validation.appendChild(cancelBtn);
+  dropdown.appendChild(validation);
+
+  function closeDropdown() {
+    dropdown.style.display = "none";
+    button.classList.remove("active");
+  }
+
+  function openDropdown() {
+    pendingLineSectorNames = [...selectedLineSectorNames];
+    syncLineMultiselectCheckboxes(wrapper, pendingLineSectorNames);
+    dropdown.style.display = "block";
+    button.classList.add("active");
+  }
+
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (dropdown.style.display === "block") {
+      closeDropdown();
+    } else {
+      openDropdown();
+    }
+  });
+
+  selectAllBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    pendingLineSectorNames = [...sectorNames];
+    syncLineMultiselectCheckboxes(wrapper, pendingLineSectorNames);
+  });
+
+  unselectAllBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    pendingLineSectorNames = [];
+    syncLineMultiselectCheckboxes(wrapper, pendingLineSectorNames);
+  });
+
+  options.addEventListener("change", () => {
+    pendingLineSectorNames = Array.from(
+      options.querySelectorAll("input:checked"),
+    ).map((checkbox) => checkbox.value);
+  });
+
+  applyBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    refreshHistoricalLineChart(pendingLineSectorNames);
+    button.textContent = formatLineMultiselectButtonLabel(selectedLineSectorNames);
+    closeDropdown();
+  });
+
+  cancelBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    closeDropdown();
+  });
+
+  document.addEventListener("click", (event) => {
+    if (!wrapper.contains(event.target)) {
+      closeDropdown();
+    }
+  });
+
+  wrapper.appendChild(button);
+  wrapper.appendChild(dropdown);
+  return wrapper;
+}
+
+function createHeaderControlsRow(...children) {
+  const row = document.createElement("div");
+  row.className = "sector-analysis-header-controls";
+  children.forEach((child) => {
+    if (child) {
+      row.appendChild(child);
+    }
+  });
+  return row;
+}
+
+function createLineChartCard(title, canvasId, sectorNames, defaultSelectedNames) {
+  const cardParts = createChartCard(title, canvasId);
+  const multiselect = createLineSectorMultiselect(sectorNames, defaultSelectedNames);
+  const periodControls = createPeriodControls(
+    historicalLinePeriod,
+    historicalLineCustomStart,
+    ({ period, customStart }) => {
+      historicalLinePeriod = period;
+      historicalLineCustomStart = customStart;
+      refreshHistoricalLineChart();
+    },
+  );
+  cardParts.header.appendChild(
+    createHeaderControlsRow(multiselect, periodControls.controls),
+  );
+  return { ...cardParts, multiselect, periodControls };
+}
+
+function createPerformersBarCard() {
+  const cardParts = createChartCard(
+    "Top 3 Best / Worst Sectors",
+    "performers-bar",
+  );
+  const periodControls = createPeriodControls(
+    performersBarPeriod,
+    performersBarCustomStart,
+    ({ period, customStart }) => {
+      performersBarPeriod = period;
+      performersBarCustomStart = customStart;
+      refreshPerformersBarChart();
+    },
+  );
+  cardParts.header.appendChild(createHeaderControlsRow(periodControls.controls));
+  return { ...cardParts, periodControls };
+}
+
+function createPerformersHistoryCard() {
+  const cardParts = createChartCard(
+    "Best / Worst Performers Trend",
+    "performers-history-line",
+  );
+  const modeSelect = document.createElement("select");
+  modeSelect.className = "sector-analysis-chart-select";
+  modeSelect.setAttribute("aria-label", "Best or worst performers");
+  [
+    { value: "best", label: "Best" },
+    { value: "worst", label: "Worst" },
+  ].forEach((option) => {
+    const optionNode = document.createElement("option");
+    optionNode.value = option.value;
+    optionNode.textContent = option.label;
+    modeSelect.appendChild(optionNode);
+  });
+  modeSelect.value = performersHistoryMode;
+  modeSelect.addEventListener("change", () => {
+    refreshPerformersHistoryChart(modeSelect.value);
+  });
+  const periodControls = createPeriodControls(
+    performersHistoryPeriod,
+    performersHistoryCustomStart,
+    ({ period, customStart }) => {
+      performersHistoryPeriod = period;
+      performersHistoryCustomStart = customStart;
+      refreshPerformersHistoryChart();
+    },
+  );
+  cardParts.header.appendChild(
+    createHeaderControlsRow(modeSelect, periodControls.controls),
+  );
+  return { ...cardParts, modeSelect, periodControls };
+}
+
+function getPageSubtitle(pageData) {
+  const locationLabel =
+    LOCATION_LABEL_BY_CODE[pageData.location] || pageData.location;
+  const indexLabel =
+    INDEX_LABEL_BY_CODE[pageData.equity_index] || pageData.equity_index;
+  const asOfLabel = pageData.as_of ? `As of ${pageData.as_of}` : "No data yet";
+  return `${locationLabel} · ${indexLabel} · ${asOfLabel}`;
+}
+
+const EARNINGS_CURRENCY_BY_LOCATION = {
+  US: "$",
+  FR: "€",
+  JP: "¥",
+};
+
+const EARNINGS_AMOUNT_MAGNITUDES = ["", "k", "m", "b", "t"];
+const EARNINGS_COLLAPSED_VISIBLE_COUNT = 3;
+
+const EARNINGS_IDENTITY_COLUMNS = [
+  { key: "company", label: "Name", type: "string" },
+  { key: "weight_pct", label: "Weight", type: "number" },
+];
+
+const EARNINGS_UPCOMING_COLUMNS = [
+  { key: "next_call", label: "Next Call", type: "date" },
+  { key: "next_eps_expected", label: "Exp. EPS", type: "number" },
+  { key: "next_revenue_expected", label: "Exp. Revenue", type: "number" },
+];
+
+const EARNINGS_PAST_COLUMNS = [
+  { key: "past_period", label: "Period", type: "date" },
+  { key: "past_eps", label: "EPS", type: "number" },
+  { key: "past_revenue", label: "Revenue", type: "number" },
+  { key: "past_operating_income", label: "Op. Income", type: "number" },
+  { key: "past_gross_profit", label: "Gross Profit", type: "number" },
+  { key: "past_ebitda", label: "EBITDA", type: "number" },
+];
+
+const EARNINGS_TABLE_COLUMNS = [
+  ...EARNINGS_IDENTITY_COLUMNS,
+  ...EARNINGS_UPCOMING_COLUMNS,
+  ...EARNINGS_PAST_COLUMNS,
+];
+

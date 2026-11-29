@@ -1,9 +1,7 @@
 {
   "recommendations": [
-    // Python
     "ms-python.python",
-    "ms-python.black-formatter",
-    "ms-python.isort",
+    "charliermarsh.ruff",
 
     // JavaScript
     "dbaeumer.vscode-eslint",

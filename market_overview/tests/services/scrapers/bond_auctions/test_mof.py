@@ -1,7 +1,7 @@
 """Tests for the Japan MOF bond-auction scraper."""
 
 from datetime import date
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
 
@@ -15,11 +15,15 @@ from market_overview.services.config import (
     MOF_JGB_AUCTION_RESULTS_XLS_URL,
     MOF_TBILL_AUCTION_RESULTS_XLS_URL,
 )
+from market_overview.services.scrapers.bond_auctions.downloads import (
+    download_mof_workbook,
+    fetch_mof_calendar_page_html,
+)
 from market_overview.services.scrapers.bond_auctions.mof import (
-    _download_workbook,
-    _fetch_mof_calendar_page_html,
-    _list_mof_calendar_auctions_from_html,
     list_mof_bond_auctions,
+)
+from market_overview.services.scrapers.bond_auctions.schedules import (
+    _list_mof_calendar_auctions_from_html,
 )
 from market_overview.services.scrapers.common import ScrapedBondAuction
 
@@ -27,33 +31,33 @@ from market_overview.services.scrapers.common import ScrapedBondAuction
 class TestMofBondAuctions(TestCase):
     """Test cases for MOF calendar HTML and Excel result scraping."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Clear MOF HTTP TTL caches so each test hits the mocks."""
-        _download_workbook.cache_clear()
-        _fetch_mof_calendar_page_html.cache_clear()
+        download_mof_workbook.cache_clear()
+        fetch_mof_calendar_page_html.cache_clear()
 
-    def test_list_mof_calendar_auctions_from_html(self):
+    def test_list_mof_calendar_auctions_from_html(self) -> None:
         """
         GIVEN an MOF monthly calendar HTML page
         WHEN parsing scheduled auctions in April 2026
         THEN conventional JGB and T-bill rows are kept, including bare tenor
         labels without an issue number, and skipped types are dropped
         """
-        html = read_file_content(
-            "market_overview/tests/mock_web_data/bond_auctions/mof_calendar_apr_2026.html"
-        ).decode("utf-8")
+        html: str = read_file_content(
+            file_path="market_overview/tests/mock_web_data/bond_auctions/mof_calendar_apr_2026.html"
+        ).decode(encoding="utf-8")
 
-        result = _list_mof_calendar_auctions_from_html(
-            html,
-            start_date=date(2026, 4, 1),
-            end_date=date(2026, 4, 30),
+        result: list[ScrapedBondAuction] = _list_mof_calendar_auctions_from_html(
+            html=html,
+            start_date=date(year=2026, month=4, day=1),
+            end_date=date(year=2026, month=4, day=30),
         )
 
         assert result == [
             ScrapedBondAuction(
                 location=LocationChoices.JP,
-                auction_date=date(2026, 4, 2),
-                maturity_date=date(2036, 4, 2),
+                auction_date=date(year=2026, month=4, day=2),
+                maturity_date=date(year=2036, month=4, day=2),
                 security_identifier="JGB-10-year-382",
                 announced_tenor_label="10-year",
                 bond_type=BondAuctionBondTypeChoices.BOND,
@@ -72,8 +76,8 @@ class TestMofBondAuctions(TestCase):
             ),
             ScrapedBondAuction(
                 location=LocationChoices.JP,
-                auction_date=date(2026, 4, 3),
-                maturity_date=date(2026, 7, 3),
+                auction_date=date(year=2026, month=4, day=3),
+                maturity_date=date(year=2026, month=7, day=3),
                 security_identifier="TBILL-1372",
                 announced_tenor_label="3-month",
                 bond_type=BondAuctionBondTypeChoices.ZERO_COUPON,
@@ -92,8 +96,8 @@ class TestMofBondAuctions(TestCase):
             ),
             ScrapedBondAuction(
                 location=LocationChoices.JP,
-                auction_date=date(2026, 4, 30),
-                maturity_date=date(2028, 4, 30),
+                auction_date=date(year=2026, month=4, day=30),
+                maturity_date=date(year=2028, month=4, day=30),
                 security_identifier="JGB-2-year",
                 announced_tenor_label="2-year",
                 bond_type=BondAuctionBondTypeChoices.BOND,
@@ -112,21 +116,29 @@ class TestMofBondAuctions(TestCase):
             ),
         ]
 
-    @patch("market_overview.services.scrapers.bond_auctions.mof.requests.get")
-    def test_list_mof_bond_auctions_results(self, mock_get):
+    @patch(
+        target="market_overview.services.scrapers.bond_auctions.mof.list_mof_calendar_auctions",
+        return_value=[],
+    )
+    @patch(
+        target="market_overview.services.scrapers.bond_auctions.downloads.requests.get"
+    )
+    def test_list_mof_bond_auctions_results(
+        self, mock_get: MagicMock, mock_list_calendar: MagicMock
+    ) -> None:
         """
         GIVEN MOF JGB and T-bill result workbooks
         WHEN listing auctions for early April 2026
         THEN completed conventional auctions are returned with yen face values
         """
-        jgb_bytes = read_file_content(
-            "market_overview/tests/mock_web_data/bond_auctions/mof_jgb_sample.xls"
+        jgb_bytes: bytes = read_file_content(
+            file_path="market_overview/tests/mock_web_data/bond_auctions/mof_jgb_sample.xls"
         )
-        tbill_bytes = read_file_content(
-            "market_overview/tests/mock_web_data/bond_auctions/mof_tbill_sample.xls"
+        tbill_bytes: bytes = read_file_content(
+            file_path="market_overview/tests/mock_web_data/bond_auctions/mof_tbill_sample.xls"
         )
 
-        def _mock_get(url, timeout=120):
+        def _mock_get(url: str, timeout: int = 120) -> MockResponse:
             if url == MOF_JGB_AUCTION_RESULTS_XLS_URL:
                 return MockResponse(status_code=200, content=jgb_bytes, text="")
             if url == MOF_TBILL_AUCTION_RESULTS_XLS_URL:
@@ -135,16 +147,16 @@ class TestMofBondAuctions(TestCase):
 
         mock_get.side_effect = _mock_get
 
-        result = list_mof_bond_auctions(
-            start_date=date(2026, 4, 2),
-            end_date=date(2026, 4, 3),
+        result: list[ScrapedBondAuction] = list_mof_bond_auctions(
+            start_date=date(year=2026, month=4, day=2),
+            end_date=date(year=2026, month=4, day=3),
         )
 
         assert (
             ScrapedBondAuction(
                 location=LocationChoices.JP,
-                auction_date=date(2026, 4, 2),
-                maturity_date=date(2036, 3, 20),
+                auction_date=date(year=2026, month=4, day=2),
+                maturity_date=date(year=2036, month=3, day=20),
                 security_identifier="JGB-10-year-382",
                 announced_tenor_label="10-year",
                 bond_type=BondAuctionBondTypeChoices.BOND,
@@ -166,8 +178,8 @@ class TestMofBondAuctions(TestCase):
         assert (
             ScrapedBondAuction(
                 location=LocationChoices.JP,
-                auction_date=date(2026, 4, 3),
-                maturity_date=date(2026, 7, 6),
+                auction_date=date(year=2026, month=4, day=3),
+                maturity_date=date(year=2026, month=7, day=6),
                 security_identifier="TBILL-1372",
                 announced_tenor_label="3-month",
                 bond_type=BondAuctionBondTypeChoices.ZERO_COUPON,

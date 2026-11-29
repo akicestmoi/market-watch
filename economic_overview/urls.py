@@ -1,6 +1,6 @@
 """HTTP routes for economic overview features."""
 
-from django.urls import path
+from django.urls import URLPattern, path
 
 from economic_overview.views.economic_data import (
     EconomicDataDetailedView,
@@ -18,26 +18,28 @@ from economic_overview.views.publication_update import (
 )
 from economic_overview.views.trade_rankings import IngestTradeRankingsView
 
-urlpatterns = [
+urlpatterns: list[URLPattern] = [
     path(
-        "indicator/generate-base-information",
-        GenerateBaseEconomicIndicatorInformationView.as_view(),
+        route="indicator/generate-base-information",
+        view=GenerateBaseEconomicIndicatorInformationView.as_view(),
     ),
-    path("indicator/ingest", IngestLatestEconomicDataView.as_view()),
-    path("indicator/ingest-historical", IngestHistoricalEconomicDataView.as_view()),
-    path("indicator/ingest-specific", IngestSpecificEconomicDataView.as_view()),
-    path("indicator", EconomicDataDetailedView.as_view()),
-    path("schedule/update", UpdatePublicationScheduleView.as_view()),
+    path(route="indicator/ingest", view=IngestLatestEconomicDataView.as_view()),
     path(
-        "indicator/monthly-publication-update",
-        RunMonthlyPublicationUpdateView.as_view(),
+        route="indicator/ingest-historical",
+        view=IngestHistoricalEconomicDataView.as_view(),
     ),
     path(
-        "industry-profitability/ingest",
-        IngestIndustryProfitabilityView.as_view(),
+        route="indicator/ingest-specific", view=IngestSpecificEconomicDataView.as_view()
+    ),
+    path(route="indicator", view=EconomicDataDetailedView.as_view()),
+    path(route="schedule/update", view=UpdatePublicationScheduleView.as_view()),
+    path(
+        route="indicator/monthly-publication-update",
+        view=RunMonthlyPublicationUpdateView.as_view(),
     ),
     path(
-        "trade-rankings/ingest",
-        IngestTradeRankingsView.as_view(),
+        route="industry-profitability/ingest",
+        view=IngestIndustryProfitabilityView.as_view(),
     ),
+    path(route="trade-rankings/ingest", view=IngestTradeRankingsView.as_view()),
 ]

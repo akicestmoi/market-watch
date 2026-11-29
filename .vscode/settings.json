@@ -1,45 +1,30 @@
 {
   // ===========================
-  // Python Linting & Formatting
+  // Python
   // ===========================
-  "python.defaultInterpreterPath": "${workspaceFolder}/venv/Scripts/python.exe",
-  "python.analysis.extraPaths": ["${workspaceFolder}/venv/Lib/site-packages"],
+  "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
   "python.venvPath": "${workspaceFolder}",
-  "python.venvFolders": ["${workspaceFolder}"],
-  "python.analysis.typeCheckingMode": "basic",
-  "python.analysis.autoImportCompletions": true,
-  "python.analysis.useLibraryCodeForTypes": true,
-  "python.analysis.diagnosticMode": "workspace",
-  "python.analysis.stubPath": "${workspaceFolder}/venv/Lib/site-packages",
-  "python.linting.enabled": true,
-  "python.linting.lintOnSave": true,
-  "python.linting.flake8Enabled": true,
-  "python.linting.flake8Args": ["--config=.flake8"],
-  "python.linting.pylintEnabled": false,
-  "python.linting.mypyEnabled": false,
-  "python.formatting.provider": "black",
-  "isort.args": ["--settings-path=pyproject.toml"],
-  "isort.check": true,
+  "python.venvFolders": [".venv"],
+  "python.languageServer": "None",
+  "editor.semanticHighlighting.enabled": true,
 
   // ===========================
-  // Pyright Configuration
+  // Ruff
   // ===========================
-  "pyright.useLibraryCodeForTypes": true,
-  "pyright.include": ["core", "economic_overview", "market_overview", "data_visualization"],
-  "pyright.exclude": ["**/migrations", "**/staticfiles", "**/__pycache__", "**/node_modules"],
-  "pyright.reportMissingTypeStubs": false,
-  "pyright.reportMissingImports": true,
-  "pyright.reportIncompatibleVariableOverride": false,
-  "pyright.reportInvalidTypeForm": false,
-  "pyright.pythonVersion": "3.12",
-  "pyright.venvPath": "${workspaceFolder}",
-  "pyright.venv": "venv",
+  "ruff.enable": true,
+  "ruff.nativeServer": "on",
+  "ruff.organizeImports": true,
+  "ruff.fixOnSave": true,
+  "ruff.lint.enable": true,
+  "ruff.configuration": "${workspaceFolder}/pyproject.toml",
 
   "[python]": {
-    "editor.defaultFormatter": "ms-python.black-formatter",
+    "editor.semanticHighlighting.enabled": true,
+    "editor.defaultFormatter": "charliermarsh.ruff",
     "editor.formatOnSave": true,
     "editor.codeActionsOnSave": {
-      "source.organizeImports": "explicit"
+      "source.fixAll.ruff": "explicit",
+      "source.organizeImports.ruff": "explicit"
     }
   },
 
@@ -49,9 +34,7 @@
   "eslint.enable": true,
   "eslint.run": "onSave",
   "eslint.validate": ["javascript"],
-  "eslint.options": {
-    "configFile": ".eslintrc.json"
-  },
+  "eslint.useFlatConfig": true,
   "eslint.lintTask.enable": true,
   "eslint.codeActionsOnSave.mode": "all",
 
@@ -133,7 +116,6 @@
   // ===========================
   "problems.showCurrentInStatus": true,
 
-  // Disable format on save for markdown files
   "[markdown]": {
     "editor.formatOnSave": false,
     "editor.defaultFormatter": null

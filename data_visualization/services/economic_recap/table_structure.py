@@ -4,9 +4,9 @@ from collections import defaultdict
 from typing import NamedTuple, TypedDict
 
 from data_visualization.services.config import ECONOMIC_SUBCATEGORIES_BY_CATEGORY
-from data_visualization.services.economic_recap.table_content import (
+from data_visualization.services.economic_recap.table_content.table_lines import (
     EconomicRecapItem,
-    RecapLineKey,
+    RecapLineWithItems,
 )
 from economic_overview.models.economic_indicators import (
     EconomicDataCategoryChoices,
@@ -14,7 +14,7 @@ from economic_overview.models.economic_indicators import (
     IndicatorExpansionRelationChoices,
 )
 
-_PCT_OF_GDP_SUFFIX = " (% of GDP)"
+_PCT_OF_GDP_SUFFIX: str = " (% of GDP)"
 
 
 class EconomicRecapSubcategoryGroup(TypedDict):
@@ -47,21 +47,25 @@ class _RecapSubcategoryLineIndex(NamedTuple):
 
 
 def _index_recap_subcategory_lines(
-    subcategory_line_items: list[tuple[RecapLineKey, list[EconomicRecapItem]]],
+    subcategory_line_items: list[RecapLineWithItems],
 ) -> _RecapSubcategoryLineIndex:
     """Collect line names, parent links, and cells for one subcategory block."""
+    # Usage of dict: keys are economic recap line names from table config.
     items_by_line_name: dict[str, list[EconomicRecapItem]] = {}
+    # Usage of dict: keys are recap line names; values are parent series labels.
     parent_series_label_by_line_name: dict[str, str] = {}
+    # Usage of dict: keys are recap line names; values are parent line names for expansions.
     expansion_relation_by_line_name: dict[str, str] = {}
     line_order: list[str] = []
     for recap_line_key, recap_items in subcategory_line_items:
-        line_name = recap_line_key.line_name
+        line_name: str = recap_line_key.line_name
         items_by_line_name[line_name] = recap_items
         # Every recap line shares one parent label and expansion relation from
         # its first cell.
         parent_series_label_by_line_name[line_name] = recap_items[0][
             "parent_series_label"
         ]
+        # Every cell on the line shares the same expansion relation as the first cell.
         expansion_relation_by_line_name[line_name] = str(
             recap_items[0]["expansion_relation"] or ""
         )
@@ -90,9 +94,11 @@ def _split_nested_and_top_level_line_names(
     children_by_parent: dict[str, list[str]] = defaultdict(list)
     top_level_line_names: list[str] = []
     for line_name in line_index.line_order:
-        parent_series_label = line_index.parent_series_label_by_line_name[line_name]
-        expansion_relation = line_index.expansion_relation_by_line_name[line_name]
-        is_nested_child = (
+        parent_series_label: str = line_index.parent_series_label_by_line_name[
+            line_name
+        ]
+        expansion_relation: str = line_index.expansion_relation_by_line_name[line_name]
+        is_nested_child: bool = (
             expansion_relation
             in {
                 IndicatorExpansionRelationChoices.COMPONENT,
@@ -124,14 +130,14 @@ def _sort_top_level_lines_with_pct_gdp_pairs(
     Example: Current Account, then Current Account (% of GDP), then other
     top-level TRADE lines. Discovery order is preserved otherwise.
     """
-    top_level_set = set(top_level_line_names)
+    top_level_set: set[str] = set(top_level_line_names)
     sorted_top_level_line_names: list[str] = []
     already_placed: set[str] = set()
     for line_name in top_level_line_names:
         if line_name in already_placed:
             continue
         if line_name.endswith(_PCT_OF_GDP_SUFFIX):
-            outstanding_line_name = line_name[: -len(_PCT_OF_GDP_SUFFIX)]
+            outstanding_line_name: str = line_name[: -len(_PCT_OF_GDP_SUFFIX)]
             if (
                 outstanding_line_name in top_level_set
                 and outstanding_line_name not in already_placed
@@ -143,7 +149,7 @@ def _sort_top_level_lines_with_pct_gdp_pairs(
             continue
         sorted_top_level_line_names.append(line_name)
         already_placed.add(line_name)
-        pct_of_gdp_line_name = f"{line_name}{_PCT_OF_GDP_SUFFIX}"
+        pct_of_gdp_line_name: str = f"{line_name}{_PCT_OF_GDP_SUFFIX}"
         if (
             pct_of_gdp_line_name in top_level_set
             and pct_of_gdp_line_name not in already_placed
@@ -156,7 +162,9 @@ def _sort_top_level_lines_with_pct_gdp_pairs(
 def _list_sorted_recap_items_depth_first(
     top_level_line_names: list[str],
     *,
+    # Usage of dict: keys are economic recap line names from table config.
     items_by_line_name: dict[str, list[EconomicRecapItem]],
+    # Usage of dict: keys are parent line names; values are child line name lists.
     children_by_parent: dict[str, list[str]],
 ) -> list[EconomicRecapItem]:
     """Flatten parent lines and nested COMPONENT descendants in display order."""
@@ -165,16 +173,16 @@ def _list_sorted_recap_items_depth_first(
         """Append one line then its COMPONENT descendants depth-first."""
         sorted_recap_items.extend(items_by_line_name[line_name])
         for child_line_name in children_by_parent.get(line_name, []):
-            _append_line_and_descendants(child_line_name)
+            _append_line_and_descendants(line_name=child_line_name)
 
     sorted_recap_items: list[EconomicRecapItem] = []
     for line_name in top_level_line_names:
-        _append_line_and_descendants(line_name)
+        _append_line_and_descendants(line_name=line_name)
     return sorted_recap_items
 
 
 def _sort_nested_recap_items_for_subcategory(
-    subcategory_line_items: list[tuple[RecapLineKey, list[EconomicRecapItem]]],
+    subcategory_line_items: list[RecapLineWithItems],
 ) -> list[EconomicRecapItem]:
     """Nest COMPONENT and RELATED children under their parent.
 
@@ -183,15 +191,17 @@ def _sort_nested_recap_items_for_subcategory(
     them as additive shares of the parent. Orphaned parent links (parent series
     label missing from this subcategory) become independent top-level indicators.
     """
-    line_index = _index_recap_subcategory_lines(subcategory_line_items)
-    children_by_parent, top_level_line_names = _split_nested_and_top_level_line_names(
-        line_index
+    line_index: _RecapSubcategoryLineIndex = _index_recap_subcategory_lines(
+        subcategory_line_items=subcategory_line_items
     )
-    top_level_line_names = _sort_top_level_lines_with_pct_gdp_pairs(
-        top_level_line_names
+    children_by_parent, top_level_line_names = _split_nested_and_top_level_line_names(
+        line_index=line_index
+    )
+    top_level_line_names: list[str] = _sort_top_level_lines_with_pct_gdp_pairs(
+        top_level_line_names=top_level_line_names
     )
     return _list_sorted_recap_items_depth_first(
-        top_level_line_names,
+        top_level_line_names=top_level_line_names,
         items_by_line_name=line_index.items_by_line_name,
         children_by_parent=children_by_parent,
     )
@@ -211,40 +221,46 @@ def _count_top_level_recap_indicators(recap_items: list[EconomicRecapItem]) -> i
 def _get_recap_subcategory_group(
     category: EconomicDataCategoryChoices,
     subcategory: EconomicDataSubcategoryChoices,
-    recap_lines_by_key: list[tuple[RecapLineKey, list[EconomicRecapItem]]],
+    recap_lines_by_key: list[RecapLineWithItems],
 ) -> EconomicRecapSubcategoryGroup | None:
     """Return one subcategory block in catalog id order, or None when empty."""
-    subcategory_line_items = [
-        (recap_line_key, recap_items)
+    subcategory_line_items: list[RecapLineWithItems] = [
+        RecapLineWithItems(recap_line_key=recap_line_key, recap_items=recap_items)
         for recap_line_key, recap_items in recap_lines_by_key
         if recap_line_key.category == category
         and recap_line_key.subcategory == subcategory
     ]
     if not subcategory_line_items:
         return None
-    sorted_recap_items = _sort_nested_recap_items_for_subcategory(
-        subcategory_line_items
+    sorted_recap_items: list[EconomicRecapItem] = (
+        _sort_nested_recap_items_for_subcategory(
+            subcategory_line_items=subcategory_line_items
+        )
     )
     return EconomicRecapSubcategoryGroup(
         subcategory=subcategory,
-        indicator_row_count=_count_top_level_recap_indicators(sorted_recap_items),
+        indicator_row_count=_count_top_level_recap_indicators(
+            recap_items=sorted_recap_items
+        ),
         entries=sorted_recap_items,
     )
 
 
 def list_economic_recap_category_groups(
-    recap_lines_by_key: list[tuple[RecapLineKey, list[EconomicRecapItem]]],
+    recap_lines_by_key: list[RecapLineWithItems],
 ) -> list[EconomicRecapCategoryGroup]:
     """Assemble category blocks in config order from built recap lines."""
     economic_data_by_category: list[EconomicRecapCategoryGroup] = []
     for category in EconomicDataCategoryChoices.ordered():
         subcategory_groups: list[EconomicRecapSubcategoryGroup] = []
-        category_top_level_row_count = 0
+        category_top_level_row_count: int = 0
         for subcategory in ECONOMIC_SUBCATEGORIES_BY_CATEGORY[category]:
-            subcategory_group = _get_recap_subcategory_group(
-                category,
-                subcategory,
-                recap_lines_by_key,
+            subcategory_group: EconomicRecapSubcategoryGroup | None = (
+                _get_recap_subcategory_group(
+                    category=category,
+                    subcategory=subcategory,
+                    recap_lines_by_key=recap_lines_by_key,
+                )
             )
             if subcategory_group is None:
                 continue

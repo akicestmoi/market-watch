@@ -1,14 +1,13 @@
 """Tests for publication update API views."""
 
 import json
-from datetime import datetime
-from datetime import timezone as dt_timezone
-from unittest.mock import patch
+from datetime import UTC, datetime
+from unittest.mock import MagicMock, patch
 
-from django.test import TestCase
 from freezegun import freeze_time
 from rest_framework import status
-from rest_framework.test import APIClient
+from rest_framework.response import Response
+from rest_framework.test import APITestCase
 
 from core.testing import MockResponse, load_json_mock
 from economic_overview.models.common import (
@@ -28,42 +27,47 @@ from economic_overview.services.scrapers.insee import (
 )
 
 
-class TestUpdatePublicationScheduleView(TestCase):
+class TestUpdatePublicationScheduleView(APITestCase):
     """Test cases for UpdatePublicationScheduleView."""
 
-    UPDATE_PUBLICATION_SCHEDULE_URL = "/update"
+    UPDATE_PUBLICATION_SCHEDULE_URL: str = "/update"
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Set up test fixtures."""
-        self.client = APIClient()
-        self.base_url = "/economics/schedule"
-        self.indicator = EconomicIndicatorInformationModel.objects.create(
-            id=1,
-            location=EconomicDataLocationChoices.FR,
-            category=EconomicDataCategoryChoices.BUSINESS,
-            subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
-            series_label="Test Indicator",
-            full_name="Test Indicator Name",
-            technical_name="Foreign trade results",
-            frequency=EconomicPublicationFrequencyChoices.MONTHLY,
-            source=EconomicDataSourceChoices.INSEE,
-            ticker="001565530",
+        self.base_url: str = "/economics/schedule"
+        self.indicator: EconomicIndicatorInformationModel = (
+            EconomicIndicatorInformationModel.objects.create(
+                id=1,
+                location=EconomicDataLocationChoices.FR,
+                category=EconomicDataCategoryChoices.BUSINESS,
+                subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
+                series_label="Test Indicator",
+                full_name="Test Indicator Name",
+                technical_name="Foreign trade results",
+                frequency=EconomicPublicationFrequencyChoices.MONTHLY,
+                source=EconomicDataSourceChoices.INSEE,
+                ticker="001565530",
+            )
         )
-        self.schedule = PublicationScheduleModel.objects.create(
-            indicator=self.indicator
+        self.schedule: PublicationScheduleModel = (
+            PublicationScheduleModel.objects.create(indicator=self.indicator)
         )
-        self.MOCK_INSEE_PUBLICATION_SCHEDULE_SUCCESS = load_json_mock(
-            "economic_overview/tests/mock_web_data/insee/schedule/success.json"
+        loaded_schedule: dict[str, object] | list[object] = load_json_mock(
+            file_path="economic_overview/tests/mock_web_data/insee/schedule/success.json"
+        )
+        assert isinstance(loaded_schedule, dict)
+        self.mock_insee_publication_schedule_success: dict[str, object] = (
+            loaded_schedule
         )
 
-    def tearDown(self):
+    def tearDown(self) -> None:
         """Clear cache after each test to prevent state leakage between tests."""
         _get_insee_publication_schedule.cache_clear()
         get_publication_dates_from_insee.cache_clear()
 
-    @freeze_time("2025-11-01")
-    @patch("economic_overview.services.scrapers.insee.requests.post")
-    def test_update_publication_schedule_success(self, mock_post):
+    @freeze_time(time_to_freeze="2025-11-01")
+    @patch(target="economic_overview.services.scrapers.insee.requests.post")
+    def test_update_publication_schedule_success(self, mock_post: MagicMock) -> None:
         """
         GIVEN valid indicator names with successful INSEE API response
         WHEN updating publication schedules
@@ -71,15 +75,17 @@ class TestUpdatePublicationScheduleView(TestCase):
         """
         mock_post.return_value = MockResponse(
             status_code=200,
-            content=json.dumps(self.MOCK_INSEE_PUBLICATION_SCHEDULE_SUCCESS).encode(),
+            content=json.dumps(
+                obj=self.mock_insee_publication_schedule_success
+            ).encode(),
         )
 
-        payload = {
+        payload: dict[str, list[str]] = {
             "indicator_names": [self.indicator.full_name],
         }
-        response = self.client.post(
-            f"{self.base_url}{self.UPDATE_PUBLICATION_SCHEDULE_URL}",
-            payload,
+        response: Response = self.client.post(
+            path=f"{self.base_url}{self.UPDATE_PUBLICATION_SCHEDULE_URL}",
+            data=payload,
         )
 
         assert response.status_code == status.HTTP_200_OK
@@ -92,16 +98,18 @@ class TestUpdatePublicationScheduleView(TestCase):
             "indicator_id": self.indicator.id,
             "previous_publication_date": None,
             "current_publication_date": datetime(
-                2025, 12, 5, 7, 45, 0, tzinfo=dt_timezone.utc
+                year=2025, month=12, day=5, hour=7, minute=45, second=0, tzinfo=UTC
             ),
             "next_publication_date": datetime(
-                2026, 3, 10, 7, 45, 0, tzinfo=dt_timezone.utc
+                year=2026, month=3, day=10, hour=7, minute=45, second=0, tzinfo=UTC
             ),
         }
 
-    @freeze_time("2025-11-01")
-    @patch("economic_overview.services.scrapers.insee.requests.post")
-    def test_update_publication_schedule_empty_list_updates_all(self, mock_post):
+    @freeze_time(time_to_freeze="2025-11-01")
+    @patch(target="economic_overview.services.scrapers.insee.requests.post")
+    def test_update_publication_schedule_empty_list_updates_all(
+        self, mock_post: MagicMock
+    ) -> None:
         """
         GIVEN an empty indicator_names list
         WHEN updating publication schedules
@@ -109,12 +117,14 @@ class TestUpdatePublicationScheduleView(TestCase):
         """
         mock_post.return_value = MockResponse(
             status_code=200,
-            content=json.dumps(self.MOCK_INSEE_PUBLICATION_SCHEDULE_SUCCESS).encode(),
+            content=json.dumps(
+                obj=self.mock_insee_publication_schedule_success
+            ).encode(),
         )
 
-        response = self.client.post(
-            f"{self.base_url}{self.UPDATE_PUBLICATION_SCHEDULE_URL}",
-            {"indicator_names": []},
+        response: Response = self.client.post(
+            path=f"{self.base_url}{self.UPDATE_PUBLICATION_SCHEDULE_URL}",
+            data={"indicator_names": []},
             format="json",
         )
 
@@ -126,18 +136,18 @@ class TestUpdatePublicationScheduleView(TestCase):
         self.schedule.refresh_from_db()
         assert self.schedule.current_publication_date is not None
 
-    def test_update_publication_schedule_indicator_not_found(self):
+    def test_update_publication_schedule_indicator_not_found(self) -> None:
         """
         GIVEN non-existent indicator names
         WHEN updating publication schedules
         THEN a 404 error is returned
         """
-        payload = {
+        payload: dict[str, list[str]] = {
             "indicator_names": ["NonExistent"],
         }
-        response = self.client.post(
-            f"{self.base_url}{self.UPDATE_PUBLICATION_SCHEDULE_URL}",
-            payload,
+        response: Response = self.client.post(
+            path=f"{self.base_url}{self.UPDATE_PUBLICATION_SCHEDULE_URL}",
+            data=payload,
         )
 
         assert response.status_code == status.HTTP_404_NOT_FOUND
@@ -146,8 +156,8 @@ class TestUpdatePublicationScheduleView(TestCase):
             == "indicators: ['NonExistent'] do not exist in database."
         )
 
-    @patch("economic_overview.services.scrapers.insee.requests.post")
-    def test_update_publication_schedule_http_error(self, mock_post):
+    @patch(target="economic_overview.services.scrapers.insee.requests.post")
+    def test_update_publication_schedule_http_error(self, mock_post: MagicMock) -> None:
         """
         GIVEN an HTTP error from INSEE API
         WHEN updating publication schedules
@@ -155,12 +165,12 @@ class TestUpdatePublicationScheduleView(TestCase):
         """
         mock_post.return_value = MockResponse(status_code=404, content=b"Not Found")
 
-        payload = {
+        payload: dict[str, list[str]] = {
             "indicator_names": [self.indicator.full_name],
         }
-        response = self.client.post(
-            f"{self.base_url}{self.UPDATE_PUBLICATION_SCHEDULE_URL}",
-            payload,
+        response: Response = self.client.post(
+            path=f"{self.base_url}{self.UPDATE_PUBLICATION_SCHEDULE_URL}",
+            data=payload,
         )
 
         assert response.status_code == status.HTTP_200_OK
@@ -169,24 +179,26 @@ class TestUpdatePublicationScheduleView(TestCase):
             "schedule_not_updated": [self.indicator.full_name],
         }
 
-    @patch("economic_overview.services.scrapers.insee.requests.post")
-    def test_update_publication_schedule_empty_documents(self, mock_post):
+    @patch(target="economic_overview.services.scrapers.insee.requests.post")
+    def test_update_publication_schedule_empty_documents(
+        self, mock_post: MagicMock
+    ) -> None:
         """
         GIVEN an INSEE API response with empty documents
         WHEN updating publication schedules
         THEN the schedule is not updated
         """
-        mock_data = {"documents": []}
+        mock_data: dict[str, list[object]] = {"documents": []}
         mock_post.return_value = MockResponse(
-            status_code=200, content=json.dumps(mock_data).encode()
+            status_code=200, content=json.dumps(obj=mock_data).encode()
         )
 
-        payload = {
+        payload: dict[str, list[str]] = {
             "indicator_names": [self.indicator.full_name],
         }
-        response = self.client.post(
-            f"{self.base_url}{self.UPDATE_PUBLICATION_SCHEDULE_URL}",
-            payload,
+        response: Response = self.client.post(
+            path=f"{self.base_url}{self.UPDATE_PUBLICATION_SCHEDULE_URL}",
+            data=payload,
         )
 
         assert response.status_code == status.HTTP_200_OK
@@ -196,21 +208,21 @@ class TestUpdatePublicationScheduleView(TestCase):
         }
 
     @patch(
-        "economic_overview.services.publication_update.PUBLICATION_SOURCE_MAP",
-        {},
+        target="economic_overview.services.publication.PUBLICATION_SOURCE_MAP",
+        new=dict[EconomicDataSourceChoices, object](),
     )
-    def test_update_publication_schedule_no_publication_function(self):
+    def test_update_publication_schedule_no_publication_function(self) -> None:
         """
         GIVEN an indicator with no publication function in PUBLICATION_SOURCE_MAP
         WHEN updating publication schedules
         THEN the request succeeds and the indicator is listed as not updated
         """
-        payload = {
+        payload: dict[str, list[str]] = {
             "indicator_names": [self.indicator.full_name],
         }
-        response = self.client.post(
-            f"{self.base_url}{self.UPDATE_PUBLICATION_SCHEDULE_URL}",
-            payload,
+        response: Response = self.client.post(
+            path=f"{self.base_url}{self.UPDATE_PUBLICATION_SCHEDULE_URL}",
+            data=payload,
         )
 
         assert response.status_code == status.HTTP_200_OK

@@ -3,7 +3,7 @@
 import re
 from datetime import datetime
 
-from bs4 import Tag
+from bs4 import BeautifulSoup, NavigableString, Tag
 from cachetools.func import ttl_cache
 
 from central_banks_overview.services.config import (
@@ -24,8 +24,8 @@ def _parse_fomc_meeting_block_datetime(
     date_el: Tag,
 ) -> datetime | None:
     """Parse one FOMC meeting block into an announcement datetime in UTC."""
-    month_text = month_el.get_text(strip=True).lower()
-    date_text = date_el.get_text(strip=True)
+    month_text: str = month_el.get_text(strip=True).lower()
+    date_text: str = date_el.get_text(strip=True)
 
     # Skip meetings with parentheses (unscheduled, notation, cancelled)
     # Must be a date range (e.g. "30-31")
@@ -34,29 +34,35 @@ def _parse_fomc_meeting_block_datetime(
 
     date_text = date_text.replace("*", "").strip()
     try:
-        _, end_day = map(int, date_text.split("-", 1))
-    except ValueError:
+        # Index 1 is the end day of the FOMC date range (e.g. "30-31" → 31).
+        end_day: int = int(date_text.split(sep="-", maxsplit=1)[1])
+    except ValueError, IndexError:
         return None
 
-    months = [m.strip()[:3] for m in re.split(r"[/\s]+", month_text) if m.strip()]
+    # Month lookup keys are three-letter abbreviations (e.g. 'Jan' from 'January').
+    months: list[str] = [
+        month_token.strip()[:3]
+        for month_token in re.split(pattern=r"[/\s]+", string=month_text)
+        if month_token.strip()
+    ]
     if not months:
         return None
 
     # Index 0 is start month; index -1 is end (same for a single month).
-    start_month = MONTH_NUMBER_BY_ABBREVIATION.get(months[0])
-    end_month = MONTH_NUMBER_BY_ABBREVIATION.get(months[-1])
+    start_month: int | None = MONTH_NUMBER_BY_ABBREVIATION.get(months[0])
+    end_month: int | None = MONTH_NUMBER_BY_ABBREVIATION.get(months[-1])
     if not start_month or not end_month:
         return None
 
-    meeting_year = year if start_month <= end_month else year + 1
+    meeting_year: int = year if start_month <= end_month else year + 1
 
     try:
         return convert_local_wall_time_to_utc(
-            meeting_year,
-            end_month,
-            end_day,
-            FOMC_ANNOUNCEMENT_HOUR,
-            FOMC_ANNOUNCEMENT_MINUTE,
+            year=meeting_year,
+            month=end_month,
+            day=end_day,
+            hour=FOMC_ANNOUNCEMENT_HOUR,
+            minute=FOMC_ANNOUNCEMENT_MINUTE,
             source_timezone=FOMC_SOURCE_TIMEZONE,
         )
     except ValueError:
@@ -65,25 +71,40 @@ def _parse_fomc_meeting_block_datetime(
 
 def _extract_fomc_meeting_dates_from_panel(panel: Tag) -> list[datetime]:
     """Extract FOMC meeting datetimes from one calendar year panel."""
-    heading = panel.find("h4")
-    if not isinstance(heading, Tag):
+    heading_element: Tag | NavigableString | None = panel.find(name="h4")
+    if not isinstance(heading_element, Tag):
         return []
+    heading: Tag = heading_element
 
-    year_match = re.search(r"(\d{4})", heading.get_text(strip=True))
+    year_match: re.Match[str] | None = re.search(
+        pattern=r"(\d{4})", string=heading.get_text(strip=True)
+    )
     if not year_match:
         return []
-    year = int(year_match.group(1))
+    year: int = int(year_match.group(1))
 
     meeting_dates: list[datetime] = []
-    for meeting_block in panel.find_all("div", class_=re.compile(r"fomc-meeting")):
+    for meeting_block in panel.find_all(
+        name="div", class_=re.compile(pattern=r"fomc-meeting")
+    ):
         if not isinstance(meeting_block, Tag):
             continue
-        month_el = meeting_block.find("div", class_=re.compile("fomc-meeting__month"))
-        date_el = meeting_block.find("div", class_=re.compile("fomc-meeting__date"))
-        if not isinstance(month_el, Tag) or not isinstance(date_el, Tag):
+        month_el_element: Tag | NavigableString | None = meeting_block.find(
+            name="div", class_=re.compile(pattern="fomc-meeting__month")
+        )
+        date_el_element: Tag | NavigableString | None = meeting_block.find(
+            name="div", class_=re.compile(pattern="fomc-meeting__date")
+        )
+        if not isinstance(month_el_element, Tag) or not isinstance(
+            date_el_element, Tag
+        ):
             continue
+        month_el: Tag = month_el_element
+        date_el: Tag = date_el_element
 
-        meeting_datetime = _parse_fomc_meeting_block_datetime(year, month_el, date_el)
+        meeting_datetime: datetime | None = _parse_fomc_meeting_block_datetime(
+            year=year, month_el=month_el, date_el=date_el
+        )
         if meeting_datetime is not None:
             meeting_dates.append(meeting_datetime)
 
@@ -99,14 +120,14 @@ def extract_fomc_meeting_dates() -> list[datetime]:
 
     Source: https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm
     """
-    soup = fetch_html(FOMC_MEETING_URL)
+    soup: BeautifulSoup | None = fetch_html(url=FOMC_MEETING_URL)
     if not soup:
         return []
 
     meeting_dates: list[datetime] = []
-    for panel in soup.find_all("div", class_="panel panel-default"):
+    for panel in soup.find_all(name="div", class_="panel panel-default"):
         if not isinstance(panel, Tag):
             continue
-        meeting_dates.extend(_extract_fomc_meeting_dates_from_panel(panel))
+        meeting_dates.extend(_extract_fomc_meeting_dates_from_panel(panel=panel))
 
     return sorted(meeting_dates)

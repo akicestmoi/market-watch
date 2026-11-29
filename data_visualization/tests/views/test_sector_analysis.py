@@ -1,12 +1,12 @@
 """Tests for the sector-analysis page view."""
 
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.test import Client, TestCase
 from django.urls import resolve
 from freezegun import freeze_time
 
-from core.testing import read_file_content
+from core.testing import DjangoTemplateTestResponse, read_file_content
 from data_visualization.services.cache import bump_sector_analysis_page_cache
 from data_visualization.services.sector_analysis import SectorAnalysisPageData
 from data_visualization.views.sector_analysis import (
@@ -15,11 +15,11 @@ from data_visualization.views.sector_analysis import (
 )
 from market_overview.models.common import EquityIndexChoices, LocationChoices
 
-_EXPECTED_US_HTML = read_file_content(
-    "data_visualization/tests/mock_web_data/sector_analysis/placeholder.html"
+_EXPECTED_US_HTML: bytes = read_file_content(
+    file_path="data_visualization/tests/mock_web_data/sector_analysis/placeholder.html"
 )
-_EXPECTED_FR_HTML = read_file_content(
-    "data_visualization/tests/mock_web_data/sector_analysis/france_on_date.html"
+_EXPECTED_FR_HTML: bytes = read_file_content(
+    file_path="data_visualization/tests/mock_web_data/sector_analysis/france_on_date.html"
 )
 
 
@@ -48,74 +48,74 @@ def _get_empty_page_context(
     )
 
 
-@freeze_time("2025-12-16")
+@freeze_time(time_to_freeze="2025-12-16")
 class TestSectorAnalysisView(TestCase):
     """Test cases for 'sector_analysis_view'."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Set up test fixtures."""
         bump_sector_analysis_page_cache()
-        self.client = Client()
-        self.base_url = "/sector-analysis/"
+        self.client: Client = Client()
+        self.base_url: str = "/sector-analysis/"
 
     @patch(
-        "data_visualization.services.sector_analysis."
+        target="data_visualization.services.sector_analysis."
         "list_earnings_watchlist_companies_for_location"
     )
     def test_sector_analysis_view_success(
-        self, mock_list_earnings_watchlist_companies_for_location
-    ):
+        self, mock_list_earnings_watchlist_companies_for_location: MagicMock
+    ) -> None:
         """
         GIVEN the sector analysis page with no stored subsector moves
         WHEN accessing the view with defaults
         THEN the empty US page renders for the market-watch as-of date
         """
         mock_list_earnings_watchlist_companies_for_location.return_value = []
-        response = self.client.get(self.base_url)
+        response: DjangoTemplateTestResponse = self.client.get(path=self.base_url)
 
         assert resolve(self.base_url).func is sector_analysis_view
         assert response.status_code == 200
-        assert {
-            "region": response.context["region"],
-            "reference_date": response.context["reference_date"],
-            "default_reference_date": response.context["default_reference_date"],
-            "page_data": response.context["page_data"],
-        } == _get_empty_page_context(
-            LocationChoices.US,
-            EquityIndexChoices.SPX,
-            "2025-12-15",
-            "2025-12-15",
+        assert _SectorAnalysisPageContext(
+            region=response.context["region"],
+            reference_date=response.context["reference_date"],
+            default_reference_date=response.context["default_reference_date"],
+            page_data=response.context["page_data"],
+        ) == _get_empty_page_context(
+            location=LocationChoices.US,
+            equity_index=EquityIndexChoices.SPX,
+            reference_date="2025-12-15",
+            default_reference_date="2025-12-15",
         )
         assert response.content == _EXPECTED_US_HTML
 
     @patch(
-        "data_visualization.services.sector_analysis."
+        target="data_visualization.services.sector_analysis."
         "list_earnings_watchlist_companies_for_location"
     )
     def test_sector_analysis_view_region_and_date(
-        self, mock_list_earnings_watchlist_companies_for_location
-    ):
+        self, mock_list_earnings_watchlist_companies_for_location: MagicMock
+    ) -> None:
         """
         GIVEN a FR region and explicit target date with no stored moves
         WHEN accessing the view
         THEN the page context and HTML use that region and date
         """
         mock_list_earnings_watchlist_companies_for_location.return_value = []
-        response = self.client.get(
-            self.base_url,
-            {"region": "FR", "reference_date": "2026-11-19"},
+        response: DjangoTemplateTestResponse = self.client.get(
+            path=self.base_url,
+            data={"region": "FR", "reference_date": "2026-11-19"},
         )
 
         assert response.status_code == 200
-        assert {
-            "region": response.context["region"],
-            "reference_date": response.context["reference_date"],
-            "default_reference_date": response.context["default_reference_date"],
-            "page_data": response.context["page_data"],
-        } == _get_empty_page_context(
-            LocationChoices.FR,
-            EquityIndexChoices.CAC40,
-            "2026-11-19",
-            "2025-12-15",
+        assert _SectorAnalysisPageContext(
+            region=response.context["region"],
+            reference_date=response.context["reference_date"],
+            default_reference_date=response.context["default_reference_date"],
+            page_data=response.context["page_data"],
+        ) == _get_empty_page_context(
+            location=LocationChoices.FR,
+            equity_index=EquityIndexChoices.CAC40,
+            reference_date="2026-11-19",
+            default_reference_date="2025-12-15",
         )
         assert response.content == _EXPECTED_FR_HTML

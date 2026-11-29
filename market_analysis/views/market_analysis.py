@@ -15,6 +15,7 @@ from core.open_api.schema import (
     OkOpenApiResponse,
     open_api,
 )
+from core.open_api.serializers import get_serializer_payload
 from core.views import BaseAPIView
 from market_analysis.models import DailyRecapModel
 from market_analysis.open_api.request_serializers import (
@@ -22,7 +23,8 @@ from market_analysis.open_api.request_serializers import (
     ReportingDateSerializer,
 )
 from market_analysis.open_api.response_serializers import RecapResponseSerializer
-from market_analysis.services import llm_market_recap, market_analysis
+from market_analysis.services import market_analysis
+from market_analysis.services.llm_market_recap.daily_recap import get_latest_recap
 
 
 class _GetRecapValidatedData(TypedDict, total=False):
@@ -37,21 +39,27 @@ class GetDailyRecapView(BaseAPIView):
     @open_api(
         tags=[ApiTags.MARKET_ANALYSIS],
         summary="Get daily research recap",
-        description="Return the AI-generated daily market recap for a date (or the latest).",
+        description=(
+            "Return the AI-generated daily market recap for a date (or the latest)."
+        ),
         request_serializer=GetRecapSerializer,
-        response=OkOpenApiResponse(RecapResponseSerializer),
+        response=OkOpenApiResponse(response_serializer=RecapResponseSerializer),
         error_responses=[
-            BadRequestOpenApiResponse("Invalid reporting_date."),
-            NotFoundOpenApiResponse("Recap not found"),
+            BadRequestOpenApiResponse(message="Invalid reporting_date."),
+            NotFoundOpenApiResponse(message="Recap not found"),
         ],
     )
     def get(self, validated_data: _GetRecapValidatedData) -> Response:
         """Return a daily recap by reporting date, or the latest recap."""
         reporting_date: date | None = validated_data.get("reporting_date")
-        recap = llm_market_recap.get_latest_recap(reporting_date=reporting_date)
+        recap: DailyRecapModel | None = get_latest_recap(reporting_date=reporting_date)
         if not recap:
             raise NotFound(detail="Recap not found")
-        return Response(RecapResponseSerializer(recap).data)
+        return Response(
+            data=get_serializer_payload(
+                serializer=RecapResponseSerializer(instance=recap)
+            ),
+        )
 
 
 class _ReportingDateValidatedData(TypedDict):
@@ -72,32 +80,36 @@ class GenerateDailyRecapView(BaseAPIView):
             "with verified market prices. Articles are not stored in the database."
         ),
         request_serializer=ReportingDateSerializer,
-        response=CreatedOpenApiResponse(RecapResponseSerializer),
+        response=CreatedOpenApiResponse(response_serializer=RecapResponseSerializer),
         error_responses=[
             BadRequestOpenApiResponse(
-                "reporting_date is required | Daily recap was not created"
+                message="reporting_date is required | Daily recap was not created"
             ),
-            NotFoundOpenApiResponse("Recap not found"),
+            NotFoundOpenApiResponse(message="Recap not found"),
         ],
     )
     def post(self, validated_data: _ReportingDateValidatedData) -> Response:
         """Run the analysis pipeline in-process and return the saved recap."""
-        reporting_date = validated_data["reporting_date"]
-        force = bool(validated_data.get("force", False))
-        result = market_analysis.run_daily_analysis_pipeline_with_lock(
-            reporting_date, force=force
+        reporting_date: date = validated_data["reporting_date"]
+        force: bool = bool(validated_data.get("force", False))
+        result: market_analysis.MarketAnalysisResult = (
+            market_analysis.run_daily_analysis_pipeline_with_lock(
+                reporting_date=reporting_date, force=force
+            )
         )
         if result.get("status") == "skipped":
-            return Response(result, status=status.HTTP_200_OK)
-        recap_id = result.get("recap_id")
+            return Response(data=result, status=status.HTTP_200_OK)
+        recap_id: int | None = result.get("recap_id")
         if recap_id is None:
             raise ValidationError(
                 detail=result.get("message")
                 or result.get("reason")
                 or "Daily recap was not created"
             )
-        recap = DailyRecapModel.objects.get(id=recap_id)
+        recap: DailyRecapModel = DailyRecapModel.objects.get(id=recap_id)
         return Response(
-            RecapResponseSerializer(recap).data,
+            data=get_serializer_payload(
+                serializer=RecapResponseSerializer(instance=recap)
+            ),
             status=status.HTTP_201_CREATED,
         )

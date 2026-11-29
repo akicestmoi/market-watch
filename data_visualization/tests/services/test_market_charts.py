@@ -1,13 +1,16 @@
 """Tests for market chart visualization services."""
 
 from datetime import date, timedelta
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
 
 from data_visualization.services.market_charts import (
     ChartDuration,
+    MarketChartsData,
+    MarketChartsDropdownValues,
     MarketChartsFrontData,
+    MarketChartsLabels,
     get_market_charts_data,
     get_market_charts_dropdown_values,
     get_market_charts_labels,
@@ -18,17 +21,22 @@ from market_overview.models.market_prices import (
     AssetModel,
     AssetTypeChoices,
 )
+from market_overview.services.market_data import (
+    AssetNames,
+    HistoricalPrice,
+    YieldCurvePoint,
+)
 
 
 class TestMarketChartServices(TestCase):
     """Test cases for market_charts functions."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Set up test fixtures."""
-        self.reference_date = date(2024, 1, 15)
-        self.previous_curve_date = date(2024, 1, 10)
+        self.reference_date: date = date(year=2024, month=1, day=15)
+        self.previous_curve_date: date = date(year=2024, month=1, day=10)
 
-        self.asset_stock = AssetModel.objects.create(
+        self.asset_stock: AssetModel = AssetModel.objects.create(
             short_name="DJIA",
             full_name="Dow Jones Industrial Average",
             asset_id=1,
@@ -36,7 +44,7 @@ class TestMarketChartServices(TestCase):
             asset_type=AssetTypeChoices.EQUITY_INDEX,
             location=LocationChoices.US,
         )
-        self.asset_fx = AssetModel.objects.create(
+        self.asset_fx: AssetModel = AssetModel.objects.create(
             short_name="EURUSD",
             full_name="Euro US Dollar",
             asset_id=2,
@@ -44,7 +52,7 @@ class TestMarketChartServices(TestCase):
             asset_type=AssetTypeChoices.FX_SPOT_RATE,
             location=LocationChoices.EU,
         )
-        self.asset_rate = AssetModel.objects.create(
+        self.asset_rate: AssetModel = AssetModel.objects.create(
             short_name="UST10Y",
             full_name="US Treasury 10 Year",
             asset_id=3,
@@ -53,51 +61,53 @@ class TestMarketChartServices(TestCase):
             location=LocationChoices.US,
         )
 
-    def test_get_market_charts_dropdown_values_success(self):
+    def test_get_market_charts_dropdown_values_success(self) -> None:
         """
         GIVEN existing assets
         WHEN getting market charts dropdown values
         THEN the correct dropdown values are returned
         """
-        result = get_market_charts_dropdown_values()
-        assert result == {
-            "stocks": [
-                {
-                    "full_name": "Dow Jones Industrial Average",
-                    "short_name": "DJIA",
-                },
+        result: MarketChartsDropdownValues = get_market_charts_dropdown_values()
+        assert result == MarketChartsDropdownValues(
+            stocks=[
+                AssetNames(
+                    short_name="DJIA",
+                    full_name="Dow Jones Industrial Average",
+                ),
             ],
-            "fx": [
-                {
-                    "full_name": "Euro US Dollar",
-                    "short_name": "EURUSD",
-                },
+            fx=[
+                AssetNames(
+                    short_name="EURUSD",
+                    full_name="Euro US Dollar",
+                ),
             ],
-            "crypto": [],
-            "commodity": [],
-            "rates": [
-                {
-                    "full_name": "US Treasury 10 Year",
-                    "short_name": "UST10Y",
-                },
+            crypto=[],
+            commodity=[],
+            rates=[
+                AssetNames(
+                    short_name="UST10Y",
+                    full_name="US Treasury 10 Year",
+                ),
             ],
-            "locations": [
+            locations=[
                 "United States",
                 "Europe",
                 "Germany",
                 "France",
                 "Japan",
             ],
-        }
+        )
 
-    def test_get_market_charts_labels_success(self):
+    def test_get_market_charts_labels_success(self) -> None:
         """
         GIVEN dropdown values and front data
         WHEN getting market charts labels
         THEN the correct labels are returned
         """
-        dropdown_values = get_market_charts_dropdown_values()
-        front_data = MarketChartsFrontData(
+        dropdown_values: MarketChartsDropdownValues = (
+            get_market_charts_dropdown_values()
+        )
+        front_data: MarketChartsFrontData = MarketChartsFrontData(
             reference_date=self.reference_date,
             previous_curve_date=self.previous_curve_date,
             yield_curve_location=str(LocationChoices.US.label),
@@ -118,30 +128,34 @@ class TestMarketChartServices(TestCase):
             commodity_name_compare="",
         )
 
-        result = get_market_charts_labels(dropdown_values, front_data)
-        assert result == {
-            "stocks": "Dow Jones Industrial Average",
-            "fx": "Euro US Dollar",
-            "crypto": None,
-            "commodity": None,
-            "yield_curve_location": str(LocationChoices.US.label),
-            "main_rate": "UST10Y",
-            "main_rate_full_name": "US Treasury 10 Year",
-            "spread_rate": None,
-            "stock_name_compare": None,
-            "fx_name_compare": None,
-            "crypto_name_compare": None,
-            "commodity_name_compare": None,
-        }
+        result: MarketChartsLabels = get_market_charts_labels(
+            dropdown_values=dropdown_values, front_data=front_data
+        )
+        assert result == MarketChartsLabels(
+            stocks="Dow Jones Industrial Average",
+            fx="Euro US Dollar",
+            crypto=None,
+            commodity=None,
+            yield_curve_location=str(LocationChoices.US.label),
+            main_rate="UST10Y",
+            main_rate_full_name="US Treasury 10 Year",
+            spread_rate=None,
+            stock_name_compare=None,
+            fx_name_compare=None,
+            crypto_name_compare=None,
+            commodity_name_compare=None,
+        )
 
-    def test_get_market_charts_labels_with_compare_assets(self):
+    def test_get_market_charts_labels_with_compare_assets(self) -> None:
         """
         GIVEN dropdown values and front data with compare assets
         WHEN getting market charts labels
         THEN the correct labels including compare assets are returned
         """
-        dropdown_values = get_market_charts_dropdown_values()
-        front_data = MarketChartsFrontData(
+        dropdown_values: MarketChartsDropdownValues = (
+            get_market_charts_dropdown_values()
+        )
+        front_data: MarketChartsFrontData = MarketChartsFrontData(
             reference_date=self.reference_date,
             previous_curve_date=self.previous_curve_date,
             yield_curve_location=str(LocationChoices.US.label),
@@ -162,30 +176,34 @@ class TestMarketChartServices(TestCase):
             commodity_name_compare="",
         )
 
-        result = get_market_charts_labels(dropdown_values, front_data)
-        assert result == {
-            "stocks": "Dow Jones Industrial Average",
-            "fx": "Euro US Dollar",
-            "crypto": None,
-            "commodity": None,
-            "yield_curve_location": str(LocationChoices.US.label),
-            "main_rate": "UST10Y",
-            "main_rate_full_name": "US Treasury 10 Year",
-            "spread_rate": None,
-            "stock_name_compare": "Dow Jones Industrial Average",
-            "fx_name_compare": "Euro US Dollar",
-            "crypto_name_compare": None,
-            "commodity_name_compare": None,
-        }
+        result: MarketChartsLabels = get_market_charts_labels(
+            dropdown_values=dropdown_values, front_data=front_data
+        )
+        assert result == MarketChartsLabels(
+            stocks="Dow Jones Industrial Average",
+            fx="Euro US Dollar",
+            crypto=None,
+            commodity=None,
+            yield_curve_location=str(LocationChoices.US.label),
+            main_rate="UST10Y",
+            main_rate_full_name="US Treasury 10 Year",
+            spread_rate=None,
+            stock_name_compare="Dow Jones Industrial Average",
+            fx_name_compare="Euro US Dollar",
+            crypto_name_compare=None,
+            commodity_name_compare=None,
+        )
 
-    def test_get_market_charts_labels_wrong_asset_name(self):
+    def test_get_market_charts_labels_wrong_asset_name(self) -> None:
         """
         GIVEN dropdown values and front data with wrong asset name
         WHEN getting market charts labels
         THEN None labels are returned for wrong asset name
         """
-        dropdown_values = get_market_charts_dropdown_values()
-        front_data = MarketChartsFrontData(
+        dropdown_values: MarketChartsDropdownValues = (
+            get_market_charts_dropdown_values()
+        )
+        front_data: MarketChartsFrontData = MarketChartsFrontData(
             reference_date=self.reference_date,
             previous_curve_date=self.previous_curve_date,
             yield_curve_location=str(LocationChoices.US.label),
@@ -206,29 +224,33 @@ class TestMarketChartServices(TestCase):
             commodity_name_compare="",
         )
 
-        result = get_market_charts_labels(dropdown_values, front_data)
-        assert result == {
-            "stocks": None,
-            "fx": None,
-            "crypto": None,
-            "commodity": None,
-            "yield_curve_location": str(LocationChoices.US.label),
-            "main_rate": "UST10Y",
-            "main_rate_full_name": "US Treasury 10 Year",
-            "spread_rate": None,
-            "stock_name_compare": None,
-            "fx_name_compare": None,
-            "crypto_name_compare": None,
-            "commodity_name_compare": None,
-        }
+        result: MarketChartsLabels = get_market_charts_labels(
+            dropdown_values=dropdown_values, front_data=front_data
+        )
+        assert result == MarketChartsLabels(
+            stocks=None,
+            fx=None,
+            crypto=None,
+            commodity=None,
+            yield_curve_location=str(LocationChoices.US.label),
+            main_rate="UST10Y",
+            main_rate_full_name="US Treasury 10 Year",
+            spread_rate=None,
+            stock_name_compare=None,
+            fx_name_compare=None,
+            crypto_name_compare=None,
+            commodity_name_compare=None,
+        )
 
     @patch(
-        "data_visualization.services.market_charts.market_data.get_historical_prices"
+        target="data_visualization.services.market_charts.market_data.get_historical_prices"
     )
-    @patch("data_visualization.services.market_charts.market_data.get_yield_curve")
+    @patch(
+        target="data_visualization.services.market_charts.market_data.get_yield_curve"
+    )
     def test_get_market_charts_data_success(
-        self, mock_get_yield_curve, mock_get_historical_prices
-    ):
+        self, mock_get_yield_curve: MagicMock, mock_get_historical_prices: MagicMock
+    ) -> None:
         """
         GIVEN front data and mocked market data services
         WHEN getting market charts market data
@@ -239,11 +261,11 @@ class TestMarketChartServices(TestCase):
             {"price_date": self.reference_date, "price": 105.0},
         ]
         mock_get_yield_curve.return_value = [
-            {"maturity": 1.0, "yield": 2.0},
-            {"maturity": 10.0, "yield": 3.0},
+            YieldCurvePoint(maturity=1.0, price=2.0, short_name="UST1Y"),
+            YieldCurvePoint(maturity=10.0, price=3.0, short_name="UST10Y"),
         ]
 
-        front_data = MarketChartsFrontData(
+        front_data: MarketChartsFrontData = MarketChartsFrontData(
             reference_date=self.reference_date,
             previous_curve_date=self.previous_curve_date,
             yield_curve_location=str(LocationChoices.US.label),
@@ -264,123 +286,120 @@ class TestMarketChartServices(TestCase):
             commodity_name_compare="",
         )
 
-        result = get_market_charts_data(
-            self.reference_date, self.previous_curve_date, front_data
+        result: MarketChartsData = get_market_charts_data(
+            reference_date=self.reference_date,
+            previous_curve_date=self.previous_curve_date,
+            front_data=front_data,
         )
-        assert result == {
-            "commodity_prices": [
-                {
-                    "price": 100.0,
-                    "price_date": self.reference_date - timedelta(days=1),
-                },
-                {
-                    "price": 105.0,
-                    "price_date": self.reference_date,
-                },
+        assert result == MarketChartsData(
+            stock_prices=[
+                HistoricalPrice(
+                    price_date=self.reference_date - timedelta(days=1),
+                    price=100.0,
+                ),
+                HistoricalPrice(
+                    price_date=self.reference_date,
+                    price=105.0,
+                ),
             ],
-            "commodity_prices_compare": [],
-            "crypto_prices": [
-                {
-                    "price": 100.0,
-                    "price_date": self.reference_date - timedelta(days=1),
-                },
-                {
-                    "price": 105.0,
-                    "price_date": self.reference_date,
-                },
+            stock_prices_compare=[],
+            fx_prices=[
+                HistoricalPrice(
+                    price_date=self.reference_date - timedelta(days=1),
+                    price=100.0,
+                ),
+                HistoricalPrice(
+                    price_date=self.reference_date,
+                    price=105.0,
+                ),
             ],
-            "crypto_prices_compare": [],
-            "fx_prices": [
-                {
-                    "price": 100.0,
-                    "price_date": self.reference_date - timedelta(days=1),
-                },
-                {
-                    "price": 105.0,
-                    "price_date": self.reference_date,
-                },
+            fx_prices_compare=[],
+            crypto_prices=[
+                HistoricalPrice(
+                    price_date=self.reference_date - timedelta(days=1),
+                    price=100.0,
+                ),
+                HistoricalPrice(
+                    price_date=self.reference_date,
+                    price=105.0,
+                ),
             ],
-            "fx_prices_compare": [],
-            "previous_yield_curve": [
-                {
-                    "maturity": 1.0,
-                    "yield": 2.0,
-                },
-                {
-                    "maturity": 10.0,
-                    "yield": 3.0,
-                },
+            crypto_prices_compare=[],
+            commodity_prices=[
+                HistoricalPrice(
+                    price_date=self.reference_date - timedelta(days=1),
+                    price=100.0,
+                ),
+                HistoricalPrice(
+                    price_date=self.reference_date,
+                    price=105.0,
+                ),
             ],
-            "reference_yield_curve": [
-                {
-                    "maturity": 1.0,
-                    "yield": 2.0,
-                },
-                {
-                    "maturity": 10.0,
-                    "yield": 3.0,
-                },
+            commodity_prices_compare=[],
+            reference_yield_curve=[
+                YieldCurvePoint(maturity=1.0, price=2.0, short_name="UST1Y"),
+                YieldCurvePoint(maturity=10.0, price=3.0, short_name="UST10Y"),
             ],
-            "spread_rates": [
-                {
-                    "price": 10000.0,
-                    "price_date": self.reference_date - timedelta(days=1),
-                },
-                {
-                    "price": 10500.0,
-                    "price_date": self.reference_date,
-                },
+            previous_yield_curve=[
+                YieldCurvePoint(maturity=1.0, price=2.0, short_name="UST1Y"),
+                YieldCurvePoint(maturity=10.0, price=3.0, short_name="UST10Y"),
             ],
-            "stock_prices": [
-                {
-                    "price": 100.0,
-                    "price_date": self.reference_date - timedelta(days=1),
-                },
-                {
-                    "price": 105.0,
-                    "price_date": self.reference_date,
-                },
+            spread_rates=[
+                HistoricalPrice(
+                    price_date=self.reference_date - timedelta(days=1),
+                    price=10000.0,
+                ),
+                HistoricalPrice(
+                    price_date=self.reference_date,
+                    price=10500.0,
+                ),
             ],
-            "stock_prices_compare": [],
-        }
+        )
 
     @patch(
-        "data_visualization.services.market_charts.market_data.get_historical_prices"
+        target="data_visualization.services.market_charts.market_data.get_historical_prices"
     )
-    @patch("data_visualization.services.market_charts.market_data.get_yield_curve")
+    @patch(
+        target="data_visualization.services.market_charts.market_data.get_yield_curve"
+    )
     def test_get_market_charts_data_with_spread_rate(
-        self, mock_get_yield_curve, mock_get_historical_prices
-    ):
+        self, mock_get_yield_curve: MagicMock, mock_get_historical_prices: MagicMock
+    ) -> None:
         """
         GIVEN front data with spread rate
         WHEN getting market charts market data
         THEN the spread rates are calculated correctly
         """
 
-        def historical_prices_side_effect(asset_name, start_date, end_date):
+        def historical_prices_side_effect(
+            short_name: str,
+            start_date: date | None = None,
+            end_date: date | None = None,
+        ) -> list[HistoricalPrice]:
             """Return mock historical prices for UST10Y and UST2Y."""
-            if asset_name == "UST10Y":
+            del start_date, end_date
+            if short_name == "UST10Y":
                 return [
-                    {
-                        "price_date": self.reference_date - timedelta(days=1),
-                        "price": 0.02,
-                    },
-                    {"price_date": self.reference_date, "price": 0.025},
+                    HistoricalPrice(
+                        price_date=self.reference_date - timedelta(days=1),
+                        price=0.02,
+                    ),
+                    HistoricalPrice(price_date=self.reference_date, price=0.025),
                 ]
-            elif asset_name == "UST2Y":
+            if short_name == "UST2Y":
                 return [
-                    {
-                        "price_date": self.reference_date - timedelta(days=1),
-                        "price": 0.01,
-                    },
-                    {"price_date": self.reference_date, "price": 0.015},
+                    HistoricalPrice(
+                        price_date=self.reference_date - timedelta(days=1),
+                        price=0.01,
+                    ),
+                    HistoricalPrice(price_date=self.reference_date, price=0.015),
                 ]
             return []
 
         mock_get_historical_prices.side_effect = historical_prices_side_effect
         mock_get_yield_curve.return_value = []
 
-        front_data = MarketChartsFrontData(
+        front_data: MarketChartsFrontData = MarketChartsFrontData(
             reference_date=self.reference_date,
             previous_curve_date=self.previous_curve_date,
             yield_curve_location=str(LocationChoices.US.label),
@@ -401,28 +420,30 @@ class TestMarketChartServices(TestCase):
             commodity_name_compare="",
         )
 
-        result = get_market_charts_data(
-            self.reference_date, self.previous_curve_date, front_data
+        result: MarketChartsData = get_market_charts_data(
+            reference_date=self.reference_date,
+            previous_curve_date=self.previous_curve_date,
+            front_data=front_data,
         )
-        assert result == {
-            "commodity_prices": [],
-            "commodity_prices_compare": [],
-            "crypto_prices": [],
-            "crypto_prices_compare": [],
-            "fx_prices": [],
-            "fx_prices_compare": [],
-            "previous_yield_curve": [],
-            "reference_yield_curve": [],
-            "spread_rates": [
-                {
-                    "price": (0.02 - 0.01) * 100,
-                    "price_date": self.reference_date - timedelta(days=1),
-                },
-                {
-                    "price": (0.025 - 0.015) * 100,
-                    "price_date": self.reference_date,
-                },
+        assert result == MarketChartsData(
+            stock_prices=[],
+            stock_prices_compare=[],
+            fx_prices=[],
+            fx_prices_compare=[],
+            crypto_prices=[],
+            crypto_prices_compare=[],
+            commodity_prices=[],
+            commodity_prices_compare=[],
+            reference_yield_curve=[],
+            previous_yield_curve=[],
+            spread_rates=[
+                HistoricalPrice(
+                    price_date=self.reference_date - timedelta(days=1),
+                    price=(0.02 - 0.01) * 100,
+                ),
+                HistoricalPrice(
+                    price_date=self.reference_date,
+                    price=(0.025 - 0.015) * 100,
+                ),
             ],
-            "stock_prices": [],
-            "stock_prices_compare": [],
-        }
+        )

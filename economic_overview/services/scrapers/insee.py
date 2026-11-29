@@ -14,10 +14,11 @@ from cachetools.func import ttl_cache
 from pydantic import TypeAdapter, ValidationError
 
 from core.services.cache import CACHE_MAXSIZE, CACHE_TTL_SECONDS
+from core.services.calendar import get_local_today
 from economic_overview.models.economic_indicators import (
     EconomicPublicationFrequencyChoices,
 )
-from economic_overview.services.config import (
+from economic_overview.services.config.insee import (
     INSEE_CALENDAR_TITLE_BY_TECHNICAL_NAME,
     INSEE_CSV_NAME_BY_FREQUENCY,
     INSEE_HH_FCE_CHAINED_VOLUME_TICKER,
@@ -34,7 +35,7 @@ from economic_overview.services.scrapers.common import (
     filter_upcoming_publication_dates,
 )
 
-logger = logging.getLogger(__name__)
+logger: logging.Logger = logging.getLogger(name=__name__)
 
 # __________________________________________________________
 # Values (INSEE BDM series)
@@ -52,20 +53,71 @@ def _parse_insee_period(
     period_str: str, frequency: EconomicPublicationFrequencyChoices
 ) -> date:
     """Parse an INSEE period label into a date (first day of the period)."""
-    period_str = str(period_str).strip()
+    normalized_period: str = str(period_str).strip()
     if frequency == EconomicPublicationFrequencyChoices.MONTHLY:
-        return datetime.strptime(period_str, "%Y-%m").date()
+        return datetime.strptime(normalized_period, "%Y-%m").date()
     if frequency == EconomicPublicationFrequencyChoices.QUARTERLY:
         # French CSV uses YYYY-Tn; SDMX uses YYYY-Qn.
-        match = re.fullmatch(r"(\d{4})-[TQ]([1-4])", period_str, flags=re.IGNORECASE)
+        match: re.Match[str] | None = re.fullmatch(
+            pattern=r"(\d{4})-[TQ]([1-4])",
+            string=normalized_period,
+            flags=re.IGNORECASE,
+        )
         if not match:
-            raise ValueError(f"Invalid quarterly period: {period_str}")
-        year = int(match.group(1))
-        quarter = int(match.group(2))
-        return date(year, (quarter - 1) * 3 + 1, 1)
+            raise ValueError(f"Invalid quarterly period: {normalized_period}")
+        year: int = int(match.group(1))
+        quarter: int = int(match.group(2))
+        return date(year=year, month=(quarter - 1) * 3 + 1, day=1)
     if frequency == EconomicPublicationFrequencyChoices.ANNUAL:
-        return datetime.strptime(period_str, "%Y").date()
+        return datetime.strptime(normalized_period, "%Y").date()
     raise ValueError(f"Unsupported frequency: {frequency}")
+
+
+def _read_insee_values_csv_from_zip(
+    response_content: bytes,
+    expected_values_csv_name: str,
+) -> _InseeValuesLoadResult:
+    """Extract and read the values CSV from an INSEE BDM ZIP response body."""
+    try:
+        with zipfile.ZipFile(
+            file=io.BytesIO(initial_bytes=response_content)
+        ) as zip_archive:
+            matching_values_csv_files: list[str] = [
+                archive_member_name
+                for archive_member_name in zip_archive.namelist()
+                if expected_values_csv_name in archive_member_name.lower()
+            ]
+            if not matching_values_csv_files:
+                return _InseeValuesLoadResult(
+                    dataframe=None,
+                    error_comment=f"No '{expected_values_csv_name}' CSV found in archive.",
+                )
+            # The BDM ZIP has one values CSV matching the frequency basename.
+            with zip_archive.open(name=matching_values_csv_files[0]) as values_csv_file:
+                dataframe: pd.DataFrame = pd.read_csv(
+                    filepath_or_buffer=values_csv_file,
+                    encoding="utf-8",
+                    sep=";",
+                )
+    except Exception as exc:
+        return _InseeValuesLoadResult(
+            dataframe=None, error_comment=f"Error reading ZIP content: {exc}"
+        )
+
+    if (
+        "Libellé" not in dataframe.columns
+        or "Période" not in dataframe["Libellé"].values
+    ):
+        return _InseeValuesLoadResult(
+            dataframe=None, error_comment="Data is not in the expected format."
+        )
+
+    # Index 0 is the first (only) row labeled "Période" in the "Libellé" column.
+    header_row: int = int(dataframe.index[dataframe["Libellé"] == "Période"][0])
+    if len(dataframe) <= header_row + 1:
+        return _InseeValuesLoadResult(dataframe=None, error_comment="No data found.")
+
+    return _InseeValuesLoadResult(dataframe=dataframe, error_comment="")
 
 
 def _load_insee_values_dataframe(
@@ -75,54 +127,31 @@ def _load_insee_values_dataframe(
     year_end: int,
 ) -> _InseeValuesLoadResult:
     """Download and parse the INSEE values CSV for a ticker."""
-    expected_values_csv_name = INSEE_CSV_NAME_BY_FREQUENCY.get(frequency)
+    expected_values_csv_name: str | None = INSEE_CSV_NAME_BY_FREQUENCY.get(frequency)
     if not expected_values_csv_name:
         return _InseeValuesLoadResult(
-            None, f"Unsupported frequency for INSEE scrape: {frequency}"
+            dataframe=None,
+            error_comment=f"Unsupported frequency for INSEE scrape: {frequency}",
         )
 
-    params = {
+    # Usage of dict: built for requests.get(params=...); keys are API query names.
+    params: dict[str, str] = {
         "lang": "fr",
         "ordre": "antechronologique",
         "anneeDebut": str(year_start),
         "anneeFin": str(year_end),
         "revision": "sansrevisions",
     }
-    insee_url = INSEE_SERIES_CSV_URL_TEMPLATE.format(ticker=ticker)
-    response = requests.get(insee_url, params=params)
+    insee_url: str = INSEE_SERIES_CSV_URL_TEMPLATE.format(ticker=ticker)
+    response: requests.Response = requests.get(url=insee_url, params=params)
     if response.status_code >= 400:
-        logger.warning(f"Error scraping INSEE data: {response.text}")
-        return _InseeValuesLoadResult(None, response.text)
+        logger.warning(msg=f"Error scraping INSEE data: {response.text}")
+        return _InseeValuesLoadResult(dataframe=None, error_comment=response.text)
 
-    try:
-        with zipfile.ZipFile(io.BytesIO(response.content)) as zip_archive:
-            matching_values_csv_files = [
-                archive_member_name
-                for archive_member_name in zip_archive.namelist()
-                if expected_values_csv_name in archive_member_name.lower()
-            ]
-            if not matching_values_csv_files:
-                return _InseeValuesLoadResult(
-                    None, f"No '{expected_values_csv_name}' CSV found in archive."
-                )
-            # The BDM ZIP has one values CSV matching the frequency basename.
-            with zip_archive.open(matching_values_csv_files[0]) as values_csv_file:
-                dataframe = pd.read_csv(values_csv_file, encoding="utf-8", sep=";")
-    except Exception as exc:
-        return _InseeValuesLoadResult(None, f"Error reading ZIP content: {exc}")
-
-    if (
-        "Libellé" not in dataframe.columns
-        or "Période" not in dataframe["Libellé"].values
-    ):
-        return _InseeValuesLoadResult(None, "Data is not in the expected format.")
-
-    # Index 0 is the first (only) row labeled "Période" in the "Libellé" column.
-    header_row = dataframe.index[dataframe["Libellé"] == "Période"][0]
-    if len(dataframe) <= header_row + 1:
-        return _InseeValuesLoadResult(None, "No data found.")
-
-    return _InseeValuesLoadResult(dataframe, "")
+    return _read_insee_values_csv_from_zip(
+        response_content=response.content,
+        expected_values_csv_name=expected_values_csv_name,
+    )
 
 
 def _parse_economic_data_from_insee_dataframe(
@@ -130,18 +159,20 @@ def _parse_economic_data_from_insee_dataframe(
 ) -> list[ScrapingResult]:
     """Parse all economic data values from an INSEE values dataframe."""
     # Index 0 is the first (only) row labeled "Période" in the "Libellé" column.
-    header_row = dataframe.index[dataframe["Libellé"] == "Période"][0]
+    header_row: int = int(dataframe.index[dataframe["Libellé"] == "Période"][0])
     economic_data: list[ScrapingResult] = []
     for row_index in range(header_row + 1, len(dataframe)):
-        period_label = str(dataframe.iloc[row_index, 0]).strip()
-        raw_value = str(dataframe.iloc[row_index, 1]).strip()
+        period_label: str = str(dataframe.iloc[row_index, 0]).strip()
+        raw_value: str = str(dataframe.iloc[row_index, 1]).strip()
         if not period_label or period_label.lower() == "nan":
             continue
         if not raw_value or raw_value.lower() in {"nan", ""}:
             continue
         try:
-            period = _parse_insee_period(period_label, frequency)
-            data_value = float(raw_value)
+            period: date = _parse_insee_period(
+                period_str=period_label, frequency=frequency
+            )
+            data_value: float = float(raw_value)
         except ValueError:
             continue
         economic_data.append(
@@ -158,8 +189,8 @@ def _build_insee_implicit_deflator_series(
     # Usage of dict: keys are observation periods; values are chained volumes.
     chained_volume_by_period: dict[date, float] = {}
     for scraping_result in chained_volume_series:
-        period = scraping_result["period"]
-        data_value = scraping_result["data_value"]
+        period: date | None = scraping_result["period"]
+        data_value: float | None = scraping_result["data_value"]
         if period is None or data_value is None or data_value == 0:
             continue
         chained_volume_by_period[period] = data_value
@@ -167,10 +198,10 @@ def _build_insee_implicit_deflator_series(
     deflator_series: list[ScrapingResult] = []
     for scraping_result in current_price_series:
         period = scraping_result["period"]
-        current_price_value = scraping_result["data_value"]
+        current_price_value: float | None = scraping_result["data_value"]
         if period is None or current_price_value is None:
             continue
-        chained_volume_value = chained_volume_by_period.get(period)
+        chained_volume_value: float | None = chained_volume_by_period.get(period)
         if chained_volume_value is None:
             continue
         deflator_series.append(
@@ -192,20 +223,27 @@ def _get_insee_real_household_disposable_income_data(
     frequency: EconomicPublicationFrequencyChoices,
 ) -> list[ScrapingResult]:
     """Scrape nominal RDB and deflate it with the household FCE implicit deflator."""
-    nominal_series = get_data_from_insee(
-        INSEE_RDB_NOMINAL_TICKER, target_period, frequency
+    nominal_series: list[ScrapingResult] = get_data_from_insee(
+        ticker=INSEE_RDB_NOMINAL_TICKER,
+        target_period=target_period,
+        frequency=frequency,
     )
-    current_price_series = get_data_from_insee(
-        INSEE_HH_FCE_CURRENT_PRICE_TICKER, target_period, frequency
+    current_price_series: list[ScrapingResult] = get_data_from_insee(
+        ticker=INSEE_HH_FCE_CURRENT_PRICE_TICKER,
+        target_period=target_period,
+        frequency=frequency,
     )
-    chained_volume_series = get_data_from_insee(
-        INSEE_HH_FCE_CHAINED_VOLUME_TICKER, target_period, frequency
+    chained_volume_series: list[ScrapingResult] = get_data_from_insee(
+        ticker=INSEE_HH_FCE_CHAINED_VOLUME_TICKER,
+        target_period=target_period,
+        frequency=frequency,
     )
-    deflator_series = _build_insee_implicit_deflator_series(
-        current_price_series, chained_volume_series
+    deflator_series: list[ScrapingResult] = _build_insee_implicit_deflator_series(
+        current_price_series=current_price_series,
+        chained_volume_series=chained_volume_series,
     )
-    real_income_series = deflate_scraping_results_by_period(
-        nominal_series, deflator_series
+    real_income_series: list[ScrapingResult] = deflate_scraping_results_by_period(
+        nominal_series=nominal_series, deflator_series=deflator_series
     )
     if not real_income_series:
         return [
@@ -216,7 +254,9 @@ def _get_insee_real_household_disposable_income_data(
             )
         ]
     return filter_scraping_results_by_target_period(
-        real_income_series, target_period, frequency
+        economic_data=real_income_series,
+        target_period=target_period,
+        frequency=frequency,
     )
 
 
@@ -226,17 +266,21 @@ def _get_insee_scraping_result_for_target_label(
     frequency: EconomicPublicationFrequencyChoices,
 ) -> list[ScrapingResult]:
     """Return one scraping result for a dataframe row labeled with the target period."""
-    target_row_index = dataframe.index[dataframe["Libellé"] == target_period]
+    target_row_index: pd.Index = dataframe.index[dataframe["Libellé"] == target_period]
     if target_row_index.empty:
         return [
             ScrapingResult(
                 period=None, data_value=None, comment="Target period not found."
             )
         ]
-    # Index 0 is the first (only) dataframe row whose "Libellé" equals the target period.
-    target_row = target_row_index[0]
-    period = _parse_insee_period(str(dataframe.iloc[target_row, 0]), frequency)
-    data_value = float(str(dataframe.iloc[target_row, 1]))
+    # Index 0 is the first (only) dataframe row whose "Libellé" equals the
+    # target period.
+    target_row: int = int(target_row_index[0])
+    period: date = _parse_insee_period(
+        period_str=str(dataframe.iloc[target_row, 0]),
+        frequency=frequency,
+    )
+    data_value: float = float(str(dataframe.iloc[target_row, 1]))
     return [ScrapingResult(period=period, data_value=data_value, comment="")]
 
 
@@ -244,7 +288,9 @@ def _get_insee_scraping_result_for_target_label(
 def get_data_from_insee(
     ticker: str,
     target_period: str | None = None,
-    frequency: EconomicPublicationFrequencyChoices = EconomicPublicationFrequencyChoices.MONTHLY,
+    frequency: EconomicPublicationFrequencyChoices = (
+        EconomicPublicationFrequencyChoices.MONTHLY
+    ),
 ) -> list[ScrapingResult]:
     """Get INSEE economic data (all periods, or a single matching period label).
 
@@ -261,14 +307,14 @@ def get_data_from_insee(
     """
     if ticker == INSEE_REAL_RDB_TICKER:
         return _get_insee_real_household_disposable_income_data(
-            target_period, frequency
+            target_period=target_period, frequency=frequency
         )
 
-    load_result = _load_insee_values_dataframe(
+    load_result: _InseeValuesLoadResult = _load_insee_values_dataframe(
         ticker=ticker,
         frequency=frequency,
         year_start=2010,
-        year_end=date.today().year,
+        year_end=get_local_today().year,
     )
     if load_result.error_comment:
         return [
@@ -280,11 +326,13 @@ def get_data_from_insee(
     assert load_result.dataframe is not None
     if not target_period:
         return _parse_economic_data_from_insee_dataframe(
-            load_result.dataframe, frequency
+            dataframe=load_result.dataframe, frequency=frequency
         )
 
     return _get_insee_scraping_result_for_target_label(
-        load_result.dataframe, target_period, frequency
+        dataframe=load_result.dataframe,
+        target_period=target_period,
+        frequency=frequency,
     )
 
 
@@ -343,7 +391,9 @@ class _InseePublicationScheduleRow(TypedDict):
     publication_date: str | None
 
 
-_INSEE_AGENDA_RESPONSE_ADAPTER = TypeAdapter(_InseeAgendaResponse)
+_INSEE_AGENDA_RESPONSE_ADAPTER: TypeAdapter[_InseeAgendaResponse] = TypeAdapter[
+    _InseeAgendaResponse
+](type=_InseeAgendaResponse)
 
 
 @ttl_cache(maxsize=CACHE_MAXSIZE, ttl=CACHE_TTL_SECONDS)
@@ -352,8 +402,8 @@ def _get_insee_publication_schedule() -> pd.DataFrame:
 
     Source: https://www.insee.fr/fr/agenda-diffusion
     """
-    default_df = pd.DataFrame(columns=["name", "publication_date"])
-    payload = _InseeAgendaRequest(
+    default_df: pd.DataFrame = pd.DataFrame(columns=["name", "publication_date"])
+    payload: _InseeAgendaRequest = _InseeAgendaRequest(
         q="*:*",
         start=0,
         sortFields=[{"field": "dateEmbargo_dt", "order": "asc"}],
@@ -361,46 +411,61 @@ def _get_insee_publication_schedule() -> pd.DataFrame:
         rows=500,
         facetsQuery=[],
     )
-    response = requests.post(INSEE_PUBLICATION_SCHEDULE_URL, json=payload)
+    response: requests.Response = requests.post(
+        url=INSEE_PUBLICATION_SCHEDULE_URL,
+        json=payload,
+    )
     if response.status_code >= 400:
-        logger.warning(f"Error scraping INSEE publication schedule: {response.text}")
+        logger.warning(
+            msg=f"Error scraping INSEE publication schedule: {response.text}"
+        )
         return default_df
 
     try:
-        raw_payload = json.loads(response.content)
-        agenda = _INSEE_AGENDA_RESPONSE_ADAPTER.validate_python(raw_payload)
-    except (TypeError, json.JSONDecodeError, ValidationError):
-        logger.warning("Invalid INSEE publication schedule JSON")
+        agenda: _InseeAgendaResponse = _INSEE_AGENDA_RESPONSE_ADAPTER.validate_python(
+            json.loads(s=response.content),
+        )
+    except (
+        TypeError,
+        json.JSONDecodeError,
+        ValidationError,
+    ):
+        logger.warning(msg="Invalid INSEE publication schedule JSON")
         return default_df
 
     records: list[_InseePublicationScheduleRow] = []
     for document in agenda.get("documents", []):
-        famille = document.get("famille", {})
-        facette = famille.get("facetteConjoncture", {}) if famille else {}
+        famille: _InseeAgendaFamille | None = document.get("famille")
+        facette: _InseeAgendaFacetteConjoncture | None = (
+            famille.get("facetteConjoncture") if famille is not None else None
+        )
         records.append(
             _InseePublicationScheduleRow(
-                name=facette.get("libelleEn", "") if facette else "",
+                name=(facette.get("libelleEn") or "") if facette is not None else "",
                 publication_date=document.get("embargo"),
             )
         )
 
-    df = pd.DataFrame(records)
+    df: pd.DataFrame = pd.DataFrame(data=records)
     if df.empty:
         return default_df
-    df["publication_date"] = pd.to_datetime(df["publication_date"], utc=True)
-    df = df.sort_values("publication_date").reset_index(drop=True)
+    df["publication_date"] = pd.to_datetime(arg=df["publication_date"], utc=True)
+    df = df.sort_values(by="publication_date").reset_index(drop=True)
     return df
 
 
 @ttl_cache(maxsize=CACHE_MAXSIZE, ttl=CACHE_TTL_SECONDS)
 def get_publication_dates_from_insee(name: str) -> list[datetime]:
     """Get upcoming publication dates from INSEE."""
-    calendar_title = INSEE_CALENDAR_TITLE_BY_TECHNICAL_NAME.get(name, name)
-    publication_schedule = _get_insee_publication_schedule()
-    publication_dates = publication_schedule[
+    calendar_title: str | None = INSEE_CALENDAR_TITLE_BY_TECHNICAL_NAME.get(name, name)
+    publication_schedule: pd.DataFrame = _get_insee_publication_schedule()
+    publication_date_series: pd.Series = publication_schedule[
         publication_schedule["name"] == calendar_title
     ]["publication_date"]
-    publication_datetimes = [
-        pd_timestamp.to_pydatetime() for pd_timestamp in publication_dates.tolist()
-    ]
-    return filter_upcoming_publication_dates(publication_datetimes)
+    publication_datetimes: list[datetime] = []
+    for raw_timestamp in publication_date_series.tolist():
+        if isinstance(raw_timestamp, pd.Timestamp):
+            publication_datetimes.append(raw_timestamp.to_pydatetime())
+    return filter_upcoming_publication_dates(
+        publication_datetimes=publication_datetimes
+    )

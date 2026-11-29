@@ -1,12 +1,14 @@
 """Build industry profitability ranking chart panels for economic charts."""
 
-from enum import Enum
+from enum import StrEnum
 from typing import NamedTuple, TypedDict
 
 from data_visualization.services.config import (
     CHART_PERIOD_WINDOW_YEARS,
     INDUSTRY_PROFITABILITY_DEFAULT_BAR_TOP_N,
     INDUSTRY_PROFITABILITY_DEFAULT_LINE_TOP_N,
+    INDUSTRY_PROFITABILITY_JP_DUAL_CLASSIFICATION_WARNING,
+    VALUE_AXIS_MAGNITUDE_SUFFIX_BY_BASE_UNIT,
     ChartPeriodWindow,
 )
 from economic_overview.models.common import (
@@ -21,27 +23,15 @@ from economic_overview.models.industry_profitability import (
     IndustryClassificationChoices,
     IndustryProfitabilityModel,
 )
-from economic_overview.services.config import (
+from economic_overview.services.config.industry_profitability import (
     INDUSTRY_CLASSIFICATION_BY_LOCATION,
     INDUSTRY_CONTRIBUTION_CLASSIFICATION_BY_LOCATION,
     INDUSTRY_PROFITABILITY_CURRENCY_BY_LOCATION,
     INDUSTRY_PROFITABILITY_UNIT_BY_LOCATION,
 )
 
-_VALUE_AXIS_MAGNITUDE_BY_UNIT: dict[IndicatorBaseUnitChoices, str] = {
-    IndicatorBaseUnitChoices.K: "k",
-    IndicatorBaseUnitChoices.M: "m",
-    IndicatorBaseUnitChoices.B: "b",
-}
 
-_JP_DUAL_CLASSIFICATION_WARNING = (
-    "Japan Contribution uses ESRI SNA economic-activity GVA; Turnover, "
-    "Operating Profit, and Margin use the MOF corporate survey industry map. "
-    "The two industry maps are not the same."
-)
-
-
-class IndustryProfitabilityRankBy(str, Enum):
+class IndustryProfitabilityRankBy(StrEnum):
     """Metric used to rank industries on the profitability charts."""
 
     TURNOVER = "turnover"
@@ -121,16 +111,20 @@ def _format_profitability_value_axis_label(
     if rank_by == IndustryProfitabilityRankBy.MARGIN:
         return "%"
 
-    base_unit = INDUSTRY_PROFITABILITY_UNIT_BY_LOCATION[location]
-    base_currency = INDUSTRY_PROFITABILITY_CURRENCY_BY_LOCATION[location]
-    magnitude = _VALUE_AXIS_MAGNITUDE_BY_UNIT.get(base_unit)
+    base_unit: IndicatorBaseUnitChoices = INDUSTRY_PROFITABILITY_UNIT_BY_LOCATION[
+        location
+    ]
+    base_currency: IndicatorBaseCurrencyChoices = (
+        INDUSTRY_PROFITABILITY_CURRENCY_BY_LOCATION[location]
+    )
+    magnitude: str | None = VALUE_AXIS_MAGNITUDE_SUFFIX_BY_BASE_UNIT.get(base_unit)
     if magnitude is None:
         raise ValueError(
             f"No value-axis magnitude configured for industry unit {base_unit!r} "
             f"(location={location!r})."
         )
-    currency_symbol = INDICATOR_CURRENCY_SYMBOL_BY_CODE.get(
-        IndicatorBaseCurrencyChoices(base_currency.value),
+    currency_symbol: str = INDICATOR_CURRENCY_SYMBOL_BY_CODE.get(
+        IndicatorBaseCurrencyChoices(value=base_currency.value),
         str(base_currency.value),
     )
     return f"{magnitude}{currency_symbol}"
@@ -147,7 +141,7 @@ def _get_profitability_chart_titles(
     rank_by: IndustryProfitabilityRankBy,
 ) -> _ProfitabilityChartTitles:
     """Return line and bar titles for the active rank-by metric."""
-    metric_label = _PROFITABILITY_LABEL_FOR_UI_RANKING[rank_by]
+    metric_label: str = _PROFITABILITY_LABEL_FOR_UI_RANKING[rank_by]
     return _ProfitabilityChartTitles(
         line_title=f"Industry {metric_label} Trend",
         bar_title=f"Industry {metric_label} Ranking",
@@ -168,7 +162,7 @@ def _list_available_years(
     observations: list[IndustryProfitabilityObservation],
 ) -> list[int]:
     """Distinct years present in observations, newest first."""
-    years = sorted(
+    years: list[int] = sorted(
         {observation["year"] for observation in observations},
         reverse=True,
     )
@@ -186,7 +180,7 @@ def _list_top_industry_labels_for_year(
     for observation in observations:
         if observation["year"] != as_of_year:
             continue
-        metric_value = observation[rank_by.value]
+        metric_value: float | None = observation[rank_by.value]
         if metric_value is None:
             continue
         assert isinstance(metric_value, float)
@@ -200,7 +194,7 @@ def _get_line_chart_period_window_start_year(
     period_window: ChartPeriodWindow,
 ) -> int | None:
     """Earliest year included in the line chart (None keeps all years through as-of)."""
-    history_years = CHART_PERIOD_WINDOW_YEARS[period_window]
+    history_years: int | None = CHART_PERIOD_WINDOW_YEARS[period_window]
     if history_years is None:
         return None
     # Same cutoff rule as economic chart period windows: keep years >= as_of - N.
@@ -217,14 +211,19 @@ def _list_line_chart_points(
     rank_by: IndustryProfitabilityRankBy,
 ) -> list[IndustryProfitabilityPoint]:
     """History for industries that rank top-N by the active metric in as-of year."""
-    top_labels = _list_top_industry_labels_for_year(
-        observations, as_of_year, line_top_n, rank_by
+    top_labels: list[str] = _list_top_industry_labels_for_year(
+        observations=observations,
+        as_of_year=as_of_year,
+        top_n=line_top_n,
+        rank_by=rank_by,
     )
     if not top_labels:
         return []
-    top_label_set = set(top_labels)
-    line_chart_period_window_start_year = _get_line_chart_period_window_start_year(
-        as_of_year, period_window
+    top_label_set: set[str] = set(top_labels)
+    line_chart_period_window_start_year: int | None = (
+        _get_line_chart_period_window_start_year(
+            as_of_year=as_of_year, period_window=period_window
+        )
     )
     line_data: list[IndustryProfitabilityPoint] = []
     for observation in observations:
@@ -237,7 +236,7 @@ def _list_line_chart_points(
             and observation["year"] < line_chart_period_window_start_year
         ):
             continue
-        metric_value = observation[rank_by.value]
+        metric_value: float | None = observation[rank_by.value]
         if metric_value is None:
             continue
         assert isinstance(metric_value, float)
@@ -265,16 +264,20 @@ def _list_bar_chart_points(
     rank_by: IndustryProfitabilityRankBy,
 ) -> list[IndustryProfitabilityPoint]:
     """Top-N industries by the active metric for the as-of year (highest first)."""
-    top_labels = _list_top_industry_labels_for_year(
-        observations, as_of_year, bar_top_n, rank_by
+    top_labels: list[str] = _list_top_industry_labels_for_year(
+        observations=observations,
+        as_of_year=as_of_year,
+        top_n=bar_top_n,
+        rank_by=rank_by,
     )
+    # Usage of dict: keys are industry metric labels; values are ranking scores.
     metric_by_label: dict[str, float] = {}
     for observation in observations:
         if observation["year"] != as_of_year:
             continue
         if observation["industry_label"] not in top_labels:
             continue
-        metric_value = observation[rank_by.value]
+        metric_value: float | None = observation[rank_by.value]
         if metric_value is None:
             continue
         assert isinstance(metric_value, float)
@@ -319,7 +322,8 @@ def _list_observations_from_industry_figures(
                 operating_profit=profitability_figure.operating_profit,
                 gva=profitability_figure.gva,
                 margin=_calculate_profit_margin(
-                    profitability_figure.turnover, profitability_figure.operating_profit
+                    turnover=profitability_figure.turnover,
+                    operating_profit=profitability_figure.operating_profit,
                 ),
             )
         )
@@ -330,18 +334,20 @@ def _get_industry_profitability(
     location: EconomicDataLocationChoices,
 ) -> _IndustryProfitability:
     """Return survey and contribution observations for one location."""
-    survey_classification = INDUSTRY_CLASSIFICATION_BY_LOCATION[location]
-    contribution_classification = INDUSTRY_CONTRIBUTION_CLASSIFICATION_BY_LOCATION[
-        location
-    ]
-    survey_figures = list(
+    survey_classification: IndustryClassificationChoices = (
+        INDUSTRY_CLASSIFICATION_BY_LOCATION[location]
+    )
+    contribution_classification: IndustryClassificationChoices = (
+        INDUSTRY_CONTRIBUTION_CLASSIFICATION_BY_LOCATION[location]
+    )
+    survey_figures: list[IndustryProfitabilityModel] = list(
         IndustryProfitabilityModel.objects.filter(
             location=location.value,
             classification=survey_classification.value,
         ).order_by("-period", "industry_code")
     )
     if contribution_classification == survey_classification:
-        contribution_figures = survey_figures
+        contribution_figures: list[IndustryProfitabilityModel] = survey_figures
     else:
         contribution_figures = list(
             IndustryProfitabilityModel.objects.filter(
@@ -349,18 +355,20 @@ def _get_industry_profitability(
                 classification=contribution_classification.value,
             ).order_by("-period", "industry_code")
         )
-    observations = _list_observations_from_industry_figures(survey_figures)
-    contribution_observations = _list_observations_from_industry_figures(
-        contribution_figures
+    observations: list[IndustryProfitabilityObservation] = (
+        _list_observations_from_industry_figures(industry_figures=survey_figures)
+    )
+    contribution_observations: list[IndustryProfitabilityObservation] = (
+        _list_observations_from_industry_figures(industry_figures=contribution_figures)
     )
     # Newest-first query, so index 0 is a recent industry-year.
-    source_label = (
-        str(EconomicDataSourceChoices(survey_figures[0].source).label)
+    source_label: str = (
+        str(EconomicDataSourceChoices(value=survey_figures[0].source).label)
         if survey_figures
         else ""
     )
-    contribution_source_label = (
-        str(EconomicDataSourceChoices(contribution_figures[0].source).label)
+    contribution_source_label: str = (
+        str(EconomicDataSourceChoices(value=contribution_figures[0].source).label)
         if contribution_figures
         else source_label
     )
@@ -427,7 +435,7 @@ def _get_comparability_warning_for_location(
 ) -> str:
     """Return Japan dual-map warning text, or empty for other locations."""
     if location == EconomicDataLocationChoices.JP:
-        return _JP_DUAL_CLASSIFICATION_WARNING
+        return INDUSTRY_PROFITABILITY_JP_DUAL_CLASSIFICATION_WARNING
     return ""
 
 
@@ -445,13 +453,19 @@ def _get_industry_profitability_panel_payload(
     unit_label: str,
 ) -> IndustryProfitabilityPanel:
     """Assemble the front payload for one industry profitability card."""
-    survey_classification = IndustryClassificationChoices(
-        INDUSTRY_CLASSIFICATION_BY_LOCATION[location].value
+    survey_classification: IndustryClassificationChoices = (
+        IndustryClassificationChoices(
+            value=INDUSTRY_CLASSIFICATION_BY_LOCATION[location].value,
+        )
     )
-    contribution_classification = IndustryClassificationChoices(
-        INDUSTRY_CONTRIBUTION_CLASSIFICATION_BY_LOCATION[location].value
+    contribution_classification: IndustryClassificationChoices = (
+        IndustryClassificationChoices(
+            value=INDUSTRY_CONTRIBUTION_CLASSIFICATION_BY_LOCATION[location].value,
+        )
     )
-    chart_titles = _get_profitability_chart_titles(rank_by)
+    chart_titles: _ProfitabilityChartTitles = _get_profitability_chart_titles(
+        rank_by=rank_by
+    )
     return IndustryProfitabilityPanel(
         category=str(EconomicDataCategoryChoices.BUSINESS.label),
         panel_id="industry-profitability",
@@ -481,7 +495,48 @@ def _get_industry_profitability_panel_payload(
                 "contribution_source_label"
             ],
         ),
-        comparability_warning=_get_comparability_warning_for_location(location),
+        comparability_warning=_get_comparability_warning_for_location(
+            location=location
+        ),
+    )
+
+
+class _IndustryProfitabilityLineAndBarPoints(NamedTuple):
+    """Line and bar chart points for one profitability panel."""
+
+    line_points: list[IndustryProfitabilityPoint]
+    bar_points: list[IndustryProfitabilityPoint]
+
+
+def _list_line_and_bar_chart_points_for_panel(
+    *,
+    ranking_observations: list[IndustryProfitabilityObservation],
+    effective_as_of_year: int,
+    line_top_n: int,
+    bar_top_n: int,
+    period_window: ChartPeriodWindow,
+    unit_label: str,
+    rank_by: IndustryProfitabilityRankBy,
+) -> _IndustryProfitabilityLineAndBarPoints:
+    """Return line and bar chart points for one profitability panel."""
+    line_data: list[IndustryProfitabilityPoint] = _list_line_chart_points(
+        observations=ranking_observations,
+        as_of_year=effective_as_of_year,
+        line_top_n=line_top_n,
+        period_window=period_window,
+        unit_label=unit_label,
+        rank_by=rank_by,
+    )
+    bar_data: list[IndustryProfitabilityPoint] = _list_bar_chart_points(
+        observations=ranking_observations,
+        as_of_year=effective_as_of_year,
+        bar_top_n=bar_top_n,
+        unit_label=unit_label,
+        rank_by=rank_by,
+    )
+    return _IndustryProfitabilityLineAndBarPoints(
+        line_points=line_data,
+        bar_points=bar_data,
     )
 
 
@@ -497,37 +552,45 @@ def _get_industry_profitability_panel(
     """Return line + bar panels for one single-region charts location."""
     if location not in INDUSTRY_CLASSIFICATION_BY_LOCATION:
         return None
-    industry_profitability = _get_industry_profitability(location)
-    ranking_observations = _get_observations_for_rank_by(
-        industry_profitability, rank_by
+    industry_profitability: _IndustryProfitability = _get_industry_profitability(
+        location=location
+    )
+    ranking_observations: list[IndustryProfitabilityObservation] = (
+        _get_observations_for_rank_by(
+            industry_profitability=industry_profitability, rank_by=rank_by
+        )
     )
     if not ranking_observations and not industry_profitability["observations"]:
         return None
-    available_years = _list_available_years(
-        ranking_observations
-    ) or _list_available_years(industry_profitability["observations"])
+    available_years: list[int] = _list_available_years(
+        observations=ranking_observations
+    ) or _list_available_years(observations=industry_profitability["observations"])
     if not available_years:
         return None
-    effective_as_of_year = _get_effective_as_of_year(available_years, as_of_year)
-    line_top_n_at_least_one = max(1, line_top_n)
-    bar_top_n_at_least_one = max(1, bar_top_n)
-    unit_label = _format_profitability_value_axis_label(location, rank_by)
-    line_data = _list_line_chart_points(
-        ranking_observations,
-        as_of_year=effective_as_of_year,
-        line_top_n=line_top_n_at_least_one,
-        period_window=period_window,
-        unit_label=unit_label,
-        rank_by=rank_by,
+    effective_as_of_year: int = _get_effective_as_of_year(
+        available_years=available_years, as_of_year=as_of_year
     )
-    bar_data = _list_bar_chart_points(
-        ranking_observations,
-        as_of_year=effective_as_of_year,
-        bar_top_n=bar_top_n_at_least_one,
-        unit_label=unit_label,
-        rank_by=rank_by,
+    line_top_n_at_least_one: int = max(1, line_top_n)
+    bar_top_n_at_least_one: int = max(1, bar_top_n)
+    unit_label: str = _format_profitability_value_axis_label(
+        location=location, rank_by=rank_by
     )
-    if not line_data and not bar_data and not industry_profitability["observations"]:
+    chart_points: _IndustryProfitabilityLineAndBarPoints = (
+        _list_line_and_bar_chart_points_for_panel(
+            ranking_observations=ranking_observations,
+            effective_as_of_year=effective_as_of_year,
+            line_top_n=line_top_n_at_least_one,
+            bar_top_n=bar_top_n_at_least_one,
+            period_window=period_window,
+            unit_label=unit_label,
+            rank_by=rank_by,
+        )
+    )
+    if (
+        not chart_points.line_points
+        and not chart_points.bar_points
+        and not industry_profitability["observations"]
+    ):
         return None
     return _get_industry_profitability_panel_payload(
         location=location,
@@ -537,8 +600,8 @@ def _get_industry_profitability_panel(
         available_years=available_years,
         line_top_n=line_top_n_at_least_one,
         bar_top_n=bar_top_n_at_least_one,
-        line_data=line_data,
-        bar_data=bar_data,
+        line_data=chart_points.line_points,
+        bar_data=chart_points.bar_points,
         unit_label=unit_label,
     )
 
@@ -553,11 +616,14 @@ def get_industry_profitability_panels(
     bar_top_n: int = INDUSTRY_PROFITABILITY_DEFAULT_BAR_TOP_N,
     rank_by: IndustryProfitabilityRankBy = IndustryProfitabilityRankBy.TURNOVER,
 ) -> list[IndustryProfitabilityPanel]:
-    """Return industry profitability panels for the charts page (none on Cross-Region)."""
+    """
+    Return industry profitability panels for the charts page (none on
+    Cross-Region).
+    """
     if cross_region or location is None:
         return []
-    panel = _get_industry_profitability_panel(
-        location,
+    panel: IndustryProfitabilityPanel | None = _get_industry_profitability_panel(
+        location=location,
         period_window=period_window,
         as_of_year=as_of_year,
         line_top_n=line_top_n,

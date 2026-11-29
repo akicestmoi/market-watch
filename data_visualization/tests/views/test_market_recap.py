@@ -6,7 +6,14 @@ from datetime import date
 from django.test import Client, TestCase
 from freezegun import freeze_time
 
+from core.testing import DjangoTemplateTestResponse
 from data_visualization.services.config import FX_MATRIX_ORDER
+from data_visualization.services.market_recap.prices import (
+    DisplayData,
+    FxMatrixEntry,
+    _DisplayAsset,
+    _DisplayAssetbyLocation,
+)
 from market_overview.models.common import LocationChoices
 from market_overview.models.market_prices import (
     AssetClassChoices,
@@ -16,18 +23,24 @@ from market_overview.models.market_prices import (
 )
 
 
-@freeze_time("2025-12-16")
+def _require_context_str(context_value: object | None) -> str:
+    """Return a template context value that must be a JSON string."""
+    assert isinstance(context_value, str)
+    return context_value
+
+
+@freeze_time(time_to_freeze="2025-12-16")
 class TestMarketRecapView(TestCase):
     """Test cases for market_recap_view."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Set up test fixtures."""
-        self.client = Client()
-        self.base_url = "/market-recap/"
-        self.reference_date = date(2025, 12, 15)
-        self.previous_date = date(2025, 12, 12)
+        self.client: Client = Client()
+        self.base_url: str = "/market-recap/"
+        self.reference_date: date = date(year=2025, month=12, day=15)
+        self.previous_date: date = date(year=2025, month=12, day=12)
 
-        self.asset = AssetModel.objects.create(
+        self.asset: AssetModel = AssetModel.objects.create(
             short_name="TEST",
             full_name="Test Asset",
             asset_id=1,
@@ -35,28 +48,30 @@ class TestMarketRecapView(TestCase):
             asset_type=AssetTypeChoices.EQUITY_INDEX,
             location=LocationChoices.US,
         )
-        self.reference_price = MarketPriceModel.objects.create(
+        self.reference_price: MarketPriceModel = MarketPriceModel.objects.create(
             asset=self.asset,
             date=self.reference_date,
             price=100.0,
         )
-        self.previous_price = MarketPriceModel.objects.create(
+        self.previous_price: MarketPriceModel = MarketPriceModel.objects.create(
             asset=self.asset,
             date=self.previous_date,
             price=90.0,
         )
 
-    def test_market_recap_view_success(self):
+    def test_market_recap_view_success(self) -> None:
         """
         GIVEN valid reference and previous dates with market prices
         WHEN accessing market recap view
         THEN the view renders successfully with market data
         """
-        params = {
+        params: dict[str, str] = {
             "reference_date": self.reference_date.isoformat(),
             "previous_date": self.previous_date.isoformat(),
         }
-        response = self.client.get(self.base_url, params)
+        response: DjangoTemplateTestResponse = self.client.get(
+            path=self.base_url, data=params
+        )
         assert response.status_code == 200
         assert "upcoming_weeks" not in response.context
         assert {
@@ -75,26 +90,26 @@ class TestMarketRecapView(TestCase):
         } == {
             "day_events_by_location": [],
             "data_to_display": [
-                {
-                    "asset_class": "Stocks",
-                    "locations": [
-                        {
-                            "location": "North America",
-                            "assets": [
-                                {
-                                    "country": "US",
-                                    "asset": "TEST",
-                                    "name": "Test Asset",
-                                    "maturity": None,
-                                    "price": 100.0,
-                                    "previous_price": 90.0,
-                                    "price_change": 10.0,
-                                    "price_change_pct": 11.111111111111116,
-                                }
+                DisplayData(
+                    asset_class="Stocks",
+                    locations=[
+                        _DisplayAssetbyLocation(
+                            location="North America",
+                            assets=[
+                                _DisplayAsset(
+                                    country=LocationChoices.US,
+                                    asset="TEST",
+                                    name="Test Asset",
+                                    maturity=None,
+                                    price=100.0,
+                                    previous_price=90.0,
+                                    price_change=10.0,
+                                    price_change_pct=11.111111111111116,
+                                )
                             ],
-                        }
+                        )
                     ],
-                }
+                )
             ],
             "left_asset_classes": [
                 "Stocks",
@@ -109,52 +124,52 @@ class TestMarketRecapView(TestCase):
             "default_reference_date": self.reference_date.isoformat(),
             "default_previous_date": self.previous_date.isoformat(),
             "fx_matrix": [
-                {
-                    "EUR": 0.0,
-                    "USD": 0.0,
-                    "GBP": 0.0,
-                    "JPY": 0.0,
-                    "CHF": 0.0,
-                    "AUD": 0.0,
-                    "CNY": 0.0,
-                    "currency": currency,
-                }
+                FxMatrixEntry(
+                    currency=currency,
+                    EUR=0.0,
+                    USD=0.0,
+                    GBP=0.0,
+                    JPY=0.0,
+                    CHF=0.0,
+                    AUD=0.0,
+                    CNY=0.0,
+                )
                 for currency in FX_MATRIX_ORDER
             ],
         }
 
-    def test_market_recap_view_default_dates(self):
+    def test_market_recap_view_default_dates(self) -> None:
         """
         GIVEN no date parameters
         WHEN accessing market recap view
         THEN default dates are used
         """
-        response = self.client.get(self.base_url)
+        response: DjangoTemplateTestResponse = self.client.get(path=self.base_url)
 
         assert response.status_code == 200
-        default_reference_date = date(2025, 12, 15)
-        default_previous_date = date(2025, 12, 12)
+        default_reference_date: date = date(year=2025, month=12, day=15)
+        default_previous_date: date = date(year=2025, month=12, day=12)
         assert response.context.get("data_to_display") == [
-            {
-                "asset_class": "Stocks",
-                "locations": [
-                    {
-                        "location": "North America",
-                        "assets": [
-                            {
-                                "country": "US",
-                                "asset": "TEST",
-                                "name": "Test Asset",
-                                "maturity": None,
-                                "price": 100.0,
-                                "previous_price": 90.0,
-                                "price_change": 10.0,
-                                "price_change_pct": 11.111111111111116,
-                            }
+            DisplayData(
+                asset_class="Stocks",
+                locations=[
+                    _DisplayAssetbyLocation(
+                        location="North America",
+                        assets=[
+                            _DisplayAsset(
+                                country=LocationChoices.US,
+                                asset="TEST",
+                                name="Test Asset",
+                                maturity=None,
+                                price=100.0,
+                                previous_price=90.0,
+                                price_change=10.0,
+                                price_change_pct=11.111111111111116,
+                            )
                         ],
-                    }
+                    )
                 ],
-            }
+            )
         ]
         assert response.context.get("left_asset_classes") == [
             "Stocks",
@@ -179,56 +194,58 @@ class TestMarketRecapView(TestCase):
             == default_previous_date.isoformat()
         )
         assert response.context.get("fx_matrix") == [
-            {
-                "EUR": 0.0,
-                "USD": 0.0,
-                "GBP": 0.0,
-                "JPY": 0.0,
-                "CHF": 0.0,
-                "AUD": 0.0,
-                "CNY": 0.0,
-                "currency": currency,
-            }
+            FxMatrixEntry(
+                currency=currency,
+                EUR=0.0,
+                USD=0.0,
+                GBP=0.0,
+                JPY=0.0,
+                CHF=0.0,
+                AUD=0.0,
+                CNY=0.0,
+            )
             for currency in FX_MATRIX_ORDER
         ]
 
-    def test_market_recap_view_future_reference_date(self):
+    def test_market_recap_view_future_reference_date(self) -> None:
         """
         GIVEN a reference date in the future
         WHEN accessing market recap view
         THEN an error message is displayed
         """
-        future_date = date(2025, 12, 17)
-        params = {
+        future_date: date = date(year=2025, month=12, day=17)
+        params: dict[str, str] = {
             "reference_date": future_date.isoformat(),
             "previous_date": self.previous_date.isoformat(),
         }
-        response = self.client.get(self.base_url, params)
+        response: DjangoTemplateTestResponse = self.client.get(
+            path=self.base_url, data=params
+        )
 
         assert response.status_code == 200
-        default_reference_date = date(2025, 12, 15)
-        default_previous_date = date(2025, 12, 12)
+        default_reference_date: date = date(year=2025, month=12, day=15)
+        default_previous_date: date = date(year=2025, month=12, day=12)
         assert response.context.get("data_to_display") == [
-            {
-                "asset_class": "Stocks",
-                "locations": [
-                    {
-                        "assets": [
-                            {
-                                "asset": "TEST",
-                                "country": "US",
-                                "maturity": None,
-                                "name": "Test Asset",
-                                "previous_price": 90.0,
-                                "price": None,
-                                "price_change": None,
-                                "price_change_pct": None,
-                            },
+            DisplayData(
+                asset_class="Stocks",
+                locations=[
+                    _DisplayAssetbyLocation(
+                        location="North America",
+                        assets=[
+                            _DisplayAsset(
+                                country=LocationChoices.US,
+                                asset="TEST",
+                                name="Test Asset",
+                                maturity=None,
+                                price=None,
+                                previous_price=90.0,
+                                price_change=None,
+                                price_change_pct=None,
+                            ),
                         ],
-                        "location": "North America",
-                    },
+                    ),
                 ],
-            },
+            ),
         ]
         assert response.context.get("left_asset_classes") == [
             "Stocks",
@@ -249,55 +266,57 @@ class TestMarketRecapView(TestCase):
             == default_previous_date.isoformat()
         )
         assert response.context.get("fx_matrix") == [
-            {
-                "EUR": 0.0,
-                "USD": 0.0,
-                "GBP": 0.0,
-                "JPY": 0.0,
-                "CHF": 0.0,
-                "AUD": 0.0,
-                "CNY": 0.0,
-                "currency": currency,
-            }
+            FxMatrixEntry(
+                currency=currency,
+                EUR=0.0,
+                USD=0.0,
+                GBP=0.0,
+                JPY=0.0,
+                CHF=0.0,
+                AUD=0.0,
+                CNY=0.0,
+            )
             for currency in FX_MATRIX_ORDER
         ]
 
-    def test_market_recap_view_reference_date_before_previous(self):
+    def test_market_recap_view_reference_date_before_previous(self) -> None:
         """
         GIVEN a reference date before the previous date
         WHEN accessing market recap view
         THEN an error message is displayed
         """
-        params = {
+        params: dict[str, str] = {
             "reference_date": self.previous_date.isoformat(),
             "previous_date": self.reference_date.isoformat(),
         }
-        response = self.client.get(self.base_url, params)
+        response: DjangoTemplateTestResponse = self.client.get(
+            path=self.base_url, data=params
+        )
 
         assert response.status_code == 200
-        default_reference_date = date(2025, 12, 15)
-        default_previous_date = date(2025, 12, 12)
+        default_reference_date: date = date(year=2025, month=12, day=15)
+        default_previous_date: date = date(year=2025, month=12, day=12)
         assert response.context.get("data_to_display") == [
-            {
-                "asset_class": "Stocks",
-                "locations": [
-                    {
-                        "assets": [
-                            {
-                                "asset": "TEST",
-                                "country": "US",
-                                "maturity": None,
-                                "name": "Test Asset",
-                                "previous_price": 100.0,
-                                "price": 90.0,
-                                "price_change": -10.0,
-                                "price_change_pct": -9.999999999999998,
-                            },
+            DisplayData(
+                asset_class="Stocks",
+                locations=[
+                    _DisplayAssetbyLocation(
+                        location="North America",
+                        assets=[
+                            _DisplayAsset(
+                                country=LocationChoices.US,
+                                asset="TEST",
+                                name="Test Asset",
+                                maturity=None,
+                                price=90.0,
+                                previous_price=100.0,
+                                price_change=-10.0,
+                                price_change_pct=-9.999999999999998,
+                            ),
                         ],
-                        "location": "North America",
-                    },
+                    ),
                 ],
-            },
+            ),
         ]
         assert response.context.get("left_asset_classes") == [
             "Stocks",
@@ -318,59 +337,63 @@ class TestMarketRecapView(TestCase):
             == default_previous_date.isoformat()
         )
         assert response.context.get("fx_matrix") == [
-            {
-                "EUR": 0.0,
-                "USD": 0.0,
-                "GBP": 0.0,
-                "JPY": 0.0,
-                "CHF": 0.0,
-                "AUD": 0.0,
-                "CNY": 0.0,
-                "currency": currency,
-            }
+            FxMatrixEntry(
+                currency=currency,
+                EUR=0.0,
+                USD=0.0,
+                GBP=0.0,
+                JPY=0.0,
+                CHF=0.0,
+                AUD=0.0,
+                CNY=0.0,
+            )
             for currency in FX_MATRIX_ORDER
         ]
-        error_messages = response.context.get("error_messages")
-        assert error_messages is not None
-        assert json.loads(error_messages) == {
-            "previous_date": f"Reference date {self.previous_date} must be greater than the previous date {self.reference_date}."
+        assert json.loads(
+            s=_require_context_str(context_value=response.context.get("error_messages"))
+        ) == {
+            "previous_date": f"Reference date {
+                self.previous_date
+            } must be greater than the previous date {self.reference_date}."
         }
 
-    def test_market_recap_view_no_reference_data(self):
+    def test_market_recap_view_no_reference_data(self) -> None:
         """
         GIVEN a reference date with no market prices
         WHEN accessing market recap view
         THEN an error message is displayed
         """
         self.reference_price.delete()
-        params = {
+        params: dict[str, str] = {
             "reference_date": self.reference_date.isoformat(),
             "previous_date": self.previous_date.isoformat(),
         }
-        response = self.client.get(self.base_url, params)
+        response: DjangoTemplateTestResponse = self.client.get(
+            path=self.base_url, data=params
+        )
 
         assert response.status_code == 200
         assert response.context.get("data_to_display") == [
-            {
-                "asset_class": "Stocks",
-                "locations": [
-                    {
-                        "assets": [
-                            {
-                                "asset": "TEST",
-                                "country": "US",
-                                "maturity": None,
-                                "name": "Test Asset",
-                                "previous_price": 90.0,
-                                "price": None,
-                                "price_change": None,
-                                "price_change_pct": None,
-                            },
+            DisplayData(
+                asset_class="Stocks",
+                locations=[
+                    _DisplayAssetbyLocation(
+                        location="North America",
+                        assets=[
+                            _DisplayAsset(
+                                country=LocationChoices.US,
+                                asset="TEST",
+                                name="Test Asset",
+                                maturity=None,
+                                price=None,
+                                previous_price=90.0,
+                                price_change=None,
+                                price_change_pct=None,
+                            ),
                         ],
-                        "location": "North America",
-                    },
+                    ),
                 ],
-            },
+            ),
         ]
         assert response.context.get("left_asset_classes") == [
             "Stocks",
@@ -391,59 +414,63 @@ class TestMarketRecapView(TestCase):
             == self.previous_date.isoformat()
         )
         assert response.context.get("fx_matrix") == [
-            {
-                "EUR": 0.0,
-                "USD": 0.0,
-                "GBP": 0.0,
-                "JPY": 0.0,
-                "CHF": 0.0,
-                "AUD": 0.0,
-                "CNY": 0.0,
-                "currency": currency,
-            }
+            FxMatrixEntry(
+                currency=currency,
+                EUR=0.0,
+                USD=0.0,
+                GBP=0.0,
+                JPY=0.0,
+                CHF=0.0,
+                AUD=0.0,
+                CNY=0.0,
+            )
             for currency in FX_MATRIX_ORDER
         ]
-        error_messages = response.context.get("error_messages")
-        assert error_messages is not None
-        assert json.loads(error_messages) == {
-            "reference_market_prices": f"No data found for reference date {self.reference_date}."
+        assert json.loads(
+            s=_require_context_str(context_value=response.context.get("error_messages"))
+        ) == {
+            "reference_market_prices": f"No data found for reference date {
+                self.reference_date
+            }."
         }
 
-    def test_market_recap_view_no_previous_data(self):
+    def test_market_recap_view_no_previous_data(self) -> None:
         """
         GIVEN a previous date with no market prices
         WHEN accessing market recap view
         THEN reference data is displayed with None for previous fields
         """
         self.previous_price.delete()
-        params = {
+        params: dict[str, str] = {
             "reference_date": self.reference_date.isoformat(),
             "previous_date": self.previous_date.isoformat(),
         }
-        response = self.client.get(self.base_url, params)
+        response: DjangoTemplateTestResponse = self.client.get(
+            path=self.base_url, data=params
+        )
 
         assert response.status_code == 200
         assert response.context.get("data_to_display") == [
-            {
-                "asset_class": "Stocks",
-                "locations": [
-                    {
-                        "location": "North America",
-                        "assets": [
-                            {
-                                "country": "US",
-                                "asset": "TEST",
-                                "name": "Test Asset",
-                                "maturity": None,
-                                "price": 100.0,
-                                "previous_price": None,
-                                "price_change": None,
-                                "price_change_pct": None,
-                            }
+            DisplayData(
+                asset_class="Stocks",
+                locations=[
+                    _DisplayAssetbyLocation(
+                        location="North America",
+                        assets=[
+                            _DisplayAsset(
+                                country=LocationChoices.US,
+                                asset="TEST",
+                                name="Test Asset",
+                                maturity=None,
+                                price=100.0,
+                                previous_price=None,
+                                price_change=None,
+                                price_change_pct=None,
+                            )
                         ],
-                    }
+                    )
                 ],
-            }
+            )
         ]
         assert response.context.get("left_asset_classes") == [
             "Stocks",
@@ -464,31 +491,33 @@ class TestMarketRecapView(TestCase):
             == self.previous_date.isoformat()
         )
         assert response.context.get("fx_matrix") == [
-            {
-                "EUR": 0.0,
-                "USD": 0.0,
-                "GBP": 0.0,
-                "JPY": 0.0,
-                "CHF": 0.0,
-                "AUD": 0.0,
-                "CNY": 0.0,
-                "currency": currency,
-            }
+            FxMatrixEntry(
+                currency=currency,
+                EUR=0.0,
+                USD=0.0,
+                GBP=0.0,
+                JPY=0.0,
+                CHF=0.0,
+                AUD=0.0,
+                CNY=0.0,
+            )
             for currency in FX_MATRIX_ORDER
         ]
-        error_messages = response.context.get("error_messages")
-        assert error_messages is not None
-        assert json.loads(error_messages) == {
-            "previous_market_prices": f"No data found for reference date {self.previous_date}."
+        assert json.loads(
+            s=_require_context_str(context_value=response.context.get("error_messages"))
+        ) == {
+            "previous_market_prices": f"No data found for reference date {
+                self.previous_date
+            }."
         }
 
-    def test_market_recap_view_some_assets_no_reference_data(self):
+    def test_market_recap_view_some_assets_no_reference_data(self) -> None:
         """
         GIVEN some assets have reference data and some don't
         WHEN accessing market recap view
         THEN all assets are correctly displayed
         """
-        asset2 = AssetModel.objects.create(
+        asset2: AssetModel = AssetModel.objects.create(
             short_name="TEST2",
             full_name="Test Asset 2",
             asset_id=2,
@@ -502,44 +531,46 @@ class TestMarketRecapView(TestCase):
             price=85.0,
         )
 
-        params = {
+        params: dict[str, str] = {
             "reference_date": self.reference_date.isoformat(),
             "previous_date": self.previous_date.isoformat(),
         }
-        response = self.client.get(self.base_url, params)
+        response: DjangoTemplateTestResponse = self.client.get(
+            path=self.base_url, data=params
+        )
 
         assert response.status_code == 200
         assert response.context.get("data_to_display") == [
-            {
-                "asset_class": "Stocks",
-                "locations": [
-                    {
-                        "location": "North America",
-                        "assets": [
-                            {
-                                "country": "US",
-                                "asset": "TEST",
-                                "name": "Test Asset",
-                                "maturity": None,
-                                "price": 100.0,
-                                "previous_price": 90.0,
-                                "price_change": 10.0,
-                                "price_change_pct": 11.111111111111116,
-                            },
-                            {
-                                "country": "US",
-                                "asset": "TEST2",
-                                "name": "Test Asset 2",
-                                "maturity": None,
-                                "price": None,
-                                "previous_price": 85.0,
-                                "price_change": None,
-                                "price_change_pct": None,
-                            },
+            DisplayData(
+                asset_class="Stocks",
+                locations=[
+                    _DisplayAssetbyLocation(
+                        location="North America",
+                        assets=[
+                            _DisplayAsset(
+                                country=LocationChoices.US,
+                                asset="TEST",
+                                name="Test Asset",
+                                maturity=None,
+                                price=100.0,
+                                previous_price=90.0,
+                                price_change=10.0,
+                                price_change_pct=11.111111111111116,
+                            ),
+                            _DisplayAsset(
+                                country=LocationChoices.US,
+                                asset="TEST2",
+                                name="Test Asset 2",
+                                maturity=None,
+                                price=None,
+                                previous_price=85.0,
+                                price_change=None,
+                                price_change_pct=None,
+                            ),
                         ],
-                    }
+                    )
                 ],
-            }
+            )
         ]
         assert response.context.get("left_asset_classes") == [
             "Stocks",
@@ -560,26 +591,26 @@ class TestMarketRecapView(TestCase):
             == self.previous_date.isoformat()
         )
         assert response.context.get("fx_matrix") == [
-            {
-                "EUR": 0.0,
-                "USD": 0.0,
-                "GBP": 0.0,
-                "JPY": 0.0,
-                "CHF": 0.0,
-                "AUD": 0.0,
-                "CNY": 0.0,
-                "currency": currency,
-            }
+            FxMatrixEntry(
+                currency=currency,
+                EUR=0.0,
+                USD=0.0,
+                GBP=0.0,
+                JPY=0.0,
+                CHF=0.0,
+                AUD=0.0,
+                CNY=0.0,
+            )
             for currency in FX_MATRIX_ORDER
         ]
 
-    def test_market_recap_view_some_assets_no_previous_data(self):
+    def test_market_recap_view_some_assets_no_previous_data(self) -> None:
         """
         GIVEN some assets have previous data and some don't
         WHEN accessing market recap view
         THEN assets without previous data show with None for previous fields
         """
-        asset2 = AssetModel.objects.create(
+        asset2: AssetModel = AssetModel.objects.create(
             short_name="TEST2",
             full_name="Test Asset 2",
             asset_id=2,
@@ -593,44 +624,46 @@ class TestMarketRecapView(TestCase):
             price=95.0,
         )
 
-        params = {
+        params: dict[str, str] = {
             "reference_date": self.reference_date.isoformat(),
             "previous_date": self.previous_date.isoformat(),
         }
-        response = self.client.get(self.base_url, params)
+        response: DjangoTemplateTestResponse = self.client.get(
+            path=self.base_url, data=params
+        )
 
         assert response.status_code == 200
         assert response.context.get("data_to_display") == [
-            {
-                "asset_class": "Stocks",
-                "locations": [
-                    {
-                        "location": "North America",
-                        "assets": [
-                            {
-                                "country": "US",
-                                "asset": "TEST",
-                                "name": "Test Asset",
-                                "maturity": None,
-                                "price": 100.0,
-                                "previous_price": 90.0,
-                                "price_change": 10.0,
-                                "price_change_pct": 11.111111111111116,
-                            },
-                            {
-                                "country": "US",
-                                "asset": "TEST2",
-                                "name": "Test Asset 2",
-                                "maturity": None,
-                                "price": 95.0,
-                                "previous_price": None,
-                                "price_change": None,
-                                "price_change_pct": None,
-                            },
+            DisplayData(
+                asset_class="Stocks",
+                locations=[
+                    _DisplayAssetbyLocation(
+                        location="North America",
+                        assets=[
+                            _DisplayAsset(
+                                country=LocationChoices.US,
+                                asset="TEST",
+                                name="Test Asset",
+                                maturity=None,
+                                price=100.0,
+                                previous_price=90.0,
+                                price_change=10.0,
+                                price_change_pct=11.111111111111116,
+                            ),
+                            _DisplayAsset(
+                                country=LocationChoices.US,
+                                asset="TEST2",
+                                name="Test Asset 2",
+                                maturity=None,
+                                price=95.0,
+                                previous_price=None,
+                                price_change=None,
+                                price_change_pct=None,
+                            ),
                         ],
-                    }
+                    )
                 ],
-            }
+            )
         ]
         assert response.context.get("left_asset_classes") == [
             "Stocks",
@@ -651,15 +684,15 @@ class TestMarketRecapView(TestCase):
             == self.previous_date.isoformat()
         )
         assert response.context.get("fx_matrix") == [
-            {
-                "EUR": 0.0,
-                "USD": 0.0,
-                "GBP": 0.0,
-                "JPY": 0.0,
-                "CHF": 0.0,
-                "AUD": 0.0,
-                "CNY": 0.0,
-                "currency": currency,
-            }
+            FxMatrixEntry(
+                currency=currency,
+                EUR=0.0,
+                USD=0.0,
+                GBP=0.0,
+                JPY=0.0,
+                CHF=0.0,
+                AUD=0.0,
+                CNY=0.0,
+            )
             for currency in FX_MATRIX_ORDER
         ]

@@ -1,17 +1,18 @@
 """Tests for analysis_cache_views."""
 
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
-from django.test import Client, TestCase
+from rest_framework.response import Response
+from rest_framework.test import APITestCase
 
 from market_analysis.llm.config import PROMPT_VERSION
 
 
-class GetArticleAnalysisCacheViewTests(TestCase):
+class GetArticleAnalysisCacheViewTests(APITestCase):
     """Tests for the article analysis cache GET API."""
 
-    @patch("market_analysis.views.analysis_cache.list_cached_analyses")
-    def test_get_article_cache_endpoint(self, mock_list):
+    @patch(target="market_analysis.views.analysis_cache.list_cached_analyses")
+    def test_get_article_cache_endpoint(self, mock_list: MagicMock) -> None:
         """
         GIVEN list_cached_analyses returns an empty cache payload
         WHEN GET /analysis/article-cache is called with a reporting_date
@@ -24,8 +25,8 @@ class GetArticleAnalysisCacheViewTests(TestCase):
             "count": 0,
             "items": [],
         }
-        response = Client().get(
-            "/analysis/article-cache", {"reporting_date": "2025-12-12"}
+        response: Response = self.client.get(
+            path="/analysis/article-cache", data={"reporting_date": "2025-12-12"}
         )
         assert response.status_code == 200
         assert response.json()["reporting_date"] == "2025-12-12"

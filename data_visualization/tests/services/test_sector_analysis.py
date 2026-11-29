@@ -8,6 +8,7 @@ from django.test import TestCase
 from data_visualization.services.sector_analysis import (
     SectorAnalysisPageData,
     _get_sector_day_slices_from_subsector_moves,
+    _SectorDaySlice,
     get_sector_analysis_page_data,
 )
 from market_overview.models.common import EquityIndexChoices, LocationChoices
@@ -69,9 +70,9 @@ def _get_technology_and_energy_subsector_moves() -> list[SubsectorDailyMove]:
 def _create_technology_and_energy_moves() -> None:
     """Store oil and software subsector moves for the US page fixture."""
     IndexSubsectorDailyMoveModel.objects.bulk_create(
-        [
+        objs=[
             IndexSubsectorDailyMoveModel(
-                date=date(2026, 11, 19),
+                date=date(year=2026, month=11, day=19),
                 equity_index=EquityIndexChoices.SPX.value,
                 sector="Technology",
                 subsector="Software",
@@ -81,7 +82,7 @@ def _create_technology_and_energy_moves() -> None:
                 top_movers=[_get_software_top_mover()],
             ),
             IndexSubsectorDailyMoveModel(
-                date=date(2026, 11, 19),
+                date=date(year=2026, month=11, day=19),
                 equity_index=EquityIndexChoices.SPX.value,
                 sector="Energy",
                 subsector="Oil",
@@ -90,7 +91,7 @@ def _create_technology_and_energy_moves() -> None:
                 contribution=-0.3,
                 top_movers=[_get_oil_top_mover()],
             ),
-        ]
+        ],
     )
 
 
@@ -147,23 +148,23 @@ def _get_expected_page_with_biggest_contributor() -> SectorAnalysisPageData:
 class TestSectorDaySlices(TestCase):
     """Test cases for deriving sector slices from subsector moves."""
 
-    def test_get_sector_day_slices_from_subsector_moves(self):
+    def test_get_sector_day_slices_from_subsector_moves(self) -> None:
         """
         GIVEN two subsector moves in the same sector
         WHEN sector slices are derived
         THEN the sector weight, return, and contribution are set
         """
-        result = _get_sector_day_slices_from_subsector_moves(
-            _get_technology_and_energy_subsector_moves()
+        result: list[_SectorDaySlice] = _get_sector_day_slices_from_subsector_moves(
+            subsector_moves=_get_technology_and_energy_subsector_moves()
         )
 
         assert result == [
-            {
-                "name": "Technology",
-                "weight": 50.0,
-                "daily_return": 0.2,
-                "contribution": 0.1,
-            }
+            _SectorDaySlice(
+                name="Technology",
+                weight=50.0,
+                daily_return=0.2,
+                contribution=0.1,
+            )
         ]
 
 
@@ -171,21 +172,21 @@ class TestGetSectorAnalysisPageData(TestCase):
     """Test cases for 'get_sector_analysis_page_data'."""
 
     @patch(
-        "data_visualization.services.sector_analysis."
+        target="data_visualization.services.sector_analysis."
         "list_earnings_watchlist_companies_for_location"
     )
     @patch(
-        "data_visualization.services.sector_analysis.set_cached_sector_analysis_page"
+        target="data_visualization.services.sector_analysis.set_cached_sector_analysis_page"
     )
     @patch(
-        "data_visualization.services.sector_analysis.get_cached_sector_analysis_page"
+        target="data_visualization.services.sector_analysis.get_cached_sector_analysis_page"
     )
     def test_get_sector_analysis_page_data_empty(
         self,
         mock_get_cached_sector_analysis_page: Mock,
         mock_set_cached_sector_analysis_page: Mock,
         mock_list_earnings_watchlist_companies_for_location: Mock,
-    ):
+    ) -> None:
         """
         GIVEN no stored subsector moves for the target date
         WHEN get_sector_analysis_page_data is called
@@ -194,9 +195,9 @@ class TestGetSectorAnalysisPageData(TestCase):
         mock_get_cached_sector_analysis_page.return_value = None
         mock_list_earnings_watchlist_companies_for_location.return_value = []
 
-        result = get_sector_analysis_page_data(
-            LocationChoices.US,
-            date(2026, 11, 19),
+        result: SectorAnalysisPageData = get_sector_analysis_page_data(
+            location=LocationChoices.US,
+            as_of=date(year=2026, month=11, day=19),
         )
 
         assert result == SectorAnalysisPageData(
@@ -211,27 +212,27 @@ class TestGetSectorAnalysisPageData(TestCase):
             earnings_card=[],
         )
         mock_set_cached_sector_analysis_page.assert_called_once_with(
-            LocationChoices.US,
-            date(2026, 11, 19),
-            result,
+            location=LocationChoices.US,
+            as_of=date(year=2026, month=11, day=19),
+            payload=result,
         )
 
     @patch(
-        "data_visualization.services.sector_analysis."
+        target="data_visualization.services.sector_analysis."
         "list_earnings_watchlist_companies_for_location"
     )
     @patch(
-        "data_visualization.services.sector_analysis.set_cached_sector_analysis_page"
+        target="data_visualization.services.sector_analysis.set_cached_sector_analysis_page"
     )
     @patch(
-        "data_visualization.services.sector_analysis.get_cached_sector_analysis_page"
+        target="data_visualization.services.sector_analysis.get_cached_sector_analysis_page"
     )
     def test_get_sector_analysis_page_data_selects_biggest_contributor(
         self,
         mock_get_cached_sector_analysis_page: Mock,
         mock_set_cached_sector_analysis_page: Mock,
         mock_list_earnings_watchlist_companies_for_location: Mock,
-    ):
+    ) -> None:
         """
         GIVEN two subsectors with different absolute contributions
         WHEN get_sector_analysis_page_data is called
@@ -241,14 +242,14 @@ class TestGetSectorAnalysisPageData(TestCase):
         mock_list_earnings_watchlist_companies_for_location.return_value = []
         _create_technology_and_energy_moves()
 
-        result = get_sector_analysis_page_data(
-            LocationChoices.US,
-            date(2026, 11, 19),
+        result: SectorAnalysisPageData = get_sector_analysis_page_data(
+            location=LocationChoices.US,
+            as_of=date(year=2026, month=11, day=19),
         )
 
         assert result == _get_expected_page_with_biggest_contributor()
         mock_set_cached_sector_analysis_page.assert_called_once_with(
-            LocationChoices.US,
-            date(2026, 11, 19),
-            result,
+            location=LocationChoices.US,
+            as_of=date(year=2026, month=11, day=19),
+            payload=result,
         )

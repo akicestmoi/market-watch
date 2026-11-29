@@ -5,6 +5,21 @@ services:
       - "6379:6379"
     restart: unless-stopped
 
+  postgres:
+    image: postgres:17-alpine
+    env_file:
+      - ../../.env
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
   webapp:
     build:
       context: ../..
@@ -18,8 +33,14 @@ services:
       - ../../.env
     environment:
       - RUN_COLLECTSTATIC=1
+      - DB_HOST=postgres
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
     depends_on:
-      - redis
+      redis:
+        condition: service_started
+      postgres:
+        condition: service_healthy
     restart: unless-stopped
 
   celery-worker:
@@ -33,9 +54,16 @@ services:
       - ../../.env
     environment:
       - RUN_COLLECTSTATIC=0
+      - DB_HOST=postgres
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
     depends_on:
-      - redis
-      - webapp
+      redis:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      webapp:
+        condition: service_started
     restart: unless-stopped
 
   celery-beat:
@@ -49,9 +77,16 @@ services:
       - ../../.env
     environment:
       - RUN_COLLECTSTATIC=0
+      - DB_HOST=postgres
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
     depends_on:
-      - redis
-      - webapp
+      redis:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      webapp:
+        condition: service_started
     restart: unless-stopped
 
   flower:
@@ -65,10 +100,21 @@ services:
       - ../../.env
     environment:
       - RUN_COLLECTSTATIC=0
+      - DB_HOST=postgres
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
     ports:
       - "5555:5555"
     depends_on:
-      - redis
-      - celery-worker
-      - celery-beat
+      redis:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      celery-worker:
+        condition: service_started
+      celery-beat:
+        condition: service_started
     restart: unless-stopped
+
+volumes:
+  postgres_data:

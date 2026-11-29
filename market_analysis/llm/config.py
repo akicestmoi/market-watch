@@ -7,13 +7,13 @@ import os
 
 from django.conf import settings
 
-PROMPT_VERSION = "market_analysis.v1"
+PROMPT_VERSION: str = "market_analysis.v1"
 
-MAX_ARTICLE_CHARS = 12_000
-MAX_CHAT_HISTORY_MESSAGES = 20
+MAX_ARTICLE_CHARS: int = 12_000
+MAX_CHAT_HISTORY_MESSAGES: int = 20
 
-SKILLS_DIR = "market_analysis/llm/skills"
-INSTRUCTIONS_DIR = "market_analysis/llm/instructions"
+SKILLS_DIR: str = "market_analysis/llm/skills"
+INSTRUCTIONS_DIR: str = "market_analysis/llm/instructions"
 
 
 def is_llm_configured() -> bool:
@@ -23,11 +23,11 @@ def is_llm_configured() -> bool:
 
 def _read_required_markdown(directory: str, name: str) -> str:
     """Read a required markdown file from a directory."""
-    path = os.path.join(directory, name)
+    path: str = os.path.join(directory, name)
     if not os.path.isfile(path):
         raise FileNotFoundError(f"Required markdown file missing: {path}")
-    with open(path, encoding="utf-8") as f:
-        content = f.read().strip()
+    with open(file=path, encoding="utf-8") as f:
+        content: str = f.read().strip()
     if not content:
         raise ValueError(f"Required markdown file is empty: {path}")
     return content
@@ -35,12 +35,12 @@ def _read_required_markdown(directory: str, name: str) -> str:
 
 def load_instruction(name: str) -> str:
     """Load a system-instruction markdown file from 'instructions/'."""
-    return _read_required_markdown(INSTRUCTIONS_DIR, name)
+    return _read_required_markdown(directory=INSTRUCTIONS_DIR, name=name)
 
 
 def format_skills_as_prompt_block() -> str:
     """Always-on market-analysis skill for prompts."""
-    return _read_required_markdown(SKILLS_DIR, "market-analysis.md")
+    return _read_required_markdown(directory=SKILLS_DIR, name="market-analysis.md")
 
 
 def wrap_untrusted_content_safely(text: str) -> str:

@@ -1,6 +1,7 @@
 """HTTP routes for CB data, meetings, STIR prices, and probability matrices."""
 
 from django.urls import path
+from django.urls.resolvers import URLPattern
 
 from .views.central_banks_data import (
     CentralBankDataIngestionView,
@@ -19,24 +20,28 @@ from .views.stir_futures_prices import (
     StirFuturesPriceIngestionView,
 )
 
-urlpatterns = [
-    path("data", ListCentralBankDataView.as_view()),
-    path("data/ingest", CentralBankDataIngestionView.as_view()),
-    path("meeting-dates", GetCentralBankMeetingDatesView.as_view()),
+urlpatterns: list[URLPattern] = [
+    path(route="data", view=ListCentralBankDataView.as_view()),
+    path(route="data/ingest", view=CentralBankDataIngestionView.as_view()),
+    path(route="meeting-dates", view=GetCentralBankMeetingDatesView.as_view()),
     path(
-        "meeting-dates/ingest",
-        CentralBankMeetingDatesIngestionView.as_view(),
+        route="meeting-dates/ingest",
+        view=CentralBankMeetingDatesIngestionView.as_view(),
     ),
-    path("stir-futures", ListStirFuturesPricesView.as_view()),
-    path("stir-futures/ingest", StirFuturesPriceIngestionView.as_view()),
+    path(route="stir-futures", view=ListStirFuturesPricesView.as_view()),
+    path(route="stir-futures/ingest", view=StirFuturesPriceIngestionView.as_view()),
     path(
-        "stir-futures/ingest-estr-pdf",
-        EstrPriceIngestionViaPdfView.as_view(),
+        route="stir-futures/ingest-estr-pdf",
+        view=EstrPriceIngestionViaPdfView.as_view(),
     ),
-    path("stir-futures/bulk-update", BulkUpdateStirFuturesPricesView.as_view()),
     path(
-        "stir-futures/bulk-update-from-csv",
-        CsvBulkUpdateStirFuturesPricesView.as_view(),
+        route="stir-futures/bulk-update", view=BulkUpdateStirFuturesPricesView.as_view()
     ),
-    path("probability-matrix", GetCentralBankProbabilityMatrixView.as_view()),
+    path(
+        route="stir-futures/bulk-update-from-csv",
+        view=CsvBulkUpdateStirFuturesPricesView.as_view(),
+    ),
+    path(
+        route="probability-matrix", view=GetCentralBankProbabilityMatrixView.as_view()
+    ),
 ]

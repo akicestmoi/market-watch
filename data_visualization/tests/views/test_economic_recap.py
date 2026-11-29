@@ -1,12 +1,24 @@
 """Tests for economic recap views."""
 
 import json
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
+from typing import TypedDict
 
 from django.test import Client, TestCase
 from freezegun import freeze_time
 
+from core.testing import DjangoTemplateTestResponse
 from data_visualization.services.cache import bump_economic_display_cache
+from data_visualization.services.economic_recap.table_content.annual_gdp_growth import (
+    EconomicRecapTimeSeriesValue,
+)
+from data_visualization.services.economic_recap.table_content.table_lines import (
+    EconomicRecapItem,
+)
+from data_visualization.services.economic_recap.table_structure import (
+    EconomicRecapCategoryGroup,
+    EconomicRecapSubcategoryGroup,
+)
 from economic_overview.models.common import (
     EconomicDataLocationChoices,
     EconomicDataSourceChoices,
@@ -17,15 +29,42 @@ from economic_overview.models.economic_indicators import (
     EconomicDataSubcategoryChoices,
     EconomicIndicatorInformationModel,
     EconomicPublicationFrequencyChoices,
+    IndicatorDisplayModeChoices,
     IndicatorMeasureTypeChoices,
 )
 from economic_overview.models.publication import PublicationScheduleModel
 
-_EXPECTED_REGIONS = ["US", "FR", "JP"]
-_EXPECTED_LOCATIONS = ["US"]
-_EXPECTED_AS_OF_YEARS = list(range(2025, 2009, -1))
-_EXPECTED_AS_OF_MONTH_CHOICES = [
-    {"value": month, "label": label}
+
+class _EconomicRecapMonthChoice(TypedDict):
+    """One month option in the economic recap as-of dropdown."""
+
+    value: int
+    label: str
+
+
+class _ExpectedAsOfLatestContext(TypedDict):
+    """Default as-of template context for the economic recap page."""
+
+    as_of_years: list[int]
+    as_of_year: int | None
+    as_of_quarter: int | None
+    as_of_month: int | None
+    as_of_month_display: int | None
+    as_of_month_choices: list[_EconomicRecapMonthChoice]
+    as_of_end_date: str | None
+    as_of_query: str
+    as_of_available_years: list[int]
+    as_of_available_quarters: list[int]
+    as_of_available_months: list[int]
+    comparison: str
+    as_of_json: str
+
+
+_EXPECTED_REGIONS: list[str] = ["US", "FR", "JP"]
+_EXPECTED_LOCATIONS: list[str] = ["US"]
+_EXPECTED_AS_OF_YEARS: list[int] = list(range(2025, 2009, -1))
+_EXPECTED_AS_OF_MONTH_CHOICES: list[_EconomicRecapMonthChoice] = [
+    _EconomicRecapMonthChoice(value=month, label=label)
     for month, label in enumerate(
         [
             "Jan",
@@ -44,21 +83,21 @@ _EXPECTED_AS_OF_MONTH_CHOICES = [
         start=1,
     )
 ]
-_EXPECTED_AS_OF_LATEST = {
-    "as_of_years": _EXPECTED_AS_OF_YEARS,
-    "as_of_year": None,
-    "as_of_quarter": None,
-    "as_of_month": None,
-    "as_of_month_display": None,
-    "as_of_month_choices": _EXPECTED_AS_OF_MONTH_CHOICES,
-    "as_of_end_date": None,
-    "as_of_query": "",
-    "as_of_available_years": [2025],
-    "as_of_available_quarters": [],
-    "as_of_available_months": [],
-    "comparison": "Latest",
-    "as_of_json": json.dumps(
-        {
+_EXPECTED_AS_OF_LATEST: _ExpectedAsOfLatestContext = _ExpectedAsOfLatestContext(
+    as_of_years=_EXPECTED_AS_OF_YEARS,
+    as_of_year=None,
+    as_of_quarter=None,
+    as_of_month=None,
+    as_of_month_display=None,
+    as_of_month_choices=_EXPECTED_AS_OF_MONTH_CHOICES,
+    as_of_end_date=None,
+    as_of_query="",
+    as_of_available_years=[2025],
+    as_of_available_quarters=[],
+    as_of_available_months=[],
+    comparison="Latest",
+    as_of_json=json.dumps(
+        obj={
             "year": None,
             "quarter": None,
             "month": None,
@@ -77,111 +116,113 @@ _EXPECTED_AS_OF_LATEST = {
             },
         }
     ),
-}
-_EXPECTED_ECONOMIC_DATA = [
-    {
-        "category": EconomicDataCategoryChoices.MACROECONOMICS,
-        "indicator_row_count": 2,
-        "subcategories": [
-            {
-                "subcategory": EconomicDataSubcategoryChoices.GROWTH,
-                "indicator_row_count": 2,
-                "entries": [
-                    {
-                        "category": EconomicDataCategoryChoices.MACROECONOMICS,
-                        "subcategory": EconomicDataSubcategoryChoices.GROWTH,
-                        "location": EconomicDataLocationChoices.US,
-                        "name": "US Indicator",
-                        "display_name": "US Indicator",
-                        "frequency": EconomicPublicationFrequencyChoices.MONTHLY,
-                        "source": EconomicDataSourceChoices.INSEE,
-                        "technical_name": "us_indicator",
-                        "description": "",
-                        "source_url": "",
-                        "measure_type": IndicatorMeasureTypeChoices.FLOW,
-                        "is_annualized": False,
-                        "is_seasonally_adjusted": True,
-                        "price_basis": None,
-                        "parent_series_label": "",
-                        "expansion_relation": "",
-                        "base_year": None,
-                        "base_unit": None,
-                        "base_currency": None,
-                        "default_mode": "Raw",
-                        "supports_vs_gdp": False,
-                        "current": 115.0,
-                        "previous": 100.0,
-                        "change": 15.0,
-                        "period": "Jul.25",
-                        "time_series": [
-                            {
-                                "period": "Jun.25",
-                                "period_date": "2025-06-15",
-                                "value": 100.0,
-                            },
-                            {
-                                "period": "Jul.25",
-                                "period_date": "2025-07-15",
-                                "value": 115.0,
-                            },
+)
+_EXPECTED_ECONOMIC_DATA: list[EconomicRecapCategoryGroup] = [
+    EconomicRecapCategoryGroup(
+        category=EconomicDataCategoryChoices.MACROECONOMICS,
+        indicator_row_count=2,
+        subcategories=[
+            EconomicRecapSubcategoryGroup(
+                subcategory=EconomicDataSubcategoryChoices.GROWTH,
+                indicator_row_count=2,
+                entries=[
+                    EconomicRecapItem(
+                        category=EconomicDataCategoryChoices.MACROECONOMICS,
+                        subcategory=EconomicDataSubcategoryChoices.GROWTH,
+                        location=EconomicDataLocationChoices.US,
+                        name="US Indicator",
+                        display_name="US Indicator",
+                        frequency=EconomicPublicationFrequencyChoices.MONTHLY,
+                        source=EconomicDataSourceChoices.INSEE,
+                        technical_name="us_indicator",
+                        description="",
+                        source_url="",
+                        measure_type=IndicatorMeasureTypeChoices.FLOW,
+                        is_annualized=False,
+                        is_seasonally_adjusted=True,
+                        price_basis=None,
+                        parent_series_label="",
+                        expansion_relation="",
+                        base_year=None,
+                        base_unit=None,
+                        base_currency=None,
+                        default_mode=IndicatorDisplayModeChoices.RAW,
+                        supports_vs_gdp=False,
+                        current=115.0,
+                        previous=100.0,
+                        change=15.0,
+                        period="Jul.25",
+                        time_series=[
+                            EconomicRecapTimeSeriesValue(
+                                period="Jun.25",
+                                period_date="2025-06-15",
+                                value=100.0,
+                            ),
+                            EconomicRecapTimeSeriesValue(
+                                period="Jul.25",
+                                period_date="2025-07-15",
+                                value=115.0,
+                            ),
                         ],
-                    },
-                    {
-                        "category": EconomicDataCategoryChoices.MACROECONOMICS,
-                        "subcategory": EconomicDataSubcategoryChoices.GROWTH,
-                        "location": EconomicDataLocationChoices.US,
-                        "name": "Second US Indicator",
-                        "display_name": "Second US Indicator",
-                        "frequency": EconomicPublicationFrequencyChoices.MONTHLY,
-                        "source": EconomicDataSourceChoices.INSEE,
-                        "technical_name": "second_us_indicator",
-                        "description": "",
-                        "source_url": "",
-                        "measure_type": IndicatorMeasureTypeChoices.FLOW,
-                        "is_annualized": False,
-                        "is_seasonally_adjusted": True,
-                        "price_basis": None,
-                        "parent_series_label": "",
-                        "expansion_relation": "",
-                        "base_year": None,
-                        "base_unit": None,
-                        "base_currency": None,
-                        "default_mode": "Raw",
-                        "supports_vs_gdp": False,
-                        "current": None,
-                        "previous": None,
-                        "change": None,
-                        "period": None,
-                        "time_series": [],
-                    },
+                    ),
+                    EconomicRecapItem(
+                        category=EconomicDataCategoryChoices.MACROECONOMICS,
+                        subcategory=EconomicDataSubcategoryChoices.GROWTH,
+                        location=EconomicDataLocationChoices.US,
+                        name="Second US Indicator",
+                        display_name="Second US Indicator",
+                        frequency=EconomicPublicationFrequencyChoices.MONTHLY,
+                        source=EconomicDataSourceChoices.INSEE,
+                        technical_name="second_us_indicator",
+                        description="",
+                        source_url="",
+                        measure_type=IndicatorMeasureTypeChoices.FLOW,
+                        is_annualized=False,
+                        is_seasonally_adjusted=True,
+                        price_basis=None,
+                        parent_series_label="",
+                        expansion_relation="",
+                        base_year=None,
+                        base_unit=None,
+                        base_currency=None,
+                        default_mode=IndicatorDisplayModeChoices.RAW,
+                        supports_vs_gdp=False,
+                        current=None,
+                        previous=None,
+                        change=None,
+                        period=None,
+                        time_series=[],
+                    ),
                 ],
-            }
+            )
         ],
-    },
+    )
 ]
 
 
 class TestEconomicRecapView(TestCase):
     """Test cases for economic_recap_view."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Set up test fixtures."""
         bump_economic_display_cache()
         EconomicDataModel.objects.all().delete()
         EconomicIndicatorInformationModel.objects.all().delete()
-        self.client = Client()
-        self.base_url = "/economic-recap/"
-        self.indicator_us = EconomicIndicatorInformationModel.objects.create(
-            id=1,
-            location=EconomicDataLocationChoices.US,
-            category=EconomicDataCategoryChoices.MACROECONOMICS,
-            subcategory=EconomicDataSubcategoryChoices.GROWTH,
-            series_label="US Indicator",
-            full_name="US Indicator Name",
-            technical_name="us_indicator",
-            frequency=EconomicPublicationFrequencyChoices.MONTHLY,
-            source=EconomicDataSourceChoices.INSEE,
-            ticker="001565531",
+        self.client: Client = Client()
+        self.base_url: str = "/economic-recap/"
+        self.indicator_us: EconomicIndicatorInformationModel = (
+            EconomicIndicatorInformationModel.objects.create(
+                id=1,
+                location=EconomicDataLocationChoices.US,
+                category=EconomicDataCategoryChoices.MACROECONOMICS,
+                subcategory=EconomicDataSubcategoryChoices.GROWTH,
+                series_label="US Indicator",
+                full_name="US Indicator Name",
+                technical_name="us_indicator",
+                frequency=EconomicPublicationFrequencyChoices.MONTHLY,
+                source=EconomicDataSourceChoices.INSEE,
+                ticker="001565531",
+            )
         )
         EconomicIndicatorInformationModel.objects.create(
             id=2,
@@ -195,33 +236,37 @@ class TestEconomicRecapView(TestCase):
             source=EconomicDataSourceChoices.INSEE,
             ticker="001565531",
         )
-        self.indicator_fr = EconomicIndicatorInformationModel.objects.create(
-            id=3,
-            location=EconomicDataLocationChoices.FR,
-            category=EconomicDataCategoryChoices.BUSINESS,
-            subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
-            series_label="FR Indicator",
-            full_name="FR Indicator Name",
-            technical_name="fr_indicator",
-            frequency=EconomicPublicationFrequencyChoices.QUARTERLY,
-            source=EconomicDataSourceChoices.INSEE,
-            ticker="001565530",
+        self.indicator_fr: EconomicIndicatorInformationModel = (
+            EconomicIndicatorInformationModel.objects.create(
+                id=3,
+                location=EconomicDataLocationChoices.FR,
+                category=EconomicDataCategoryChoices.BUSINESS,
+                subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
+                series_label="FR Indicator",
+                full_name="FR Indicator Name",
+                technical_name="fr_indicator",
+                frequency=EconomicPublicationFrequencyChoices.QUARTERLY,
+                source=EconomicDataSourceChoices.INSEE,
+                ticker="001565530",
+            )
         )
-        self.indicator_jp = EconomicIndicatorInformationModel.objects.create(
-            id=4,
-            location=EconomicDataLocationChoices.JP,
-            category=EconomicDataCategoryChoices.MACROECONOMICS,
-            subcategory=EconomicDataSubcategoryChoices.GROWTH,
-            series_label="JP Indicator",
-            full_name="JP Indicator Name",
-            technical_name="jp_indicator",
-            frequency=EconomicPublicationFrequencyChoices.ANNUAL,
-            source=EconomicDataSourceChoices.JP_CABINET_OFFICE,
-            ticker="001565532",
+        self.indicator_jp: EconomicIndicatorInformationModel = (
+            EconomicIndicatorInformationModel.objects.create(
+                id=4,
+                location=EconomicDataLocationChoices.JP,
+                category=EconomicDataCategoryChoices.MACROECONOMICS,
+                subcategory=EconomicDataSubcategoryChoices.GROWTH,
+                series_label="JP Indicator",
+                full_name="JP Indicator Name",
+                technical_name="jp_indicator",
+                frequency=EconomicPublicationFrequencyChoices.ANNUAL,
+                source=EconomicDataSourceChoices.JP_CABINET_OFFICE,
+                ticker="001565532",
+            )
         )
-        past_period = date(2024, 6, 15)
-        first_period = date(2025, 6, 15)
-        second_period = date(2025, 7, 15)
+        past_period: date = date(year=2024, month=6, day=15)
+        first_period: date = date(year=2025, month=6, day=15)
+        second_period: date = date(year=2025, month=7, day=15)
         EconomicDataModel.objects.create(
             indicator=self.indicator_us,
             period=first_period,
@@ -255,26 +300,28 @@ class TestEconomicRecapView(TestCase):
         PublicationScheduleModel.objects.create(
             indicator=self.indicator_fr,
             current_publication_date=datetime(
-                2025, 6, 15, 0, 0, 0, tzinfo=timezone.utc
+                year=2025, month=6, day=15, hour=0, minute=0, second=0, tzinfo=UTC
             ),
             next_publication_date=None,
         )
         PublicationScheduleModel.objects.create(
             indicator=self.indicator_us,
             current_publication_date=datetime(
-                2025, 7, 15, 0, 0, 0, tzinfo=timezone.utc
+                year=2025, month=7, day=15, hour=0, minute=0, second=0, tzinfo=UTC
             ),
-            next_publication_date=datetime(2025, 8, 14, 0, 0, 0, tzinfo=timezone.utc),
+            next_publication_date=datetime(
+                year=2025, month=8, day=14, hour=0, minute=0, second=0, tzinfo=UTC
+            ),
         )
 
-    @freeze_time("2025-07-01")
-    def test_economic_recap_view_success(self):
+    @freeze_time(time_to_freeze="2025-07-01")
+    def test_economic_recap_view_success(self) -> None:
         """
         GIVEN economic data services
         WHEN accessing economic recap view
         THEN the view renders successfully with the default US region
         """
-        response = self.client.get(self.base_url)
+        response: DjangoTemplateTestResponse = self.client.get(path=self.base_url)
 
         assert response.status_code == 200
         assert {
@@ -303,80 +350,82 @@ class TestEconomicRecapView(TestCase):
             "selected_region": "US",
             "locations": _EXPECTED_LOCATIONS,
             "economic_data": _EXPECTED_ECONOMIC_DATA,
-            "economic_data_json": json.dumps(_EXPECTED_ECONOMIC_DATA, default=str),
-            "nominal_gdp_json": json.dumps([], default=str),
-            "locations_json": json.dumps(_EXPECTED_LOCATIONS),
+            "economic_data_json": json.dumps(obj=_EXPECTED_ECONOMIC_DATA, default=str),
+            "nominal_gdp_json": json.dumps(obj=[], default=str),
+            "locations_json": json.dumps(obj=_EXPECTED_LOCATIONS),
             **_EXPECTED_AS_OF_LATEST,
         }
         assert "upcoming_events" not in response.context
 
-    @freeze_time("2025-07-01")
-    def test_economic_recap_view_region_query(self):
+    @freeze_time(time_to_freeze="2025-07-01")
+    def test_economic_recap_view_region_query(self) -> None:
         """
         GIVEN economic data for FR
         WHEN accessing economic recap with region=FR
         THEN only the France region payload is returned
         """
-        response = self.client.get(self.base_url, {"region": "FR"})
+        response: DjangoTemplateTestResponse = self.client.get(
+            path=self.base_url, data={"region": "FR"}
+        )
 
         assert response.status_code == 200
-        expected_economic_data = [
-            {
-                "category": EconomicDataCategoryChoices.BUSINESS,
-                "indicator_row_count": 1,
-                "subcategories": [
-                    {
-                        "subcategory": EconomicDataSubcategoryChoices.CONFIDENCE,
-                        "indicator_row_count": 1,
-                        "entries": [
-                            {
-                                "category": EconomicDataCategoryChoices.BUSINESS,
-                                "subcategory": EconomicDataSubcategoryChoices.CONFIDENCE,
-                                "location": EconomicDataLocationChoices.FR,
-                                "name": "FR Indicator",
-                                "display_name": "FR Indicator",
-                                "frequency": EconomicPublicationFrequencyChoices.QUARTERLY,
-                                "source": EconomicDataSourceChoices.INSEE,
-                                "technical_name": "fr_indicator",
-                                "description": "",
-                                "source_url": "",
-                                "measure_type": IndicatorMeasureTypeChoices.FLOW,
-                                "is_annualized": False,
-                                "is_seasonally_adjusted": True,
-                                "price_basis": None,
-                                "parent_series_label": "",
-                                "expansion_relation": "",
-                                "base_year": None,
-                                "base_unit": None,
-                                "base_currency": None,
-                                "default_mode": "Raw",
-                                "supports_vs_gdp": False,
-                                "current": 210.0,
-                                "previous": 200.0,
-                                "change": 10.0,
-                                "period": "25Q3",
-                                "time_series": [
-                                    {
-                                        "period": "24Q2",
-                                        "period_date": "2024-06-15",
-                                        "value": 180.0,
-                                    },
-                                    {
-                                        "period": "25Q2",
-                                        "period_date": "2025-06-15",
-                                        "value": 200.0,
-                                    },
-                                    {
-                                        "period": "25Q3",
-                                        "period_date": "2025-07-15",
-                                        "value": 210.0,
-                                    },
+        expected_economic_data: list[EconomicRecapCategoryGroup] = [
+            EconomicRecapCategoryGroup(
+                category=EconomicDataCategoryChoices.BUSINESS,
+                indicator_row_count=1,
+                subcategories=[
+                    EconomicRecapSubcategoryGroup(
+                        subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
+                        indicator_row_count=1,
+                        entries=[
+                            EconomicRecapItem(
+                                category=EconomicDataCategoryChoices.BUSINESS,
+                                subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
+                                location=EconomicDataLocationChoices.FR,
+                                name="FR Indicator",
+                                display_name="FR Indicator",
+                                frequency=EconomicPublicationFrequencyChoices.QUARTERLY,
+                                source=EconomicDataSourceChoices.INSEE,
+                                technical_name="fr_indicator",
+                                description="",
+                                source_url="",
+                                measure_type=IndicatorMeasureTypeChoices.FLOW,
+                                is_annualized=False,
+                                is_seasonally_adjusted=True,
+                                price_basis=None,
+                                parent_series_label="",
+                                expansion_relation="",
+                                base_year=None,
+                                base_unit=None,
+                                base_currency=None,
+                                default_mode=IndicatorDisplayModeChoices.RAW,
+                                supports_vs_gdp=False,
+                                current=210.0,
+                                previous=200.0,
+                                change=10.0,
+                                period="25Q3",
+                                time_series=[
+                                    EconomicRecapTimeSeriesValue(
+                                        period="24Q2",
+                                        period_date="2024-06-15",
+                                        value=180.0,
+                                    ),
+                                    EconomicRecapTimeSeriesValue(
+                                        period="25Q2",
+                                        period_date="2025-06-15",
+                                        value=200.0,
+                                    ),
+                                    EconomicRecapTimeSeriesValue(
+                                        period="25Q3",
+                                        period_date="2025-07-15",
+                                        value=210.0,
+                                    ),
                                 ],
-                            }
+                            )
                         ],
-                    }
+                    )
                 ],
-            }
+            )
         ]
         assert {
             "selected_region": response.context["selected_region"],
@@ -388,14 +437,16 @@ class TestEconomicRecapView(TestCase):
             "economic_data": expected_economic_data,
         }
 
-    @freeze_time("2025-07-01")
-    def test_economic_recap_view_unknown_region_falls_back_to_default(self):
+    @freeze_time(time_to_freeze="2025-07-01")
+    def test_economic_recap_view_unknown_region_falls_back_to_default(self) -> None:
         """
         GIVEN an unknown region query value
         WHEN accessing economic recap
         THEN the default US region is used
         """
-        response = self.client.get(self.base_url, {"region": "ZZ"})
+        response: DjangoTemplateTestResponse = self.client.get(
+            path=self.base_url, data={"region": "ZZ"}
+        )
 
         assert response.status_code == 200
         assert {
@@ -408,14 +459,14 @@ class TestEconomicRecapView(TestCase):
             "economic_data": _EXPECTED_ECONOMIC_DATA,
         }
 
-    @freeze_time("2025-08-01")
-    def test_economic_recap_view_no_upcoming_events_in_context(self):
+    @freeze_time(time_to_freeze="2025-08-01")
+    def test_economic_recap_view_no_upcoming_events_in_context(self) -> None:
         """
         GIVEN publication schedules (including past ones)
         WHEN accessing economic recap view
         THEN upcoming releases are not part of the economic recap context
         """
-        response = self.client.get(self.base_url)
+        response: DjangoTemplateTestResponse = self.client.get(path=self.base_url)
 
         assert response.status_code == 200
         assert {
@@ -444,9 +495,9 @@ class TestEconomicRecapView(TestCase):
             "selected_region": "US",
             "locations": _EXPECTED_LOCATIONS,
             "economic_data": _EXPECTED_ECONOMIC_DATA,
-            "economic_data_json": json.dumps(_EXPECTED_ECONOMIC_DATA, default=str),
-            "nominal_gdp_json": json.dumps([], default=str),
-            "locations_json": json.dumps(_EXPECTED_LOCATIONS),
+            "economic_data_json": json.dumps(obj=_EXPECTED_ECONOMIC_DATA, default=str),
+            "nominal_gdp_json": json.dumps(obj=[], default=str),
+            "locations_json": json.dumps(obj=_EXPECTED_LOCATIONS),
             **{
                 **_EXPECTED_AS_OF_LATEST,
                 "as_of_years": list(range(2025, 2009, -1)),
@@ -454,16 +505,16 @@ class TestEconomicRecapView(TestCase):
         }
         assert "upcoming_events" not in response.context
 
-    @freeze_time("2025-07-01")
-    def test_economic_recap_view_as_of_quarter_query(self):
+    @freeze_time(time_to_freeze="2025-07-01")
+    def test_economic_recap_view_as_of_quarter_query(self) -> None:
         """
         GIVEN as_of_year and as_of_quarter query params
         WHEN accessing economic recap
         THEN the as-of context uses that quarter end and omits as_of_month
         """
-        response = self.client.get(
-            self.base_url,
-            {"region": "US", "as_of_year": "2025", "as_of_quarter": "2"},
+        response: DjangoTemplateTestResponse = self.client.get(
+            path=self.base_url,
+            data={"region": "US", "as_of_year": "2025", "as_of_quarter": "2"},
         )
 
         assert response.status_code == 200
@@ -489,16 +540,16 @@ class TestEconomicRecapView(TestCase):
             "as_of_available_months": [6, 7],
         }
 
-    @freeze_time("2025-07-01")
-    def test_economic_recap_view_as_of_month_wins_over_quarter(self):
+    @freeze_time(time_to_freeze="2025-07-01")
+    def test_economic_recap_view_as_of_month_wins_over_quarter(self) -> None:
         """
         GIVEN both as_of_quarter and as_of_month in the query
         WHEN accessing economic recap
         THEN month wins and quarter is cleared from the as-of context
         """
-        response = self.client.get(
-            self.base_url,
-            {
+        response: DjangoTemplateTestResponse = self.client.get(
+            path=self.base_url,
+            data={
                 "region": "US",
                 "as_of_year": "2025",
                 "as_of_quarter": "2",

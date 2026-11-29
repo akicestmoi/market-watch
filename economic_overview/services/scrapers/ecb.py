@@ -16,13 +16,16 @@ from economic_overview.models.common import EconomicDataLocationChoices
 from economic_overview.models.economic_indicators import (
     EconomicPublicationFrequencyChoices,
 )
-from economic_overview.services.config import (
+from economic_overview.services.config.international_orgs import (
     ECB_HTTP_MAX_ATTEMPTS,
-    ECB_QSA_HOUSEHOLD_RELEASE_TITLE_FRAGMENT,
-    ECB_QSA_RELEASE_CALENDAR_URL,
     ECB_REF_AREA_FOR_EU_LOCATION,
     ECB_SDMX_DATA_URL_TEMPLATE,
     ECB_SERIES_BY_TICKER,
+    EcbSeriesConfig,
+)
+from economic_overview.services.config.publication_schedules import (
+    ECB_QSA_HOUSEHOLD_RELEASE_TITLE_FRAGMENT,
+    ECB_QSA_RELEASE_CALENDAR_URL,
 )
 from economic_overview.services.scrapers.common import (
     ScrapingResult,
@@ -30,8 +33,7 @@ from economic_overview.services.scrapers.common import (
     filter_upcoming_publication_dates,
 )
 
-logger = logging.getLogger(__name__)
-
+logger: logging.Logger = logging.getLogger(name=__name__)
 # __________________________________________________________
 # Values (QSA sector accounts and DWA wealth)
 # __________________________________________________________
@@ -39,35 +41,38 @@ logger = logging.getLogger(__name__)
 
 def _get_ecb_ref_area(location: str) -> str:
     """Map our indicator location code to an ECB REF_AREA code."""
-    if location == EconomicDataLocationChoices.EU:
+    if location == EconomicDataLocationChoices.EU.value:
         return ECB_REF_AREA_FOR_EU_LOCATION
     return location
 
 
 def _parse_ecb_period_label(period_label: str) -> date | None:
     """Parse ECB SDMX time labels ('YYYY-Qn')."""
-    quarterly_match = re.fullmatch(r"(\d{4})-Q([1-4])", period_label.strip())
+    quarterly_match: re.Match[str] | None = re.fullmatch(
+        pattern=r"(\d{4})-Q([1-4])",
+        string=period_label.strip(),
+    )
     if quarterly_match is None:
         return None
-    year = int(quarterly_match.group(1))
-    quarter = int(quarterly_match.group(2))
-    return date(year, (quarter - 1) * 3 + 1, 1)
+    year: int = int(quarterly_match.group(1))
+    quarter: int = int(quarterly_match.group(2))
+    return date(year=year, month=(quarter - 1) * 3 + 1, day=1)
 
 
 def _parse_ecb_csvdata(csv_text: str) -> list[ScrapingResult]:
     """Parse ECB 'format=csvdata' observations into scraping results."""
-    reader = csv.DictReader(io.StringIO(csv_text))
+    reader: csv.DictReader[str] = csv.DictReader(f=io.StringIO(initial_value=csv_text))
     economic_data: list[ScrapingResult] = []
     for observation in reader:
-        period_label = (observation.get("TIME_PERIOD") or "").strip()
-        raw_value = (observation.get("OBS_VALUE") or "").strip()
+        period_label: str = (observation.get("TIME_PERIOD") or "").strip()
+        raw_value: str = (observation.get("OBS_VALUE") or "").strip()
         if not period_label or not raw_value:
             continue
-        period = _parse_ecb_period_label(period_label)
+        period: date | None = _parse_ecb_period_label(period_label=period_label)
         if period is None:
             continue
         try:
-            data_value = float(raw_value)
+            data_value: float = float(raw_value)
         except ValueError:
             continue
         economic_data.append(
@@ -86,13 +91,13 @@ def _keep_ecb_q4_as_annual(
     """Keep Q4 observations only and store them as calendar-year annual points."""
     annual_data: list[ScrapingResult] = []
     for scraping_result in economic_data:
-        period = scraping_result["period"]
+        period: date | None = scraping_result["period"]
         # Q4 labels parse to month 10 ((4 - 1) * 3 + 1).
         if period is None or period.month != 10:
             continue
         annual_data.append(
             ScrapingResult(
-                period=date(period.year, 1, 1),
+                period=date(year=period.year, month=1, day=1),
                 data_value=scraping_result["data_value"],
                 comment=scraping_result["comment"],
             )
@@ -102,18 +107,20 @@ def _keep_ecb_q4_as_annual(
 
 def _download_ecb_series(dataflow: str, series_key: str) -> list[ScrapingResult]:
     """Download one ECB SDMX series as CSV, retrying transient gateway errors."""
-    url = ECB_SDMX_DATA_URL_TEMPLATE.format(dataflow=dataflow, series_key=series_key)
-    last_error_comment = "ECB request failed."
+    url: str = ECB_SDMX_DATA_URL_TEMPLATE.format(
+        dataflow=dataflow, series_key=series_key
+    )
+    last_error_comment: str = "ECB request failed."
     for attempt in range(ECB_HTTP_MAX_ATTEMPTS):
-        response = requests.get(
-            url,
+        response: requests.Response = requests.get(
+            url=url,
             params={"format": "csvdata"},
             timeout=90,
             headers={"Accept": "text/csv"},
         )
         if response.status_code == 200:
             try:
-                return _parse_ecb_csvdata(response.text)
+                return _parse_ecb_csvdata(csv_text=response.text)
             except Exception as exc:
                 return [
                     ScrapingResult(
@@ -130,7 +137,7 @@ def _download_ecb_series(dataflow: str, series_key: str) -> list[ScrapingResult]
         ):
             time.sleep(1.5 * (attempt + 1))
             continue
-        logger.warning(f"Error scraping ECB data: {response.text[:500]}")
+        logger.warning(msg=f"Error scraping ECB data: {response.text[:500]}")
         return [
             ScrapingResult(
                 period=None, data_value=None, comment=last_error_comment[:500]
@@ -146,7 +153,7 @@ def _signal_unsupported_ecb_scrape_error(
     frequency: EconomicPublicationFrequencyChoices,
 ) -> list[ScrapingResult] | None:
     """Return an error result when ticker or frequency is unsupported."""
-    series_config = ECB_SERIES_BY_TICKER.get(ticker)
+    series_config: EcbSeriesConfig | None = ECB_SERIES_BY_TICKER.get(ticker)
     if series_config is None:
         return [
             ScrapingResult(
@@ -155,7 +162,7 @@ def _signal_unsupported_ecb_scrape_error(
                 comment=f"Unsupported ECB ticker: {ticker}",
             )
         ]
-    expected_frequency = (
+    expected_frequency: EconomicPublicationFrequencyChoices = (
         EconomicPublicationFrequencyChoices.ANNUAL
         if series_config.keep_q4_as_annual
         else EconomicPublicationFrequencyChoices.QUARTERLY
@@ -175,7 +182,9 @@ def _signal_unsupported_ecb_scrape_error(
 def get_data_from_ecb(
     ticker: str,
     target_period: str | None = None,
-    frequency: EconomicPublicationFrequencyChoices = EconomicPublicationFrequencyChoices.QUARTERLY,
+    frequency: EconomicPublicationFrequencyChoices = (
+        EconomicPublicationFrequencyChoices.QUARTERLY
+    ),
     location: str = EconomicDataLocationChoices.EU,
 ) -> list[ScrapingResult]:
     """Get ECB QSA or DWA series values for one location.
@@ -183,14 +192,18 @@ def get_data_from_ecb(
     Source: https://data-api.ecb.europa.eu/service/data/
     DWA wealth series keep Q4 only and store them as annual points.
     """
-    unsupported_error = _signal_unsupported_ecb_scrape_error(ticker, frequency)
+    unsupported_error: list[ScrapingResult] | None = (
+        _signal_unsupported_ecb_scrape_error(ticker=ticker, frequency=frequency)
+    )
     if unsupported_error is not None:
         return unsupported_error
-    series_config = ECB_SERIES_BY_TICKER[ticker]
-    series_key = series_config.series_key_template.format(
-        ref_area=_get_ecb_ref_area(location)
+    series_config: EcbSeriesConfig = ECB_SERIES_BY_TICKER[ticker]
+    series_key: str = series_config.series_key_template.format(
+        ref_area=_get_ecb_ref_area(location=location)
     )
-    parsed = _download_ecb_series(series_config.dataflow, series_key)
+    parsed: list[ScrapingResult] = _download_ecb_series(
+        dataflow=series_config.dataflow, series_key=series_key
+    )
     # A failed scrape returns exactly one empty error result at index 0.
     if (
         len(parsed) == 1
@@ -199,14 +212,16 @@ def get_data_from_ecb(
     ):
         return parsed
     if series_config.keep_q4_as_annual:
-        parsed = _keep_ecb_q4_as_annual(parsed)
+        parsed = _keep_ecb_q4_as_annual(economic_data=parsed)
     if not parsed:
         return [
             ScrapingResult(
                 period=None, data_value=None, comment="No ECB series values found."
             )
         ]
-    return filter_scraping_results_by_target_period(parsed, target_period, frequency)
+    return filter_scraping_results_by_target_period(
+        economic_data=parsed, target_period=target_period, frequency=frequency
+    )
 
 
 # __________________________________________________________
@@ -220,35 +235,37 @@ def get_publication_dates_from_ecb(_: str) -> list[datetime]:
 
     Clock is Europe/Berlin (Frankfurt) as stamped on the calendar page.
     """
-    response = requests.get(
-        ECB_QSA_RELEASE_CALENDAR_URL,
+    response: requests.Response = requests.get(
+        url=ECB_QSA_RELEASE_CALENDAR_URL,
         timeout=60,
     )
     if response.status_code >= 400:
-        logger.warning(f"Error scraping ECB QSA release calendar: {response.text}")
+        logger.warning(msg=f"Error scraping ECB QSA release calendar: {response.text}")
         return []
 
     publication_datetimes: list[datetime] = []
     for match in re.finditer(
-        r"(\d{2})/(\d{2})/(\d{4})\s+(\d{2}):(\d{2})\s*</dt>\s*<dd>\s*"
+        pattern=r"(\d{2})/(\d{2})/(\d{4})\s+(\d{2}):(\d{2})\s*</dt>\s*<dd>\s*"
         + re.escape(ECB_QSA_HOUSEHOLD_RELEASE_TITLE_FRAGMENT),
-        response.text,
+        string=response.text,
         flags=re.IGNORECASE | re.DOTALL,
     ):
-        day = int(match.group(1))
-        month = int(match.group(2))
-        year = int(match.group(3))
-        hour = int(match.group(4))
-        minute = int(match.group(5))
+        day: int = int(match.group(1))
+        month: int = int(match.group(2))
+        year: int = int(match.group(3))
+        hour: int = int(match.group(4))
+        minute: int = int(match.group(5))
         publication_datetimes.append(
             convert_local_wall_time_to_utc(
-                year,
-                month,
-                day,
-                hour,
-                minute,
+                year=year,
+                month=month,
+                day=day,
+                hour=hour,
+                minute=minute,
                 source_timezone="Europe/Berlin",
             )
         )
     publication_datetimes.sort()
-    return filter_upcoming_publication_dates(publication_datetimes)
+    return filter_upcoming_publication_dates(
+        publication_datetimes=publication_datetimes
+    )

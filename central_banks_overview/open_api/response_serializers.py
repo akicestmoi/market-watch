@@ -1,40 +1,50 @@
 """DRF response serializers for central banks overview API outputs."""
 
+from django.db.models import Model
 from rest_framework import serializers
+from rest_framework.fields import (
+    CharField,
+    ChoiceField,
+    DateField,
+    IntegerField,
+    ListField,
+)
 
 from central_banks_overview.models import (
     CentralBankChoices,
     CentralBankDataModel,
     StirFuturesModel,
 )
+from core.open_api.serializers import APIModelSerializer, APISerializer
 
 
-class CentralBankDataIngestionResponseItemSerializer(serializers.Serializer):
+class CentralBankDataIngestionResponseItemSerializer(APISerializer):
     """Central Bank Data Ingestion Response Item Serializer."""
 
-    data_name = serializers.CharField()
-    date = serializers.DateField()
+    data_name: CharField = serializers.CharField()
+    date: DateField = serializers.DateField()
 
 
-class CentralBankDataIngestionResponseSerializer(serializers.Serializer):
+class CentralBankDataIngestionResponseSerializer(APISerializer):
     """Stir Futures Price Response Serializer."""
 
-    message = serializers.CharField()
-    updates = serializers.ListField(
+    message: CharField = serializers.CharField()
+    updates: ListField = serializers.ListField(
         child=CentralBankDataIngestionResponseItemSerializer()
     )
 
 
-class CentralBankDataResponseSerializer(serializers.ModelSerializer):
+class CentralBankDataResponseSerializer(APIModelSerializer):
     """Central Bank Data Response Serializer."""
 
-    id = serializers.IntegerField(source="pk", read_only=True)
+    id: IntegerField = serializers.IntegerField(source="pk", read_only=True)
 
-    class Meta:
+    # djangorestframework-stubs: nested Meta options are invariant vs Serializer.Meta; no alternate stub pattern found.
+    class Meta:  # pyright: ignore[reportIncompatibleVariableOverride]
         """Central bank data serializer metadata."""
 
-        model = CentralBankDataModel
-        fields = [
+        model: type[Model] = CentralBankDataModel
+        fields: list[str] = [
             "id",
             "central_bank",
             "short_name",
@@ -45,37 +55,42 @@ class CentralBankDataResponseSerializer(serializers.ModelSerializer):
         ]
 
 
-class CentralBankMeetingDatesResponseSerializer(serializers.Serializer):
+class CentralBankMeetingDatesResponseSerializer(APISerializer):
     """Central Bank Meeting Dates Response Serializer."""
 
-    central_bank = serializers.ChoiceField(choices=CentralBankChoices.choices)
-    meeting_dates = serializers.ListField(child=serializers.DateTimeField())
+    central_bank: ChoiceField = serializers.ChoiceField(
+        choices=CentralBankChoices.choices
+    )
+    meeting_dates: ListField = serializers.ListField(child=serializers.DateTimeField())
 
 
-class CentralBankMeetingDatesIngestionResponseSerializer(serializers.Serializer):
+class CentralBankMeetingDatesIngestionResponseSerializer(APISerializer):
     """Central Bank Meeting Dates Ingestion Response Serializer."""
 
-    message = serializers.CharField()
+    message: CharField = serializers.CharField()
 
 
-class StirFuturesPriceIngestionResponseSerializer(serializers.Serializer):
+class StirFuturesPriceIngestionResponseSerializer(APISerializer):
     """Stir Futures Price Response Serializer."""
 
-    message = serializers.CharField()
-    stir_futures_updated = serializers.ListField(child=serializers.CharField())
-    date = serializers.DateField()
+    message: CharField = serializers.CharField()
+    stir_futures_updated: ListField = serializers.ListField(
+        child=serializers.CharField()
+    )
+    date: DateField = serializers.DateField()
 
 
-class StirFuturesPriceResponseSerializer(serializers.ModelSerializer):
+class StirFuturesPriceResponseSerializer(APIModelSerializer):
     """Stir Futures Price Response Serializer."""
 
-    id = serializers.IntegerField(source="pk", read_only=True)
+    id: IntegerField = serializers.IntegerField(source="pk", read_only=True)
 
-    class Meta:
+    # djangorestframework-stubs: nested Meta options are invariant vs Serializer.Meta; no alternate stub pattern found.
+    class Meta:  # pyright: ignore[reportIncompatibleVariableOverride]
         """STIR futures price serializer metadata."""
 
-        model = StirFuturesModel
-        fields = [
+        model: type[Model] = StirFuturesModel
+        fields: list[str] = [
             "id",
             "central_bank",
             "full_name",
@@ -89,32 +104,34 @@ class StirFuturesPriceResponseSerializer(serializers.ModelSerializer):
         ]
 
 
-class MeetingProbabilitiesResponseSerializer(serializers.Serializer):
+class MeetingProbabilitiesResponseSerializer(APISerializer):
     """Meeting Probabilities Response Serializer."""
 
-    expected_rate_step = serializers.IntegerField()
-    probabilities = serializers.ListField(child=serializers.FloatField())
+    expected_rate_step: IntegerField = serializers.IntegerField()
+    probabilities: ListField = serializers.ListField(child=serializers.FloatField())
 
 
-class CentralBankProbabilityMatrixResponseSerializer(serializers.Serializer):
+class CentralBankProbabilityMatrixResponseSerializer(APISerializer):
     """Central Bank Probability Matrix Response Serializer."""
 
-    central_bank = serializers.ChoiceField(choices=CentralBankChoices.choices)
-    meeting_dates = serializers.ListField(child=serializers.DateField())
-    probability_matrix = serializers.ListField(
+    central_bank: ChoiceField = serializers.ChoiceField(
+        choices=CentralBankChoices.choices
+    )
+    meeting_dates: ListField = serializers.ListField(child=serializers.DateField())
+    probability_matrix: ListField = serializers.ListField(
         child=MeetingProbabilitiesResponseSerializer()
     )
 
 
-class DeleteStirFuturesPricesResponseSerializer(serializers.Serializer):
+class DeleteStirFuturesPricesResponseSerializer(APISerializer):
     """Delete STIR Futures Prices Response Serializer."""
 
-    message = serializers.CharField()
-    deleted_count = serializers.IntegerField()
+    message: CharField = serializers.CharField()
+    deleted_count: IntegerField = serializers.IntegerField()
 
 
-class DeleteCentralBankDataResponseSerializer(serializers.Serializer):
+class DeleteCentralBankDataResponseSerializer(APISerializer):
     """Delete Central Bank Data Response Serializer."""
 
-    message = serializers.CharField()
-    deleted_count = serializers.IntegerField()
+    message: CharField = serializers.CharField()
+    deleted_count: IntegerField = serializers.IntegerField()

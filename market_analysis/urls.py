@@ -1,6 +1,8 @@
 """HTTP routes under /analysis/ for recap, chat, and article cache."""
 
-from django.urls import path
+from collections.abc import Sequence
+
+from django.urls import URLPattern, path
 
 from market_analysis.views.analysis_cache import GetArticleAnalysisCacheView
 from market_analysis.views.article_extraction import ExtractArticleView
@@ -10,10 +12,10 @@ from market_analysis.views.market_analysis import (
     GetDailyRecapView,
 )
 
-urlpatterns = [
-    path("recap", GetDailyRecapView.as_view()),
-    path("recap/generate", GenerateDailyRecapView.as_view()),
-    path("chat", AnalysisChatView.as_view()),
-    path("article-cache", GetArticleAnalysisCacheView.as_view()),
-    path("article", ExtractArticleView.as_view()),
+urlpatterns: Sequence[URLPattern] = [
+    path(route="recap", view=GetDailyRecapView.as_view()),
+    path(route="recap/generate", view=GenerateDailyRecapView.as_view()),
+    path(route="chat", view=AnalysisChatView.as_view()),
+    path(route="article-cache", view=GetArticleAnalysisCacheView.as_view()),
+    path(route="article", view=ExtractArticleView.as_view()),
 ]

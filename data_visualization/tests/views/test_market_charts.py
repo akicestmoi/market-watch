@@ -6,6 +6,7 @@ from datetime import date
 from django.test import Client, TestCase
 from freezegun import freeze_time
 
+from core.testing import DjangoTemplateTestResponse
 from market_overview.models.common import LocationChoices
 from market_overview.models.market_prices import (
     AssetClassChoices,
@@ -14,17 +15,17 @@ from market_overview.models.market_prices import (
 )
 
 
-@freeze_time("2025-12-16")
+@freeze_time(time_to_freeze="2025-12-16")
 class TestMarketChartsView(TestCase):
     """Test cases for market_charts_view."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Set up test fixtures."""
-        self.client = Client()
-        self.base_url = "/market-charts/"
-        self.reference_date = date(2025, 12, 15)
-        self.previous_curve_date = date(2025, 12, 12)
-        self.asset_stock = AssetModel.objects.create(
+        self.client: Client = Client()
+        self.base_url: str = "/market-charts/"
+        self.reference_date: date = date(year=2025, month=12, day=15)
+        self.previous_curve_date: date = date(year=2025, month=12, day=12)
+        self.asset_stock: AssetModel = AssetModel.objects.create(
             short_name="DJIA",
             full_name="Dow Jones Industrial Average",
             asset_id=1,
@@ -32,7 +33,7 @@ class TestMarketChartsView(TestCase):
             asset_type=AssetTypeChoices.EQUITY_INDEX,
             location=LocationChoices.US,
         )
-        self.asset_fx = AssetModel.objects.create(
+        self.asset_fx: AssetModel = AssetModel.objects.create(
             short_name="EURUSD",
             full_name="Euro US Dollar",
             asset_id=2,
@@ -40,7 +41,7 @@ class TestMarketChartsView(TestCase):
             asset_type=AssetTypeChoices.FX_SPOT_RATE,
             location=LocationChoices.EU,
         )
-        self.asset_crypto = AssetModel.objects.create(
+        self.asset_crypto: AssetModel = AssetModel.objects.create(
             short_name="BTC",
             full_name="Bitcoin",
             asset_id=3,
@@ -48,7 +49,7 @@ class TestMarketChartsView(TestCase):
             asset_type=AssetTypeChoices.CRYPTO_SPOT_RATE,
             location=LocationChoices.US,
         )
-        self.asset_commodity = AssetModel.objects.create(
+        self.asset_commodity: AssetModel = AssetModel.objects.create(
             short_name="Gold",
             full_name="Gold",
             asset_id=4,
@@ -56,7 +57,7 @@ class TestMarketChartsView(TestCase):
             asset_type=AssetTypeChoices.COMMODITIY_FUTURE_SPOT_PRICE,
             location=LocationChoices.US,
         )
-        self.asset_rate = AssetModel.objects.create(
+        self.asset_rate: AssetModel = AssetModel.objects.create(
             short_name="UST10Y",
             full_name="US Treasury 10 Year",
             asset_id=5,
@@ -66,21 +67,23 @@ class TestMarketChartsView(TestCase):
             maturity=10.0,
         )
 
-    def test_market_charts_view_success(self):
+    def test_market_charts_view_success(self) -> None:
         """
         GIVEN valid parameters
         WHEN accessing market charts view
         THEN the view renders successfully with chart data
         """
-        params = {
+        params: dict[str, str] = {
             "reference_date": self.reference_date.isoformat(),
             "previous_curve_date": self.previous_curve_date.isoformat(),
         }
-        response = self.client.get(self.base_url, params)
+        response: DjangoTemplateTestResponse = self.client.get(
+            path=self.base_url, data=params
+        )
 
         assert response.status_code == 200
-        default_reference_date = date(2025, 12, 15)
-        default_previous_curve_date = date(2025, 12, 12)
+        default_reference_date: date = date(year=2025, month=12, day=15)
+        default_previous_curve_date: date = date(year=2025, month=12, day=12)
         assert {
             "reference_date": response.context.get("reference_date"),
             "previous_curve_date": response.context.get("previous_curve_date"),
@@ -96,7 +99,7 @@ class TestMarketChartsView(TestCase):
         }
         dropdown_values_str = response.context.get("dropdown_values")
         assert dropdown_values_str is not None
-        dropdown_values = json.loads(dropdown_values_str)
+        dropdown_values = json.loads(s=dropdown_values_str)
         assert dropdown_values == {
             "stocks": [
                 {"short_name": "DJIA", "full_name": "Dow Jones Industrial Average"}
@@ -115,7 +118,7 @@ class TestMarketChartsView(TestCase):
         }
         selected_values_str = response.context.get("selected_values")
         assert selected_values_str is not None
-        selected_values = json.loads(selected_values_str)
+        selected_values = json.loads(s=selected_values_str)
         assert selected_values == {
             "reference_date": self.reference_date.isoformat(),
             "previous_curve_date": self.previous_curve_date.isoformat(),
@@ -138,7 +141,7 @@ class TestMarketChartsView(TestCase):
         }
         labels_str = response.context.get("labels")
         assert labels_str is not None
-        labels = json.loads(labels_str)
+        labels = json.loads(s=labels_str)
         assert labels == {
             "stocks": "Dow Jones Industrial Average",
             "fx": "Euro US Dollar",
@@ -155,7 +158,7 @@ class TestMarketChartsView(TestCase):
         }
         market_data_str = response.context.get("market_data")
         assert market_data_str is not None
-        market_data = json.loads(market_data_str)
+        market_data = json.loads(s=market_data_str)
         assert market_data == {
             "stock_prices": [],
             "stock_prices_compare": [],
@@ -170,17 +173,17 @@ class TestMarketChartsView(TestCase):
             "spread_rates": [],
         }
 
-    def test_market_charts_view_default_values(self):
+    def test_market_charts_view_default_values(self) -> None:
         """
         GIVEN no parameters
         WHEN accessing market charts view
         THEN default values are used
         """
-        response = self.client.get(self.base_url)
+        response: DjangoTemplateTestResponse = self.client.get(path=self.base_url)
 
         assert response.status_code == 200
-        default_reference_date = date(2025, 12, 15)
-        default_previous_curve_date = date(2025, 12, 12)
+        default_reference_date: date = date(year=2025, month=12, day=15)
+        default_previous_curve_date: date = date(year=2025, month=12, day=12)
         assert (
             response.context.get("reference_date") == default_reference_date.isoformat()
         )
@@ -197,22 +200,24 @@ class TestMarketChartsView(TestCase):
             == default_previous_curve_date.isoformat()
         )
 
-    def test_market_charts_view_future_reference_date(self):
+    def test_market_charts_view_future_reference_date(self) -> None:
         """
         GIVEN a reference date in the future
         WHEN accessing market charts view
         THEN an error message is displayed
         """
-        future_date = date(2025, 12, 17)
-        params = {
+        future_date: date = date(year=2025, month=12, day=17)
+        params: dict[str, str] = {
             "reference_date": future_date.isoformat(),
             "previous_curve_date": self.previous_curve_date.isoformat(),
         }
-        response = self.client.get(self.base_url, params)
+        response: DjangoTemplateTestResponse = self.client.get(
+            path=self.base_url, data=params
+        )
 
         assert response.status_code == 200
-        default_reference_date = date(2025, 12, 15)
-        default_previous_curve_date = date(2025, 12, 12)
+        default_reference_date: date = date(year=2025, month=12, day=15)
+        default_previous_curve_date: date = date(year=2025, month=12, day=12)
         assert response.context.get("reference_date") == future_date.isoformat()
         assert (
             response.context.get("previous_curve_date")
@@ -228,25 +233,27 @@ class TestMarketChartsView(TestCase):
         )
         error_messages = response.context.get("error_messages")
         assert error_messages is not None
-        assert json.loads(error_messages) == {
+        assert json.loads(s=error_messages) == {
             "reference_date": "Reference date 2025-12-17 must be before today 2025-12-16."
         }
 
-    def test_market_charts_view_reference_date_before_previous_curve_date(self):
+    def test_market_charts_view_reference_date_before_previous_curve_date(self) -> None:
         """
         GIVEN a reference date before the previous curve date
         WHEN accessing market charts view
         THEN an error message is displayed
         """
-        params = {
+        params: dict[str, str] = {
             "reference_date": self.previous_curve_date.isoformat(),
             "previous_curve_date": self.reference_date.isoformat(),
         }
-        response = self.client.get(self.base_url, params)
+        response: DjangoTemplateTestResponse = self.client.get(
+            path=self.base_url, data=params
+        )
 
         assert response.status_code == 200
-        default_reference_date = date(2025, 12, 15)
-        default_previous_curve_date = date(2025, 12, 12)
+        default_reference_date: date = date(year=2025, month=12, day=15)
+        default_previous_curve_date: date = date(year=2025, month=12, day=12)
         assert (
             response.context.get("reference_date")
             == self.previous_curve_date.isoformat()
@@ -265,6 +272,6 @@ class TestMarketChartsView(TestCase):
         )
         error_messages = response.context.get("error_messages")
         assert error_messages is not None
-        assert json.loads(error_messages) == {
+        assert json.loads(s=error_messages) == {
             "previous_curve_date": f"Reference date {self.previous_curve_date} must be greater than the previous curve date {self.reference_date}."
         }

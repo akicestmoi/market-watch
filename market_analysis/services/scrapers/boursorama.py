@@ -7,9 +7,11 @@ from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup, Tag
 from cachetools.func import ttl_cache
-from curl_cffi import requests as curl_requests
+lazy from curl_cffi import requests as curl_requests
+lazy from curl_cffi.requests.models import Response as CurlResponse
 
 from core.services.cache import CACHE_MAXSIZE, CACHE_TTL_SECONDS
+from core.services.scraping import select_one_tag, select_tags
 from market_analysis.models import ArticleRegionChoices, NewsSourceChoices
 from market_analysis.services.config import (
     BOURSORAMA_ACTUALITES_LIST_URL,
@@ -27,7 +29,7 @@ from market_analysis.services.scrapers.common import (
     scrap_tagged_region_closes,
 )
 
-logger = logging.getLogger(__name__)
+logger: logging.Logger = logging.getLogger(name=__name__)
 
 
 class _BoursoramaCandidate(NamedTuple):
@@ -41,7 +43,7 @@ class _BoursoramaCandidate(NamedTuple):
 
 def _parse_boursorama_provider(block_text: str) -> str:
     """Extract wire/provider name from a Boursorama listing card."""
-    lowered = block_text.lower()
+    lowered: str = block_text.lower()
     for provider in ("reuters", "afp", "zonebourse", "boursorama"):
         if provider in lowered:
             return provider
@@ -58,19 +60,19 @@ def _append_boursorama_listing_candidate(
     title: str | None = None,
 ) -> None:
     """Append one listing candidate when the title matches close/wrap cues."""
-    link_title = title
+    link_title: str | None = title
     if link_title is None:
-        link_title = " ".join(link_el.get_text(" ", strip=True).split())
-    if not does_title_look_like_market_wrap(link_title, close_cues):
+        link_title = " ".join(link_el.get_text(separator=" ", strip=True).split())
+    if not does_title_look_like_market_wrap(title=link_title, close_cues=close_cues):
         return
-    href_attr = link_el.get("href")
+    href_attr: str | list[str] | None = link_el.get("href")
     if not isinstance(href_attr, str):
         return
-    article_url = urljoin(BOURSORAMA_BASE_URL, href_attr)
+    article_url: str = urljoin(base=BOURSORAMA_BASE_URL, url=href_attr)
     if article_url in seen_urls:
         return
     seen_urls.add(article_url)
-    provider = _parse_boursorama_provider(block_text)
+    provider: str = _parse_boursorama_provider(block_text=block_text)
     candidates.append(
         _BoursoramaCandidate(
             title=link_title,
@@ -88,18 +90,16 @@ def _collect_boursorama_candidates_from_news_lines(
     candidates: list[_BoursoramaCandidate],
 ) -> None:
     """Collect wrap candidates from Boursorama news-line listing cards."""
-    for line in soup.select("li.c-list-news__line"):
-        if not isinstance(line, Tag):
-            continue
-        link_el = line.select_one("a[href]")
+    for line in select_tags(root=soup, selector="li.c-list-news__line"):
+        link_el: Tag | None = select_one_tag(root=line, selector="a[href]")
         if not isinstance(link_el, Tag):
             continue
         _append_boursorama_listing_candidate(
-            link_el,
-            line.get_text(" ", strip=True),
-            close_cues,
-            seen_urls,
-            candidates,
+            link_el=link_el,
+            block_text=line.get_text(separator=" ", strip=True),
+            close_cues=close_cues,
+            seen_urls=seen_urls,
+            candidates=candidates,
         )
 
 
@@ -110,27 +110,25 @@ def _collect_boursorama_candidates_from_events(
     candidates: list[_BoursoramaCandidate],
 ) -> None:
     """Collect wrap candidates from Boursorama à-la-une event cards."""
-    for event in soup.select("div.c-event"):
-        if not isinstance(event, Tag):
-            continue
-        link_el = event.select_one("a[href]")
+    for event in select_tags(root=soup, selector="div.c-event"):
+        link_el: Tag | None = select_one_tag(root=event, selector="a[href]")
         if not isinstance(link_el, Tag):
             continue
-        title = " ".join(link_el.get_text(" ", strip=True).split())
+        title: str = " ".join(link_el.get_text(separator=" ", strip=True).split())
         # Strip leading "information fournie par … DD mon." noise when present.
         if "information fournie par" in title.lower():
             # Title often trails the provider/date prefix in à-la-une cards.
             for cue in close_cues:
-                cue_index = title.lower().find(cue)
+                cue_index: int = title.lower().find(cue)
                 if cue_index >= 0:
                     title = title[cue_index:].strip()
                     break
         _append_boursorama_listing_candidate(
-            link_el,
-            event.get_text(" ", strip=True),
-            close_cues,
-            seen_urls,
-            candidates,
+            link_el=link_el,
+            block_text=event.get_text(separator=" ", strip=True),
+            close_cues=close_cues,
+            seen_urls=seen_urls,
+            candidates=candidates,
             title=title,
         )
 
@@ -139,19 +137,24 @@ def _collect_boursorama_candidates(
     html: str, close_cues: list[str]
 ) -> list[_BoursoramaCandidate]:
     """Collect close/wrap candidates from a Boursorama listing page."""
-    soup = BeautifulSoup(html, "lxml")
+    soup: BeautifulSoup = BeautifulSoup(markup=html, features="lxml")
     candidates: list[_BoursoramaCandidate] = []
     seen_urls: set[str] = set()
     _collect_boursorama_candidates_from_news_lines(
-        soup, close_cues, seen_urls, candidates
+        soup=soup, close_cues=close_cues, seen_urls=seen_urls, candidates=candidates
     )
-    _collect_boursorama_candidates_from_events(soup, close_cues, seen_urls, candidates)
+    _collect_boursorama_candidates_from_events(
+        soup=soup, close_cues=close_cues, seen_urls=seen_urls, candidates=candidates
+    )
     candidates.sort(key=lambda candidate: candidate.provider_rank)
     return candidates
 
 
 def _scrap_boursorama_region_close(
-    reporting_date: date, close_cues: list[str], region_label: str
+    *,
+    reporting_date: date,
+    close_cues: list[str],
+    region_label: str,
 ) -> ScrapingResult:
     """Scan Boursorama marches + actualités feeds for a region close wrap."""
     try:
@@ -160,31 +163,34 @@ def _scrap_boursorama_region_close(
             BOURSORAMA_MARCHES_LIST_URL,
             BOURSORAMA_ACTUALITES_LIST_URL,
         ):
-            listing_response = curl_requests.get(
+            listing_response: CurlResponse = curl_requests.get(
                 listing_url,
                 impersonate="chrome",
                 timeout=HTTP_REQUEST_TIMEOUT_SECONDS,
             )
             listing_response.raise_for_status()
             candidates.extend(
-                _collect_boursorama_candidates(listing_response.text, close_cues)
+                _collect_boursorama_candidates(
+                    html=listing_response.text, close_cues=close_cues
+                )
             )
         # Re-rank across both listings; keep first URL occurrence.
         # Usage of dict: keys are article URLs; values are the best-ranked candidate.
         deduped_by_url: dict[str, _BoursoramaCandidate] = {}
         for candidate in candidates:
-            existing = deduped_by_url.get(candidate.url)
+            existing: _BoursoramaCandidate | None = deduped_by_url.get(candidate.url)
             if existing is None or candidate.provider_rank < existing.provider_rank:
                 deduped_by_url[candidate.url] = candidate
-        ranked_candidates = sorted(
-            deduped_by_url.values(), key=lambda candidate: candidate.provider_rank
+        ranked_candidates: list[_BoursoramaCandidate] = sorted(
+            deduped_by_url.values(),
+            key=lambda candidate: candidate.provider_rank,
         )
-        article_links = [
+        article_links: list[ArticleLink] = [
             ArticleLink(title=candidate.title, url=candidate.url)
             for candidate in ranked_candidates
         ]
-        scraping_result = get_article_matching_published_date(
-            article_links, reporting_date
+        scraping_result: ScrapingResult | None = get_article_matching_published_date(
+            candidates=article_links, reporting_date=reporting_date
         )
         if scraping_result is None:
             return ScrapingResult(
@@ -212,8 +218,8 @@ def scrap_boursorama(
     When 'region' is set, only that region's close wrap is scraped.
     """
     return scrap_tagged_region_closes(
-        NewsSourceChoices.BOURSORAMA,
-        reporting_date,
-        region,
-        _scrap_boursorama_region_close,
+        source=NewsSourceChoices.BOURSORAMA,
+        reporting_date=reporting_date,
+        region=region,
+        scrap_region_close=_scrap_boursorama_region_close,
     )

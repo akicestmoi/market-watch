@@ -1,6 +1,6 @@
 """Economic publication day-event cards (including vsGDP / Rel transforms)."""
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from typing import NamedTuple
 
 from dateutil.relativedelta import relativedelta
@@ -11,13 +11,24 @@ from core.services.calculations.time_series import (
     build_ratio_percent_time_series,
 )
 from core.services.calendar import convert_to_display_timezone
-from data_visualization.services.economic_recap.table_content import (
+from data_visualization.services.config import (
+    NOMINAL_GDP_SERIES_LABEL,
+    REAL_GDP_SERIES_LABEL,
+)
+from data_visualization.services.economic_recap.display_modes import (
+    IndicatorValueTriplet,
+    TimedEconomicDataValue,
+    change_triplet_values_for_mode,
+    get_number_of_months_to_calculate_mode_change,
+)
+from data_visualization.services.economic_recap.table_content.display_values import (
     format_indicator_value,
     get_indicator_price_basis,
     get_shared_amount_magnitude,
 )
 from data_visualization.services.market_recap.common import (
     DayEvent,
+    DayEventFormattedChange,
     format_day_event_change,
 )
 from data_visualization.services.time_series import (
@@ -42,16 +53,7 @@ from economic_overview.models.economic_indicators import (
     IndicatorPriceBasisChoices,
 )
 from economic_overview.models.publication import PublicationScheduleModel
-from economic_overview.services.config import ANNUALIZED_ABS_LEVEL_TICKERS
-from economic_overview.services.economic_data import (
-    TimedEconomicDataValue,
-    change_triplet_values_for_mode,
-    get_number_of_months_to_calculate_mode_change,
-)
-
-# Hidden Nominal GDP and visible Real GDP used as vsGDP denominators.
-_NOMINAL_GDP_SERIES_LABEL = "Nominal GDP"
-_REAL_GDP_SERIES_LABEL = "Real GDP"
+from economic_overview.services.config.common import ANNUALIZED_ABS_LEVEL_TICKERS
 
 
 def _does_publication_schedule_match_event_date(
@@ -68,7 +70,7 @@ def _does_publication_schedule_match_event_date(
     ):
         if publication_date is None:
             continue
-        if convert_to_display_timezone(publication_date).date() == event_date:
+        if convert_to_display_timezone(value=publication_date).date() == event_date:
             return True
     return False
 
@@ -77,12 +79,14 @@ def _list_publication_schedules_near_event_date(
     event_date: date,
 ) -> list[PublicationScheduleModel]:
     """Return schedules whose current or previous slot is near 'event_date'."""
-    day_start = datetime.combine(
-        event_date - timedelta(days=1), datetime.min.time()
-    ).replace(tzinfo=timezone.utc)
-    day_end = datetime.combine(
-        event_date + timedelta(days=1), datetime.max.time()
-    ).replace(tzinfo=timezone.utc)
+    day_start: datetime = datetime.combine(
+        date=event_date - timedelta(days=1),
+        time=datetime.min.time(),
+    ).replace(tzinfo=UTC)
+    day_end: datetime = datetime.combine(
+        date=event_date + timedelta(days=1),
+        time=datetime.max.time(),
+    ).replace(tzinfo=UTC)
     return list(
         PublicationScheduleModel.objects.filter(indicator__is_hidden=False)
         .filter(
@@ -106,8 +110,11 @@ def _get_economic_data_time_series_for_day_event(
     indicator_default_display_mode: IndicatorDisplayModeChoices,
     indicator_frequency: EconomicPublicationFrequencyChoices,
 ) -> list[TimedEconomicDataValue]:
-    """Load enough history to format current / previous / change for a day-event card."""
-    latest_economic_data = (
+    """
+    Load enough history to format current / previous / change for a day-event
+    card.
+    """
+    latest_economic_data: EconomicDataModel | None = (
         EconomicDataModel.objects.filter(
             indicator=indicator,
             data_value__isnull=False,
@@ -118,9 +125,10 @@ def _get_economic_data_time_series_for_day_event(
     )
     if latest_economic_data is None or latest_economic_data.period is None:
         return []
-    history_start_period = latest_economic_data.period - relativedelta(
+    history_start_period: date = latest_economic_data.period - relativedelta(
         months=get_number_of_months_to_calculate_mode_change(
-            indicator_frequency, indicator_default_display_mode
+            frequency=indicator_frequency,
+            mode=indicator_default_display_mode,
         )
     )
     return [
@@ -154,7 +162,7 @@ def _get_required_indicator_base_unit(
         raise ValueError(
             f"Indicator base_unit is missing (ticker={indicator.ticker!r})."
         )
-    return IndicatorBaseUnitChoices(indicator.base_unit)
+    return IndicatorBaseUnitChoices(value=indicator.base_unit)
 
 
 def _get_gdp_series_for_day_event_vs_gdp(
@@ -163,23 +171,29 @@ def _get_gdp_series_for_day_event_vs_gdp(
     history_start_period: date,
 ) -> _DayEventGdpSeries:
     """Load Nominal or Real GDP for the indicator location and price basis."""
-    price_basis = get_indicator_price_basis(indicator.series_label)
-    gdp_series_label = (
-        _REAL_GDP_SERIES_LABEL
-        if price_basis == IndicatorPriceBasisChoices.REAL
-        else _NOMINAL_GDP_SERIES_LABEL
+    price_basis: IndicatorPriceBasisChoices | None = get_indicator_price_basis(
+        series_label=indicator.series_label
     )
-    gdp_indicator = EconomicIndicatorInformationModel.objects.filter(
-        location=indicator.location,
-        series_label=gdp_series_label,
-        is_hidden=(gdp_series_label == _NOMINAL_GDP_SERIES_LABEL),
-    ).first()
+    gdp_series_label: str = (
+        REAL_GDP_SERIES_LABEL
+        if price_basis == IndicatorPriceBasisChoices.REAL
+        else NOMINAL_GDP_SERIES_LABEL
+    )
+    gdp_indicator: EconomicIndicatorInformationModel | None = (
+        EconomicIndicatorInformationModel.objects.filter(
+            location=indicator.location,
+            series_label=gdp_series_label,
+            is_hidden=(gdp_series_label == NOMINAL_GDP_SERIES_LABEL),
+        ).first()
+    )
     if gdp_indicator is None:
         raise ValueError(
             f"GDP series {gdp_series_label!r} is missing for location "
             f"{indicator.location!r}."
         )
-    gdp_unit = _get_required_indicator_base_unit(gdp_indicator)
+    gdp_unit: IndicatorBaseUnitChoices = _get_required_indicator_base_unit(
+        indicator=gdp_indicator
+    )
     return _DayEventGdpSeries(
         points=[
             TimeSeriesPoint(
@@ -210,23 +224,26 @@ def _list_timed_values_for_day_event_vs_gdp(
     if not economic_data_time_series:
         return []
     # The series is newest-first; GDP math needs the oldest period as the floor.
-    history_start_period = economic_data_time_series[-1].period
-    outstanding_points = [
+    history_start_period: date = economic_data_time_series[-1].period
+    outstanding_points: list[TimeSeriesPoint] = [
         TimeSeriesPoint(period=timed_value.period, value=timed_value.value)
         for timed_value in economic_data_time_series
     ]
-    outstanding_unit = _get_required_indicator_base_unit(indicator)
-    gdp_series = _get_gdp_series_for_day_event_vs_gdp(
-        indicator,
+    outstanding_unit: IndicatorBaseUnitChoices = _get_required_indicator_base_unit(
+        indicator=indicator
+    )
+    gdp_series: _DayEventGdpSeries = _get_gdp_series_for_day_event_vs_gdp(
+        indicator=indicator,
         history_start_period=history_start_period,
     )
     # Annual YTD is the annual print itself; use calendar-year GDP matching.
+    scaled_points: list[TimeSeriesPoint]
     if (
         indicator_default_display_mode == IndicatorDisplayModeChoices.YTD_VS_GDP
         and indicator_frequency != EconomicPublicationFrequencyChoices.ANNUAL
     ):
         scaled_points = build_ytd_vs_gdp_time_series(
-            outstanding_points,
+            outstanding_points=outstanding_points,
             outstanding_ticker=indicator.ticker,
             outstanding_unit=outstanding_unit.value,
             outstanding_frequency=indicator_frequency,
@@ -236,11 +253,11 @@ def _list_timed_values_for_day_event_vs_gdp(
         )
     else:
         scaled_points = build_vs_gdp_time_series(
-            outstanding_points,
+            outstanding_points=outstanding_points,
             outstanding_ticker=indicator.ticker,
             outstanding_unit=outstanding_unit,
             outstanding_measure_type=IndicatorMeasureTypeChoices(
-                indicator.measure_type
+                value=indicator.measure_type,
             ),
             outstanding_frequency=indicator_frequency,
             gdp_points=gdp_series.points,
@@ -276,7 +293,7 @@ def _scale_day_event_amount_series_to_unit(
     to_unit: str,
 ) -> list[TimeSeriesPoint]:
     """Scale K / M / B amount series onto the parent unit when both are amounts."""
-    amount_units = {
+    amount_units: set[str] = {
         IndicatorBaseUnitChoices.K.value,
         IndicatorBaseUnitChoices.M.value,
         IndicatorBaseUnitChoices.B.value,
@@ -289,9 +306,9 @@ def _scale_day_event_amount_series_to_unit(
         TimeSeriesPoint(
             period=point.period,
             value=scale_amount_between_magnitudes(
-                point.value,
-                IndicatorAmountMagnitudeChoices(from_unit),
-                IndicatorAmountMagnitudeChoices(to_unit),
+                value=point.value,
+                from_magnitude=IndicatorAmountMagnitudeChoices(value=from_unit),
+                to_magnitude=IndicatorAmountMagnitudeChoices(value=to_unit),
             ),
         )
         for point in points
@@ -302,13 +319,13 @@ def _get_parent_indicator_for_day_event_rel_share(
     indicator: EconomicIndicatorInformationModel,
 ) -> EconomicIndicatorInformationModel:
     """Return the parent indicator used for Rel / YTDRel share cards."""
-    parent_series_label = (indicator.parent_series_label or "").strip()
+    parent_series_label: str = (indicator.parent_series_label or "").strip()
     if not parent_series_label:
         raise ValueError(
             f"parent_series_label is missing for Rel mode "
             f"(ticker={indicator.ticker!r})."
         )
-    parent_indicator = (
+    parent_indicator: EconomicIndicatorInformationModel | None = (
         EconomicIndicatorInformationModel.objects.filter(
             location=indicator.location,
             series_label=parent_series_label,
@@ -331,11 +348,13 @@ def _list_parent_points_for_day_event_rel_share(
     history_start_period: date,
 ) -> list[TimeSeriesPoint]:
     """Load parent levels on or after 'history_start_period' for Rel share math."""
-    parent_frequency = EconomicPublicationFrequencyChoices(parent_indicator.frequency)
+    parent_frequency: EconomicPublicationFrequencyChoices = (
+        EconomicPublicationFrequencyChoices(value=parent_indicator.frequency)
+    )
     return [
         TimeSeriesPoint(period=timed_value.period, value=timed_value.value)
         for timed_value in _get_economic_data_time_series_for_day_event(
-            parent_indicator,
+            indicator=parent_indicator,
             indicator_default_display_mode=IndicatorDisplayModeChoices.RAW,
             indicator_frequency=parent_frequency,
         )
@@ -351,8 +370,8 @@ def _list_ytd_points_for_day_event_rel_share(
 ) -> list[TimeSeriesPoint]:
     """Convert SAAR prints to period amounts, then build calendar YTD totals."""
     return build_year_to_date_cumulative_time_series(
-        convert_points_to_period_level(
-            points,
+        points=convert_points_to_period_level(
+            points=points,
             is_annualized=ticker in ANNUALIZED_ABS_LEVEL_TICKERS,
         ),
         frequency=frequency,
@@ -370,36 +389,42 @@ def _list_timed_values_for_day_event_rel_share(
     if not economic_data_time_series:
         return []
     # The series is newest-first; parent history needs the same floor period.
-    history_start_period = economic_data_time_series[-1].period
-    parent_indicator = _get_parent_indicator_for_day_event_rel_share(indicator)
-    child_points = [
+    history_start_period: date = economic_data_time_series[-1].period
+    parent_indicator: EconomicIndicatorInformationModel = (
+        _get_parent_indicator_for_day_event_rel_share(indicator=indicator)
+    )
+    child_points: list[TimeSeriesPoint] = [
         TimeSeriesPoint(period=timed_value.period, value=timed_value.value)
         for timed_value in economic_data_time_series
     ]
-    parent_points = _list_parent_points_for_day_event_rel_share(
-        parent_indicator,
+    parent_points: list[TimeSeriesPoint] = _list_parent_points_for_day_event_rel_share(
+        parent_indicator=parent_indicator,
         history_start_period=history_start_period,
     )
     if indicator_default_display_mode in _DAY_EVENT_YTD_REL_SHARE_MODES:
         child_points = _list_ytd_points_for_day_event_rel_share(
-            child_points,
+            points=child_points,
             ticker=indicator.ticker,
             frequency=indicator_frequency,
         )
         parent_points = _list_ytd_points_for_day_event_rel_share(
-            parent_points,
+            points=parent_points,
             ticker=parent_indicator.ticker,
-            frequency=EconomicPublicationFrequencyChoices(parent_indicator.frequency),
+            frequency=EconomicPublicationFrequencyChoices(
+                value=parent_indicator.frequency
+            ),
         )
-    child_unit = _get_required_indicator_base_unit(indicator).value
-    parent_unit = _get_required_indicator_base_unit(parent_indicator).value
-    share_points = build_ratio_percent_time_series(
-        _scale_day_event_amount_series_to_unit(
-            child_points,
+    child_unit: str = _get_required_indicator_base_unit(indicator=indicator).value
+    parent_unit: str = _get_required_indicator_base_unit(
+        indicator=parent_indicator
+    ).value
+    share_points: list[TimeSeriesPoint] = build_ratio_percent_time_series(
+        numerator_points=_scale_day_event_amount_series_to_unit(
+            points=child_points,
             from_unit=child_unit,
             to_unit=parent_unit,
         ),
-        parent_points,
+        denominator_points=parent_points,
     )
     return [
         TimedEconomicDataValue(period=point.period, value=point.value)
@@ -420,14 +445,14 @@ def _list_timed_values_for_day_event_display_mode(
         IndicatorDisplayModeChoices.YTD_VS_GDP,
     }:
         return _list_timed_values_for_day_event_vs_gdp(
-            economic_data_time_series,
+            economic_data_time_series=economic_data_time_series,
             indicator=indicator,
             indicator_default_display_mode=indicator_default_display_mode,
             indicator_frequency=indicator_frequency,
         )
     if indicator_default_display_mode in _DAY_EVENT_REL_SHARE_MODES:
         return _list_timed_values_for_day_event_rel_share(
-            economic_data_time_series,
+            economic_data_time_series=economic_data_time_series,
             indicator=indicator,
             indicator_default_display_mode=indicator_default_display_mode,
             indicator_frequency=indicator_frequency,
@@ -437,15 +462,15 @@ def _list_timed_values_for_day_event_display_mode(
         IndicatorDisplayModeChoices.YTD_YOY,
     }:
         return economic_data_time_series
-    ytd_points = build_year_to_date_cumulative_time_series(
-        [
+    ytd_points: list[TimeSeriesPoint] = build_year_to_date_cumulative_time_series(
+        points=[
             TimeSeriesPoint(period=timed_value.period, value=timed_value.value)
             for timed_value in economic_data_time_series
         ],
         frequency=indicator_frequency,
     )
     if indicator_default_display_mode == IndicatorDisplayModeChoices.YTD_YOY:
-        ytd_points = build_ytd_yoy_time_series(ytd_points)
+        ytd_points = build_ytd_yoy_time_series(ytd_points=ytd_points)
     return [
         TimedEconomicDataValue(period=point.period, value=point.value)
         for point in sorted(ytd_points, key=lambda point: point.period, reverse=True)
@@ -483,7 +508,7 @@ def _format_indicator_as_day_event(
     indicator_value_triplet: _DayEventValueTriplet,
 ) -> DayEvent:
     """Build one publication day-event card from a formatted value triplet."""
-    shared_amount_magnitude = (
+    shared_amount_magnitude: IndicatorAmountMagnitudeChoices | None = (
         get_shared_amount_magnitude(
             current=indicator_value_triplet.current,
             previous=indicator_value_triplet.previous,
@@ -497,8 +522,8 @@ def _format_indicator_as_day_event(
         }
         else None
     )
-    formatted_value_change = format_day_event_change(
-        indicator_value_triplet.change,
+    formatted_value_change: DayEventFormattedChange = format_day_event_change(
+        change=indicator_value_triplet.change,
         base_unit=indicator.base_unit,
         base_currency=indicator.base_currency,
         mode=indicator_default_display_mode,
@@ -506,10 +531,10 @@ def _format_indicator_as_day_event(
     )
     return DayEvent(
         name=indicator.series_label,
-        location=str(EconomicDataLocationChoices(indicator.location).label),
+        location=str(EconomicDataLocationChoices(value=indicator.location).label),
         mode=indicator_default_display_mode.value,
         value=format_indicator_value(
-            indicator_value_triplet.current,
+            value=indicator_value_triplet.current,
             base_unit=indicator.base_unit,
             base_currency=indicator.base_currency,
             mode=indicator_default_display_mode,
@@ -518,7 +543,7 @@ def _format_indicator_as_day_event(
             amount_magnitude=shared_amount_magnitude,
         ),
         previous=format_indicator_value(
-            indicator_value_triplet.previous,
+            value=indicator_value_triplet.previous,
             base_unit=indicator.base_unit,
             base_currency=indicator.base_currency,
             mode=indicator_default_display_mode,
@@ -536,26 +561,34 @@ def _format_publication_schedule_as_day_event(
     publication_schedule: PublicationScheduleModel,
 ) -> DayEvent:
     """Format one publication schedule as a market-recap day-event card."""
-    indicator = publication_schedule.indicator
-    indicator_default_display_mode = IndicatorDisplayModeChoices(indicator.default_mode)
-    indicator_frequency = EconomicPublicationFrequencyChoices(indicator.frequency)
-    economic_data_time_series = _list_timed_values_for_day_event_display_mode(
-        _get_economic_data_time_series_for_day_event(
-            indicator,
+    indicator: EconomicIndicatorInformationModel = publication_schedule.indicator
+    indicator_default_display_mode: IndicatorDisplayModeChoices = (
+        IndicatorDisplayModeChoices(value=indicator.default_mode)
+    )
+    indicator_frequency: EconomicPublicationFrequencyChoices = (
+        EconomicPublicationFrequencyChoices(value=indicator.frequency)
+    )
+    economic_data_time_series: list[TimedEconomicDataValue] = (
+        _list_timed_values_for_day_event_display_mode(
+            economic_data_time_series=_get_economic_data_time_series_for_day_event(
+                indicator=indicator,
+                indicator_default_display_mode=indicator_default_display_mode,
+                indicator_frequency=indicator_frequency,
+            ),
+            indicator=indicator,
             indicator_default_display_mode=indicator_default_display_mode,
             indicator_frequency=indicator_frequency,
-        ),
-        indicator=indicator,
-        indicator_default_display_mode=indicator_default_display_mode,
-        indicator_frequency=indicator_frequency,
+        )
     )
-    indicator_value_triplet = change_triplet_values_for_mode(
-        economic_data_time_series,
+    indicator_value_triplet: IndicatorValueTriplet = change_triplet_values_for_mode(
+        economic_data_time_series=economic_data_time_series,
         frequency=indicator_frequency,
-        mode=_get_day_event_triplet_mode(indicator_default_display_mode),
+        mode=_get_day_event_triplet_mode(
+            indicator_default_display_mode=indicator_default_display_mode
+        ),
     )
     return _format_indicator_as_day_event(
-        indicator,
+        indicator=indicator,
         indicator_default_display_mode=indicator_default_display_mode,
         indicator_value_triplet=_DayEventValueTriplet(
             current=indicator_value_triplet.current,
@@ -573,17 +606,21 @@ def get_day_publication_events(event_date: date) -> list[DayEvent]:
     they stay off the day-event strip.
     """
     day_events: list[DayEvent] = []
-    for publication_schedule in _list_publication_schedules_near_event_date(event_date):
+    for publication_schedule in _list_publication_schedules_near_event_date(
+        event_date=event_date
+    ):
         if (
             publication_schedule.indicator.measure_type
-            == IndicatorMeasureTypeChoices.DERIVED
+            == IndicatorMeasureTypeChoices.DERIVED.value
         ):
             continue
         if not _does_publication_schedule_match_event_date(
-            publication_schedule, event_date
+            publication_schedule=publication_schedule, event_date=event_date
         ):
             continue
         day_events.append(
-            _format_publication_schedule_as_day_event(publication_schedule)
+            _format_publication_schedule_as_day_event(
+                publication_schedule=publication_schedule
+            )
         )
     return day_events

@@ -1,10 +1,10 @@
 """Tests for bond-auction ingest and list API views."""
 
 from datetime import date
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch, sentinel
 
-from django.test import TestCase
-from rest_framework.test import APIClient
+from rest_framework.response import Response
+from rest_framework.test import APITestCase
 
 from market_overview.models.bond_auctions import (
     BondAuctionBondTypeChoices,
@@ -18,30 +18,36 @@ from market_overview.services.bond_auctions import (
     BondAuctionIngestionRunResult,
     BondAuctionRecord,
 )
+from market_overview.views.bond_auctions import (
+    _IngestBondAuctionsResponse,
+)
+
+LOCK_ACQUIRED = sentinel.LOCK_ACQUIRED
 
 
-class TestBondAuctionViews(TestCase):
+class TestBondAuctionViews(APITestCase):
     """Test cases for /markets/bond-auctions endpoints."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Create an API client for each test."""
-        self.client = APIClient()
 
-    @patch("market_overview.views.bond_auctions.try_acquire_redis_lock")
-    @patch("market_overview.views.bond_auctions.release_redis_lock")
-    @patch("market_overview.views.bond_auctions.bond_auctions.ingest_bond_auctions")
+    @patch(target="market_overview.views.bond_auctions.try_acquire_redis_lock")
+    @patch(target="market_overview.views.bond_auctions.release_redis_lock")
+    @patch(
+        target="market_overview.views.bond_auctions.bond_auctions.ingest_bond_auctions"
+    )
     def test_ingest_bond_auctions(
         self,
-        mock_ingest,
-        mock_release,
-        mock_acquire,
-    ):
+        mock_ingest: MagicMock,
+        mock_release: MagicMock,
+        mock_acquire: MagicMock,
+    ) -> None:
         """
         GIVEN an unlocked bond-auction ingest request for the US
         WHEN POST /markets/bond-auctions/ingest is called
         THEN the service runs and a 201 body with per-location tallies is returned
         """
-        mock_acquire.return_value = object()
+        mock_acquire.return_value = LOCK_ACQUIRED
         mock_ingest.return_value = BondAuctionIngestionRunResult(
             start_date="2026-01-01",
             end_date="2026-01-31",
@@ -55,8 +61,8 @@ class TestBondAuctionViews(TestCase):
             ],
         )
 
-        response = self.client.post(
-            "/markets/bond-auctions/ingest",
+        response: Response = self.client.post(
+            path="/markets/bond-auctions/ingest",
             data={
                 "location": "US",
                 "start_date": "2026-01-01",
@@ -66,28 +72,28 @@ class TestBondAuctionViews(TestCase):
         )
 
         assert response.status_code == 201
-        assert response.json() == {
-            "message": "Bond auctions ingested successfully.",
-            "start_date": "2026-01-01",
-            "end_date": "2026-01-31",
-            "results": [
-                {
-                    "location": "US",
-                    "auctions_upserted": 2,
-                    "start_date": "2026-01-01",
-                    "end_date": "2026-01-31",
-                }
+        assert response.json() == _IngestBondAuctionsResponse(
+            message="Bond auctions ingested successfully.",
+            start_date="2026-01-01",
+            end_date="2026-01-31",
+            results=[
+                BondAuctionIngestionResult(
+                    location="US",
+                    auctions_upserted=2,
+                    start_date="2026-01-01",
+                    end_date="2026-01-31",
+                )
             ],
-        }
+        )
         mock_ingest.assert_called_once_with(
             location=LocationChoices.US,
-            start_date=date(2026, 1, 1),
-            end_date=date(2026, 1, 31),
+            start_date=date(year=2026, month=1, day=1),
+            end_date=date(year=2026, month=1, day=31),
         )
         mock_release.assert_called_once()
 
-    @patch("market_overview.views.bond_auctions.try_acquire_redis_lock")
-    def test_ingest_bond_auctions_conflict(self, mock_acquire):
+    @patch(target="market_overview.views.bond_auctions.try_acquire_redis_lock")
+    def test_ingest_bond_auctions_conflict(self, mock_acquire: MagicMock) -> None:
         """
         GIVEN the bond-auction ingest lock is already held
         WHEN POST /markets/bond-auctions/ingest is called
@@ -95,8 +101,8 @@ class TestBondAuctionViews(TestCase):
         """
         mock_acquire.return_value = None
 
-        response = self.client.post(
-            "/markets/bond-auctions/ingest",
+        response: Response = self.client.post(
+            path="/markets/bond-auctions/ingest",
             data={},
             format="json",
         )
@@ -106,7 +112,7 @@ class TestBondAuctionViews(TestCase):
             "message": "Bond auction ingestion already in progress."
         }
 
-    def test_get_bond_auctions(self):
+    def test_get_bond_auctions(self) -> None:
         """
         GIVEN a stored US bond auction
         WHEN GET /markets/bond-auctions is called for that location and day
@@ -114,8 +120,8 @@ class TestBondAuctionViews(TestCase):
         """
         BondAuctionModel.objects.create(
             location=LocationChoices.US,
-            auction_date=date(2026, 1, 15),
-            maturity_date=date(2036, 1, 15),
+            auction_date=date(year=2026, month=1, day=15),
+            maturity_date=date(year=2036, month=1, day=15),
             security_identifier="912810TEST",
             announced_tenor_label="10-Year",
             tenor_bucket=BondAuctionTenorBucketChoices.TEN_YEAR,
@@ -134,8 +140,8 @@ class TestBondAuctionViews(TestCase):
             yield_tail_bps=None,
         )
 
-        response = self.client.get(
-            "/markets/bond-auctions",
+        response: Response = self.client.get(
+            path="/markets/bond-auctions",
             data={
                 "location": "US",
                 "start_date": "2026-01-15",

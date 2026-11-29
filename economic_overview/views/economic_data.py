@@ -5,6 +5,7 @@ import logging
 from datetime import date
 from typing import NotRequired, TypedDict
 
+from django.db.models import QuerySet
 from pydantic import TypeAdapter
 from pydantic import ValidationError as PydanticValidationError
 from rest_framework import status
@@ -12,8 +13,9 @@ from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-import economic_overview.services.economic_data as economic_data
-import economic_overview.services.publication_update as publication_update
+import economic_overview.services.economic_data.indicators as economic_indicators
+import economic_overview.services.economic_data.ingest as economic_ingest
+import economic_overview.services.publication as publication
 from core.open_api.schema import (
     ApiTags,
     BadRequestOpenApiResponse,
@@ -23,14 +25,17 @@ from core.open_api.schema import (
     OkOpenApiResponse,
     open_api,
 )
+from core.open_api.serializers import get_serializer_payload
 from core.services.locks import acquire_redis_lock
 from core.views import BaseAPIView
+from data_visualization.services.cache import bump_economic_display_cache
 from economic_overview.models.common import (
     EconomicDataLocationChoices,
     EconomicDataSourceChoices,
 )
 from economic_overview.models.economic_indicators import (
     EconomicDataCategoryChoices,
+    EconomicDataModel,
     EconomicDataSubcategoryChoices,
     EconomicIndicatorInformationModel,
     EconomicPublicationFrequencyChoices,
@@ -52,10 +57,12 @@ from economic_overview.open_api.response_serializers import (
     LatestEconomicDataIngestionResponseSerializer,
     SpecificEconomicDataIngestionResponseSerializer,
 )
+from economic_overview.services.economic_data.ingest import (
+    SpecificEconomicDataNotUpdatedItem,
+)
 
-logger = logging.getLogger(__name__)
-
-ECONOMIC_DATA_JSON = "economic_overview/data_sources/economic_data.json"
+logger: logging.Logger = logging.getLogger(name=__name__)
+ECONOMIC_DATA_JSON: str = "economic_overview/data_sources/economic_data.json"
 
 
 class EconomicOverviewBaseView(BaseAPIView):
@@ -66,8 +73,10 @@ class EconomicOverviewBaseView(BaseAPIView):
         if not indicator_names:
             return None
 
-        not_existing_indicators = economic_data.identify_not_existing_indicators(
-            indicator_names
+        not_existing_indicators: list[str] = (
+            economic_indicators.identify_not_existing_indicators(
+                indicator_names=indicator_names
+            )
         )
         if not_existing_indicators:
             raise NotFound(
@@ -128,7 +137,11 @@ class _EconomicIndicatorDefaults(TypedDict):
     base_year: NotRequired[int]
 
 
-_ECONOMIC_INDICATOR_JSON_ADAPTER = TypeAdapter(list[_EconomicIndicatorJsonRecord])
+_ECONOMIC_INDICATOR_JSON_ADAPTER: TypeAdapter[list[_EconomicIndicatorJsonRecord]] = (
+    TypeAdapter[list[_EconomicIndicatorJsonRecord]](
+        type=list[_EconomicIndicatorJsonRecord]
+    )
+)
 
 
 class GenerateBaseEconomicIndicatorInformationView(BaseAPIView):
@@ -140,16 +153,16 @@ class GenerateBaseEconomicIndicatorInformationView(BaseAPIView):
         description="Generate base economic indicator information from JSON file.",
         response=OkOpenApiResponse(),
         error_responses=[
-            BadRequestOpenApiResponse("Invalid economic_data.json"),
+            BadRequestOpenApiResponse(message="Invalid economic_data.json"),
         ],
     )
     def post(self, _request: Request) -> Response:
         """Generate economic indicator information from 'economic_data.json'."""
-        with open(ECONOMIC_DATA_JSON) as f:
-            indicator_records = json.load(f)
+        with open(file=ECONOMIC_DATA_JSON) as f:
+            indicator_records: object = json.load(fp=f)
         try:
-            indicator_json_entries = _ECONOMIC_INDICATOR_JSON_ADAPTER.validate_python(
-                indicator_records
+            indicator_json_entries: object = (
+                _ECONOMIC_INDICATOR_JSON_ADAPTER.validate_python(indicator_records)
             )
         except PydanticValidationError as exc:
             raise ValidationError(detail=f"Invalid economic_data.json: {exc}") from exc
@@ -159,7 +172,7 @@ class GenerateBaseEconomicIndicatorInformationView(BaseAPIView):
                 "Generating economic indicator information: %s",
                 indicator_json_entry["full_name"],
             )
-            indicator_defaults = _EconomicIndicatorDefaults(
+            indicator_defaults: _EconomicIndicatorDefaults = _EconomicIndicatorDefaults(
                 location=indicator_json_entry["location"],
                 category=indicator_json_entry["category"],
                 subcategory=indicator_json_entry["subcategory"],
@@ -193,9 +206,6 @@ class GenerateBaseEconomicIndicatorInformationView(BaseAPIView):
             # lookup creates a second empty schedule whenever dates are filled.
             PublicationScheduleModel.objects.get_or_create(indicator=indicator)
 
-        # Circular: economic views ↔ data_visualization page-assembly services.
-        from data_visualization.services.cache import bump_economic_display_cache
-
         bump_economic_display_cache()
         return Response(
             data={
@@ -222,10 +232,14 @@ class IngestLatestEconomicDataView(EconomicOverviewBaseView):
             "indicator. Optionally refresh publication schedules for those indicators."
         ),
         request_serializer=LatestEconomicDataIngestionSerializer,
-        response=CreatedOpenApiResponse(LatestEconomicDataIngestionResponseSerializer),
+        response=CreatedOpenApiResponse(
+            response_serializer=LatestEconomicDataIngestionResponseSerializer
+        ),
         error_responses=[
-            BadRequestOpenApiResponse("Invalid update_schedule."),
-            ConflictOpenApiResponse("Economic data ingestion is already in progress."),
+            BadRequestOpenApiResponse(message="Invalid update_schedule."),
+            ConflictOpenApiResponse(
+                message="Economic data ingestion is already in progress."
+            ),
         ],
     )
     def post(
@@ -233,31 +247,35 @@ class IngestLatestEconomicDataView(EconomicOverviewBaseView):
     ) -> Response:
         """Ingest the latest value for all indicators."""
         update_schedule: bool = validated_data.get("update_schedule", True)
-        indicators = economic_data.get_economic_indicators_by_names()
+        indicators: QuerySet[EconomicIndicatorInformationModel] = (
+            economic_indicators.get_economic_indicators_by_names()
+        )
 
         with acquire_redis_lock(
-            economic_data.get_lock_key_for_economic_data_ingestion(),
+            key=economic_indicators.get_lock_key_for_economic_data_ingestion(),
             locked_detail="Economic data ingestion is already in progress.",
         ):
-            indicator_not_updated = economic_data.ingest_latest_economic_data(
-                indicators
+            indicator_not_updated: list[str] = (
+                economic_ingest.ingest_latest_economic_data(indicators=indicators)
             )
-            schedule_not_updated = []
+            schedule_not_updated: list[str] = []
             if update_schedule:
-                schedule_not_updated = publication_update.update_publication_schedules(
-                    indicators
+                schedule_not_updated = publication.update_publication_schedules(
+                    indicators=indicators
                 )
         return Response(
-            data=LatestEconomicDataIngestionResponseSerializer(
-                {
-                    "message": "Latest economic data successfully ingested",
-                    "updated_indicators": [
-                        indicator.full_name for indicator in indicators
-                    ],
-                    "indicator_not_updated": indicator_not_updated,
-                    "schedule_not_updated": schedule_not_updated,
-                }
-            ).data,
+            data=get_serializer_payload(
+                serializer=LatestEconomicDataIngestionResponseSerializer(
+                    instance={
+                        "message": "Latest economic data successfully ingested",
+                        "updated_indicators": [
+                            indicator.full_name for indicator in indicators
+                        ],
+                        "indicator_not_updated": indicator_not_updated,
+                        "schedule_not_updated": schedule_not_updated,
+                    },
+                )
+            ),
             status=status.HTTP_201_CREATED,
         )
 
@@ -283,14 +301,16 @@ class IngestHistoricalEconomicDataView(EconomicOverviewBaseView):
         ),
         request_serializer=HistoricalEconomicDataIngestionSerializer,
         response=CreatedOpenApiResponse(
-            HistoricalEconomicDataIngestionResponseSerializer
+            response_serializer=HistoricalEconomicDataIngestionResponseSerializer
         ),
         error_responses=[
             BadRequestOpenApiResponse(
-                "end_date must be greater than or equal to start_date."
+                message="end_date must be greater than or equal to start_date."
             ),
-            NotFoundOpenApiResponse("Indicator not found"),
-            ConflictOpenApiResponse("Economic data ingestion is already in progress."),
+            NotFoundOpenApiResponse(message="Indicator not found"),
+            ConflictOpenApiResponse(
+                message="Economic data ingestion is already in progress."
+            ),
         ],
     )
     def post(
@@ -301,28 +321,34 @@ class IngestHistoricalEconomicDataView(EconomicOverviewBaseView):
         end_date: date = validated_data["end_date"]
         indicator_names: list[str] = validated_data.get("indicators", [])
 
-        self._validate_indicators_exist(indicator_names)
+        self._validate_indicators_exist(indicator_names=indicator_names)
 
-        indicators = economic_data.get_economic_indicators_by_names(
-            indicator_names=indicator_names
+        indicators: QuerySet[EconomicIndicatorInformationModel] = (
+            economic_indicators.get_economic_indicators_by_names(
+                indicator_names=indicator_names
+            )
         )
         with acquire_redis_lock(
-            economic_data.get_lock_key_for_economic_data_ingestion(),
+            key=economic_indicators.get_lock_key_for_economic_data_ingestion(),
             locked_detail="Economic data ingestion is already in progress.",
         ):
-            indicator_not_updated = economic_data.ingest_historical_economic_data(
-                indicators, start_date=start_date, end_date=end_date
+            indicator_not_updated: list[SpecificEconomicDataNotUpdatedItem] = (
+                economic_ingest.ingest_historical_economic_data(
+                    indicators=indicators, start_date=start_date, end_date=end_date
+                )
             )
         return Response(
-            data=HistoricalEconomicDataIngestionResponseSerializer(
-                {
-                    "message": "Historical economic data successfully ingested",
-                    "updated_indicators": [
-                        indicator.full_name for indicator in indicators
-                    ],
-                    "indicator_not_updated": indicator_not_updated,
-                }
-            ).data,
+            data=get_serializer_payload(
+                serializer=HistoricalEconomicDataIngestionResponseSerializer(
+                    instance={
+                        "message": "Historical economic data successfully ingested",
+                        "updated_indicators": [
+                            indicator.full_name for indicator in indicators
+                        ],
+                        "indicator_not_updated": indicator_not_updated,
+                    },
+                )
+            ),
             status=status.HTTP_201_CREATED,
         )
 
@@ -340,17 +366,21 @@ class IngestSpecificEconomicDataView(EconomicOverviewBaseView):
     @open_api(
         tags=[ApiTags.ECONOMIC_DATA],
         summary="Ingest Specific Economic Data",
-        description="Ingest specific economic data for a specific indicator and period.",
+        description=(
+            "Ingest specific economic data for a specific indicator and period."
+        ),
         request_serializer=SpecificEconomicDataIngestionSerializer,
         response=CreatedOpenApiResponse(
-            SpecificEconomicDataIngestionResponseSerializer
+            response_serializer=SpecificEconomicDataIngestionResponseSerializer
         ),
         error_responses=[
             BadRequestOpenApiResponse(
-                "indicator_name is required | periods is required"
+                message="indicator_name is required | periods is required"
             ),
-            NotFoundOpenApiResponse("Indicator not found"),
-            ConflictOpenApiResponse("Economic data ingestion is already in progress."),
+            NotFoundOpenApiResponse(message="Indicator not found"),
+            ConflictOpenApiResponse(
+                message="Economic data ingestion is already in progress."
+            ),
         ],
     )
     def post(
@@ -359,25 +389,31 @@ class IngestSpecificEconomicDataView(EconomicOverviewBaseView):
         """Ingest specific economic data for a specific indicator and period."""
         indicator_names: list[str] = [item["indicator_name"] for item in validated_data]
         periods: list[list[str]] = [item["periods"] for item in validated_data]
-        self._validate_indicators_exist(indicator_names)
+        self._validate_indicators_exist(indicator_names=indicator_names)
 
-        indicators = economic_data.get_economic_indicators_by_names(
-            indicator_names=indicator_names
+        indicators: QuerySet[EconomicIndicatorInformationModel] = (
+            economic_indicators.get_economic_indicators_by_names(
+                indicator_names=indicator_names
+            )
         )
         with acquire_redis_lock(
-            economic_data.get_lock_key_for_economic_data_ingestion(),
+            key=economic_indicators.get_lock_key_for_economic_data_ingestion(),
             locked_detail="Economic data ingestion is already in progress.",
         ):
-            indicator_not_updated = economic_data.ingest_specific_economic_data(
-                indicators, periods=periods
+            indicator_not_updated: list[SpecificEconomicDataNotUpdatedItem] = (
+                economic_ingest.ingest_specific_economic_data(
+                    indicators=indicators, periods=periods
+                )
             )
         return Response(
-            data=SpecificEconomicDataIngestionResponseSerializer(
-                {
-                    "message": "Economic data successfully ingested",
-                    "indicator_not_updated": indicator_not_updated,
-                }
-            ).data,
+            data=get_serializer_payload(
+                serializer=SpecificEconomicDataIngestionResponseSerializer(
+                    instance={
+                        "message": "Economic data successfully ingested",
+                        "indicator_not_updated": indicator_not_updated,
+                    },
+                )
+            ),
             status=status.HTTP_201_CREATED,
         )
 
@@ -403,10 +439,10 @@ class EconomicDataDetailedView(EconomicOverviewBaseView):
         summary="Get Economic Data Detailed",
         description="Get economic data detailed for a specific indicator and period.",
         request_serializer=ListEconomicDataSerializer,
-        response=OkOpenApiResponse(EconomicDataResponseSerializer),
+        response=OkOpenApiResponse(response_serializer=EconomicDataResponseSerializer),
         error_responses=[
-            BadRequestOpenApiResponse("Invalid indicator_names or period."),
-            NotFoundOpenApiResponse("Indicator not found"),
+            BadRequestOpenApiResponse(message="Invalid indicator_names or period."),
+            NotFoundOpenApiResponse(message="Indicator not found"),
         ],
     )
     def get(self, validated_data: _ListEconomicDataValidatedData) -> Response:
@@ -415,11 +451,19 @@ class EconomicDataDetailedView(EconomicOverviewBaseView):
         period: str | None = validated_data.get("period")
 
         if indicator_names:
-            self._validate_indicators_exist(indicator_names)
+            self._validate_indicators_exist(indicator_names=indicator_names)
 
-        economic_data_rows = economic_data.get_economic_data(indicator_names, period)
+        economic_data_rows: QuerySet[EconomicDataModel] = (
+            economic_indicators.get_economic_data(
+                indicator_names=indicator_names, period=period
+            )
+        )
         return Response(
-            data=EconomicDataResponseSerializer(economic_data_rows, many=True).data,
+            data=get_serializer_payload(
+                serializer=EconomicDataResponseSerializer(
+                    instance=economic_data_rows, many=True
+                )
+            ),
             status=status.HTTP_200_OK,
         )
 
@@ -428,22 +472,26 @@ class EconomicDataDetailedView(EconomicOverviewBaseView):
         summary="Delete Economic Data",
         description="Delete economic data by IDs.",
         request_serializer=DeleteEconomicDataSerializer,
-        response=OkOpenApiResponse(DeleteEconomicDataResponseSerializer),
+        response=OkOpenApiResponse(
+            response_serializer=DeleteEconomicDataResponseSerializer
+        ),
         error_responses=[
-            BadRequestOpenApiResponse("IDs must be comma-separated integers.")
+            BadRequestOpenApiResponse(message="IDs must be comma-separated integers.")
         ],
     )
     def delete(self, validated_data: _DeleteEconomicDataValidatedData) -> Response:
         """Delete economic data by IDs."""
         ids: list[int] = validated_data.get("ids") or []
 
-        deleted_count = economic_data.delete_economic_data(ids)
+        deleted_count: int = economic_indicators.delete_economic_data(ids=ids)
         return Response(
-            data=DeleteEconomicDataResponseSerializer(
-                {
-                    "message": "Economic data successfully deleted",
-                    "deleted_count": deleted_count,
-                }
-            ).data,
+            data=get_serializer_payload(
+                serializer=DeleteEconomicDataResponseSerializer(
+                    instance={
+                        "message": "Economic data successfully deleted",
+                        "deleted_count": deleted_count,
+                    },
+                )
+            ),
             status=status.HTTP_200_OK,
         )

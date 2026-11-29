@@ -1,27 +1,35 @@
 """Ingest and query sovereign bond auctions for US, France, and Japan."""
 
 from datetime import date, timedelta
-from enum import Enum
-from typing import Required, TypedDict
+from enum import StrEnum
+from typing import NamedTuple, Protocol, Required, TypedDict
+
+from django.db.models import QuerySet
 
 from core.services.calendar import get_previous_business_day
+from core.services.concurrency import map_concurrently
 from market_overview.models.bond_auctions import (
+    BondAuctionBondTypeChoices,
     BondAuctionModel,
     BondAuctionStatusChoices,
     BondAuctionTenorBucketChoices,
 )
 from market_overview.models.common import LocationChoices
 from market_overview.services.config import BOND_AUCTION_LOCATIONS
-from market_overview.services.scrapers.bond_auctions.aft import list_aft_bond_auctions
-from market_overview.services.scrapers.bond_auctions.mof import list_mof_bond_auctions
-from market_overview.services.scrapers.bond_auctions.us_treasury import (
+from market_overview.services.scrapers.bond_auctions.aft import (
+    list_aft_bond_auctions,
+)
+from market_overview.services.scrapers.bond_auctions.mof import (
+    list_mof_bond_auctions,
+)
+from market_overview.services.scrapers.bond_auctions.ust import (
     list_us_treasury_bond_auctions,
 )
 from market_overview.services.scrapers.common import ScrapedBondAuction
 
 # MOF workbooks and Fiscal Data often lag auction day by weeks; keep a wide window.
-_RESULTS_LOOKBACK_BUSINESS_DAYS = 45
-_CALENDAR_FORWARD_DAYS = 90
+_RESULTS_LOOKBACK_BUSINESS_DAYS: int = 45
+_CALENDAR_FORWARD_DAYS: int = 90
 
 # Day centers for nearest-maturity bucketing (365-day years).
 _TENOR_DAY_ANCHORS: list[tuple[BondAuctionTenorBucketChoices, int]] = [
@@ -47,10 +55,11 @@ def get_tenor_bucket_from_remaining_days(
     if remaining_days <= 0:
         return BondAuctionTenorBucketChoices.ONE_MONTH
 
-    nearest_bucket = _TENOR_DAY_ANCHORS[0][0]
-    nearest_distance = abs(remaining_days - _TENOR_DAY_ANCHORS[0][1])
+    # _TENOR_DAY_ANCHORS is a fixed non-empty table; index 0 seeds the nearest search.
+    nearest_bucket: BondAuctionTenorBucketChoices = _TENOR_DAY_ANCHORS[0][0]
+    nearest_distance: int = abs(remaining_days - _TENOR_DAY_ANCHORS[0][1])
     for bucket, anchor_days in _TENOR_DAY_ANCHORS[1:]:
-        distance = abs(remaining_days - anchor_days)
+        distance: float = abs(remaining_days - anchor_days)
         if distance < nearest_distance:
             nearest_bucket = bucket
             nearest_distance = distance
@@ -63,11 +72,19 @@ def get_tenor_bucket_for_auction(
     maturity_date: date,
 ) -> BondAuctionTenorBucketChoices:
     """Bucket by nearest remaining maturity between auction and maturity dates."""
-    remaining_days = (maturity_date - auction_date).days
-    return get_tenor_bucket_from_remaining_days(remaining_days)
+    remaining_days: int = (maturity_date - auction_date).days
+    return get_tenor_bucket_from_remaining_days(remaining_days=remaining_days)
 
 
-SOURCE_SCRAP_MAP = {
+class _BondAuctionScraper(Protocol):
+    """Callable that scrapes bond auctions for one location in a date window."""
+
+    def __call__(self, *, start_date: date, end_date: date) -> list[ScrapedBondAuction]:
+        """Return scraped auctions in the inclusive date window."""
+        ...
+
+
+SOURCE_SCRAP_MAP: dict[LocationChoices, _BondAuctionScraper] = {
     LocationChoices.US: list_us_treasury_bond_auctions,
     LocationChoices.FR: list_aft_bond_auctions,
     LocationChoices.JP: list_mof_bond_auctions,
@@ -123,7 +140,7 @@ class BondAuctionIngestionRunResult(TypedDict):
     results: Required[list[BondAuctionIngestionResult]]
 
 
-class BondAuctionResultMetricChoices(str, Enum):
+class BondAuctionResultMetricChoices(StrEnum):
     """Metric keys accepted by the bond-auction results series helper."""
 
     BID_TO_COVER = "bid_to_cover"
@@ -137,17 +154,27 @@ class BondAuctionResultMetricChoices(str, Enum):
 def get_lock_key_for_bond_auction_ingestion(
     location: LocationChoices | None = None,
 ) -> str:
-    """Return the Redis lock key for bond-auction ingest."""
+    """Return the Redis lock key for full / manual bond-auction ingest."""
     if location is None:
         return "lock:bond_auction_ingestion"
     return f"lock:bond_auction_ingestion:{location.value}"
 
 
+def get_lock_key_for_bond_auction_calendar_ingestion() -> str:
+    """Return the Redis lock key for the morning calendar ingest task."""
+    return "lock:bond_auction_calendar_ingestion"
+
+
+def get_lock_key_for_bond_auction_results_ingestion() -> str:
+    """Return the Redis lock key for the morning results lookback ingest task."""
+    return "lock:bond_auction_results_ingestion"
+
+
 def get_lookback_start_for_bond_auction_results(as_of: date) -> date:
     """Return the start date for the short T+1 results lookback window."""
-    lookback_start = as_of
+    lookback_start: date = as_of
     for _ in range(_RESULTS_LOOKBACK_BUSINESS_DAYS - 1):
-        lookback_start = get_previous_business_day(lookback_start)
+        lookback_start = get_previous_business_day(as_of=lookback_start)
     return lookback_start
 
 
@@ -181,13 +208,21 @@ def _get_bond_auction_record(auction: BondAuctionModel) -> BondAuctionRecord:
     )
 
 
+class _BondAuctionLookupKwargs(TypedDict):
+    """ORM lookup fields for one bond-auction upsert."""
+
+    location: LocationChoices
+    auction_date: date
+    security_identifier: str
+
+
 class _BondAuctionUpsertDefaults(TypedDict, total=False):
     """ORM 'defaults' fields for one bond-auction upsert."""
 
     maturity_date: date
-    tenor_bucket: str
-    bond_type: str
-    status: str
+    tenor_bucket: BondAuctionTenorBucketChoices
+    bond_type: BondAuctionBondTypeChoices
+    status: BondAuctionStatusChoices
     announced_tenor_label: str
     announced_amount: float
     amount_bid: float
@@ -206,11 +241,11 @@ def _get_upsert_defaults(
     scraped_auction: ScrapedBondAuction,
 ) -> _BondAuctionUpsertDefaults:
     """Build ORM defaults for one scraped auction, skipping null result overwrites."""
-    tenor_bucket = get_tenor_bucket_for_auction(
+    tenor_bucket: BondAuctionTenorBucketChoices = get_tenor_bucket_for_auction(
         auction_date=scraped_auction["auction_date"],
         maturity_date=scraped_auction["maturity_date"],
     )
-    defaults = _BondAuctionUpsertDefaults(
+    defaults: _BondAuctionUpsertDefaults = _BondAuctionUpsertDefaults(
         maturity_date=scraped_auction["maturity_date"],
         tenor_bucket=tenor_bucket,
         bond_type=scraped_auction["bond_type"],
@@ -249,16 +284,20 @@ def _upsert_scraped_bond_auction(scraped_auction: ScrapedBondAuction) -> None:
     A later calendar-only scrape must not downgrade an existing completed
     result back to scheduled / announced.
     """
-    lookup_kwargs = {
-        "location": scraped_auction["location"],
-        "auction_date": scraped_auction["auction_date"],
-        "security_identifier": scraped_auction["security_identifier"],
-    }
-    defaults = _get_upsert_defaults(scraped_auction)
-    existing_auction = BondAuctionModel.objects.filter(**lookup_kwargs).first()
+    lookup_kwargs: _BondAuctionLookupKwargs = _BondAuctionLookupKwargs(
+        location=scraped_auction["location"],
+        auction_date=scraped_auction["auction_date"],
+        security_identifier=scraped_auction["security_identifier"],
+    )
+    defaults: _BondAuctionUpsertDefaults = _get_upsert_defaults(
+        scraped_auction=scraped_auction
+    )
+    existing_auction: BondAuctionModel | None = BondAuctionModel.objects.filter(
+        **lookup_kwargs
+    ).first()
     if (
         existing_auction is not None
-        and existing_auction.status == BondAuctionStatusChoices.COMPLETED
+        and existing_auction.status == BondAuctionStatusChoices.COMPLETED.value
         and scraped_auction["status"]
         in {
             BondAuctionStatusChoices.SCHEDULED,
@@ -267,9 +306,18 @@ def _upsert_scraped_bond_auction(scraped_auction: ScrapedBondAuction) -> None:
     ):
         defaults.pop("status", None)
     BondAuctionModel.objects.update_or_create(
-        **lookup_kwargs,
         defaults=defaults,
+        location=scraped_auction["location"],
+        auction_date=scraped_auction["auction_date"],
+        security_identifier=scraped_auction["security_identifier"],
     )
+
+
+class _LocationScrapedBondAuctions(NamedTuple):
+    """One location's scraped bond auctions from a concurrent ingest scrape."""
+
+    location: LocationChoices
+    auctions: list[ScrapedBondAuction]
 
 
 def ingest_bond_auctions(
@@ -284,13 +332,28 @@ def ingest_bond_auctions(
             f"end_date {end_date.isoformat()} is before start_date "
             f"{start_date.isoformat()}."
         )
-    locations = [location] if location is not None else list(BOND_AUCTION_LOCATIONS)
+    locations: list[LocationChoices] = (
+        [location] if location is not None else list(BOND_AUCTION_LOCATIONS)
+    )
+
+    def _scrape_location(
+        auction_location: LocationChoices,
+    ) -> _LocationScrapedBondAuctions:
+        scrap_auctions: _BondAuctionScraper = SOURCE_SCRAP_MAP[auction_location]
+        return _LocationScrapedBondAuctions(
+            location=auction_location,
+            auctions=scrap_auctions(start_date=start_date, end_date=end_date),
+        )
+
+    scraped_by_location: list[_LocationScrapedBondAuctions] = map_concurrently(
+        function=_scrape_location, items=locations
+    )
     results: list[BondAuctionIngestionResult] = []
-    for auction_location in locations:
-        scrap_auctions = SOURCE_SCRAP_MAP[auction_location]
-        scraped_auctions = scrap_auctions(start_date=start_date, end_date=end_date)
+    for location_scraped in scraped_by_location:
+        auction_location: LocationChoices = location_scraped.location
+        scraped_auctions: list[ScrapedBondAuction] = location_scraped.auctions
         for scraped_auction in scraped_auctions:
-            _upsert_scraped_bond_auction(scraped_auction)
+            _upsert_scraped_bond_auction(scraped_auction=scraped_auction)
         results.append(
             BondAuctionIngestionResult(
                 location=auction_location.value,
@@ -314,7 +377,7 @@ def list_bond_auctions(
     status: BondAuctionStatusChoices | None = None,
 ) -> list[BondAuctionRecord]:
     """List stored bond auctions filtered by location, date window, and status."""
-    queryset = BondAuctionModel.objects.all()
+    queryset: QuerySet[BondAuctionModel] = BondAuctionModel.objects.all()
     if location is not None:
         queryset = queryset.filter(location=location)
     if start_date is not None:
@@ -324,7 +387,7 @@ def list_bond_auctions(
     if status is not None:
         queryset = queryset.filter(status=status)
     return [
-        _get_bond_auction_record(auction)
+        _get_bond_auction_record(auction=auction)
         for auction in queryset.order_by("auction_date", "security_identifier")
     ]
 
@@ -374,14 +437,14 @@ def _get_bond_auction_result_metric_value(
         if auction.stop_out_rate_pct is None or auction.low_rate_pct is None:
             return None
         return (auction.stop_out_rate_pct - auction.low_rate_pct) * 100.0
-    metric_field = metric_field_by_name.get(metric)
+    metric_field: str | None = metric_field_by_name.get(metric)
     if metric_field is None:
         raise ValueError(
             f"Unsupported bond auction result metric {metric!r}. "
             "Use bid_to_cover, stop_out_rate_pct, realized_rate_pct, "
             "yield_tail_bps, or bid_width_bps."
         )
-    value = getattr(auction, metric_field)
+    value: float | None = getattr(auction, metric_field)
     if value is None:
         return None
     return float(value)
@@ -397,6 +460,7 @@ def list_bond_auction_results(
 ) -> list[BondAuctionResult]:
     """List completed-auction metric values for one tenor series."""
     results: list[BondAuctionResult] = []
+    metric_value: float | None
     for auction in BondAuctionModel.objects.filter(
         location=location,
         tenor_bucket=tenor_bucket,
@@ -404,14 +468,16 @@ def list_bond_auction_results(
         auction_date__lte=end_date,
         status=BondAuctionStatusChoices.COMPLETED,
     ).order_by("auction_date", "security_identifier"):
-        value = _get_bond_auction_result_metric_value(auction, metric)
-        if value is None:
+        metric_value = _get_bond_auction_result_metric_value(
+            auction=auction, metric=metric
+        )
+        if metric_value is None:
             continue
         results.append(
             BondAuctionResult(
                 auction_date=auction.auction_date.isoformat(),
                 security_identifier=auction.security_identifier,
-                value=value,
+                value=metric_value,
             )
         )
     return results
@@ -419,7 +485,7 @@ def list_bond_auction_results(
 
 def get_latest_bond_auction_date(location: LocationChoices) -> date | None:
     """Return the newest stored auction date for one location, if any."""
-    latest_auction = (
+    latest_auction: BondAuctionModel | None = (
         BondAuctionModel.objects.filter(location=location)
         .order_by("-auction_date")
         .first()
@@ -436,7 +502,7 @@ def get_previous_completed_bond_auction_for_tenor(
     before: date,
 ) -> BondAuctionRecord | None:
     """Return the newest completed auction for one tenor strictly before 'before'."""
-    previous_auction = (
+    previous_auction: BondAuctionModel | None = (
         BondAuctionModel.objects.filter(
             location=location,
             tenor_bucket=tenor_bucket,
@@ -448,14 +514,18 @@ def get_previous_completed_bond_auction_for_tenor(
     )
     if previous_auction is None:
         return None
-    return _get_bond_auction_record(previous_auction)
+    return _get_bond_auction_record(auction=previous_auction)
 
 
 def list_latest_completed_bond_auctions_by_tenor(
     location: LocationChoices,
     as_of: date,
 ) -> list[BondAuctionRecord]:
-    """Return the newest completed auction on or before 'as_of' for each tenor bucket."""
+    """
+    Return the newest completed auction on or before 'as_of' for each tenor
+    bucket.
+    """
+    # Usage of dict: keys are bond tenor labels; values are latest BondAuctionModel rows.
     latest_by_tenor: dict[str, BondAuctionModel] = {}
     for auction in BondAuctionModel.objects.filter(
         location=location,
@@ -465,7 +535,7 @@ def list_latest_completed_bond_auctions_by_tenor(
         if auction.tenor_bucket not in latest_by_tenor:
             latest_by_tenor[auction.tenor_bucket] = auction
     return [
-        _get_bond_auction_record(latest_by_tenor[tenor_bucket])
+        _get_bond_auction_record(auction=latest_by_tenor[tenor_bucket])
         for tenor_bucket, _label in BondAuctionTenorBucketChoices.choices
         if tenor_bucket in latest_by_tenor
     ]

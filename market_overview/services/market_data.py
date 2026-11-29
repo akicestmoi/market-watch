@@ -1,11 +1,12 @@
 """Query helpers for assets and prices (including missing-price reports)."""
 
-from collections.abc import Hashable
+from collections.abc import Hashable, Iterable
 from datetime import date, datetime
 from io import BytesIO
 from typing import Literal, TypedDict
 
 import pandas as pd
+from django.db.models import QuerySet
 
 import core.services.orm as core_services
 from market_overview.models.common import LocationChoices
@@ -44,13 +45,15 @@ def get_all_asset_prices_for_date(price_date: date) -> list[MarketPriceModel]:
 
 def delete_market_prices(ids: list[int]) -> int:
     """Delete market prices by IDs."""
-    market_prices_queryset = MarketPriceModel.objects.filter(pk__in=ids)
-    deleted_count = market_prices_queryset.count()
+    market_prices_queryset: QuerySet[MarketPriceModel] = (
+        MarketPriceModel.objects.filter(pk__in=ids)
+    )
+    deleted_count: int = market_prices_queryset.count()
     market_prices_queryset.delete()
     return deleted_count
 
 
-def delete_price_update_logs_before_date(logs_date: date):
+def delete_price_update_logs_before_date(logs_date: date) -> None:
     """Delete price update logs before a given date."""
     PriceUpdateLogModel.objects.filter(date_added__lt=logs_date).delete()
 
@@ -59,15 +62,16 @@ def get_price_update_logs(
     price_date: date | None = None, short_name: str | None = None
 ) -> list[PriceUpdateLogModel]:
     """Get price update logs with optional filtering."""
-    logs_queryset = PriceUpdateLogModel.objects.select_related(
-        "market_price__asset"
-    ).all()
+    logs_queryset: QuerySet[PriceUpdateLogModel] = (
+        PriceUpdateLogModel.objects.select_related("market_price__asset").all()
+    )
     if price_date:
         logs_queryset = logs_queryset.filter(market_price__date=price_date)
     if short_name:
         logs_queryset = logs_queryset.filter(market_price__asset__short_name=short_name)
 
-    return list(logs_queryset.order_by("-date_added"))
+    # Tie-break on pk so same-second inserts stay newest-first under freezegun.
+    return list(logs_queryset.order_by("-date_added", "-pk"))
 
 
 class AssetNames(TypedDict):
@@ -88,8 +92,11 @@ class _GetAssetNamesFilters(TypedDict, total=False):
 
 def get_asset_names(filters: _GetAssetNamesFilters) -> list[AssetNames]:
     """Get all assets based on unique short_name and full_name pair."""
-    asset_names = []
-    query_filters = {key: value for key, value in filters.items() if value}
+    asset_names: list[AssetNames] = []
+    # Usage of dict: keys are Django ORM lookup field names; values are filter values.
+    query_filters: dict[str, object] = {
+        key: value for key, value in filters.items() if value
+    }
     for asset in AssetModel.objects.filter(**query_filters).order_by("asset_id"):
         asset_names.append(
             AssetNames(short_name=asset.short_name, full_name=asset.full_name)
@@ -108,13 +115,15 @@ def get_historical_prices(
     short_name: str, start_date: date | None = None, end_date: date | None = None
 ) -> list[HistoricalPrice]:
     """Get historical prices of an asset."""
-    market_data_queryset = MarketPriceModel.objects.filter(asset__short_name=short_name)
+    market_data_queryset: QuerySet[MarketPriceModel] = MarketPriceModel.objects.filter(
+        asset__short_name=short_name
+    )
     if start_date:
         market_data_queryset = market_data_queryset.filter(date__gte=start_date)
     if end_date:
         market_data_queryset = market_data_queryset.filter(date__lte=end_date)
 
-    historical_prices = [
+    historical_prices: list[HistoricalPrice] = [
         HistoricalPrice(
             price_date=data.date,
             price=data.price,
@@ -133,6 +142,16 @@ class YieldCurvePoint(TypedDict):
     short_name: str
 
 
+def _get_maturity_for_yield_curve_sort(point: YieldCurvePoint) -> float:
+    """Return maturity for yield-curve ordering; raises when it is missing."""
+    maturity = point["maturity"]
+    if maturity is None:
+        raise ValueError(
+            f"Yield curve point {point['short_name']!r} is missing maturity."
+        )
+    return maturity
+
+
 def get_yield_curve(
     target_date: date,
     location: LocationChoices,
@@ -141,38 +160,54 @@ def get_yield_curve(
     """Get yield curve for a specific date and location.
 
     Includes both GOVERNMENT_BOND_RATE and INTERBANK_RATE assets.
-    None maturity values are treated as 0 for interbank rates.
 
     Special rules:
     - Excludes EFFR, only includes SOFR among interbank rates
     - For FR location: also includes EU location data
-    - None maturity values are treated as 0.0 for interbank rates
+    - Interbank assets with no maturity use 0.0; government bonds without
+      maturity are omitted
     """
-    locations_to_query = [location]
-    asset_types_to_query = [AssetTypeChoices.GOVERNMENT_BOND_RATE]
+    locations_to_query: list[LocationChoices] = [location]
+    asset_types_to_query: list[AssetTypeChoices] = [
+        AssetTypeChoices.GOVERNMENT_BOND_RATE
+    ]
     if location == LocationChoices.FR:
         locations_to_query.append(LocationChoices.EU)
     if include_interbank_rates:
         asset_types_to_query.append(AssetTypeChoices.INTERBANK_RATE)
-    market_data_queryset = MarketPriceModel.objects.filter(
+    market_data_queryset: QuerySet[MarketPriceModel] = MarketPriceModel.objects.filter(
         date=target_date,
         asset__location__in=locations_to_query,
         asset__asset_type__in=asset_types_to_query,
     )
-    yield_curve = [
-        YieldCurvePoint(
-            short_name=data.asset.short_name,
-            maturity=0.0 if data.asset.maturity is None else data.asset.maturity,
-            price=data.price,
+    yield_curve: list[YieldCurvePoint] = []
+    for data in market_data_queryset:
+        if data.asset.asset_class != AssetClassChoices.RATES.value:
+            continue
+        if data.asset.short_name == "EFFR":
+            continue
+        resolved_maturity: float
+        if data.asset.maturity is not None:
+            resolved_maturity = data.asset.maturity
+        elif (
+            data.asset.asset_type is not None
+            and data.asset.asset_type == AssetTypeChoices.INTERBANK_RATE.value
+        ):
+            resolved_maturity = 0.0
+        else:
+            continue
+        yield_curve.append(
+            YieldCurvePoint(
+                short_name=data.asset.short_name,
+                maturity=resolved_maturity,
+                price=data.price,
+            )
         )
-        for data in market_data_queryset
-        if data.asset.asset_class == AssetClassChoices.RATES
-        and not data.asset.short_name == "EFFR"
-    ]
-    return sorted(yield_curve, key=lambda x: x["maturity"] or 0)
+
+    return sorted(yield_curve, key=_get_maturity_for_yield_curve_sort)
 
 
-class _AssetWithoutPrice(TypedDict):
+class AssetWithoutPrice(TypedDict):
     """Asset that is missing a market price on a given date."""
 
     id: int
@@ -187,9 +222,9 @@ def get_assets_without_prices(
     start_date: date | None = None,
     end_date: date | None = None,
     include_holidays: bool = False,
-) -> list[_AssetWithoutPrice]:
+) -> list[AssetWithoutPrice]:
     """Get assets without prices."""
-    assets_queryset = MarketPriceModel.objects.filter(
+    assets_queryset: QuerySet[MarketPriceModel] = MarketPriceModel.objects.filter(
         price__isnull=True
     ).select_related("asset")
     if not include_holidays:
@@ -198,7 +233,8 @@ def get_assets_without_prices(
         assets_queryset = assets_queryset.filter(date__gte=start_date)
     if end_date:
         assets_queryset = assets_queryset.filter(date__lte=end_date)
-    assets_data = assets_queryset.values(
+    # Usage of dict: keys match the values() projection below.
+    assets_data: Iterable[dict[str, object]] = assets_queryset.values(
         "id",
         "comment",
         "date",
@@ -208,7 +244,7 @@ def get_assets_without_prices(
     )
     return sorted(
         [
-            _AssetWithoutPrice(
+            AssetWithoutPrice(
                 id=asset["id"],
                 date=asset["date"],
                 short_name=asset["asset__short_name"],
@@ -227,7 +263,7 @@ def _get_last_market_price_without_holidays_before_date(
     asset: AssetModel, date: date
 ) -> MarketPriceModel:
     """Get last market price without holidays before a given date."""
-    market_prices_without_holidays = (
+    market_prices_without_holidays: MarketPriceModel | None = (
         MarketPriceModel.objects.filter(asset=asset, date__lte=date)
         .exclude(comment=SpecialComment.BANK_HOLIDAY)
         .order_by("-date")
@@ -244,13 +280,15 @@ def get_all_asset_prices_for_date_without_holidays(
     price_date: date,
 ) -> list[MarketPriceModel]:
     """Return all asset prices for a date, substituting prior non-holiday prices."""
-    queryset = MarketPriceModel.objects.filter(date=price_date).select_related("asset")
-    market_prices_without_holidays = []
+    queryset: QuerySet[MarketPriceModel] = MarketPriceModel.objects.filter(
+        date=price_date
+    ).select_related("asset")
+    market_prices_without_holidays: list[MarketPriceModel] = []
     for market_price in queryset:
         if market_price.comment == SpecialComment.BANK_HOLIDAY:
             market_prices_without_holidays.append(
                 _get_last_market_price_without_holidays_before_date(
-                    market_price.asset, price_date
+                    asset=market_price.asset, date=price_date
                 )
             )
         else:
@@ -271,13 +309,13 @@ def bulk_update_assets_prices(
     updates: list[BulkUpdateAssetsPricesItem],
 ) -> list[MarketPriceModel]:
     """Bulk update assets prices."""
-    updated_assets = []
+    updated_assets: list[MarketPriceModel] = []
     for update in updates:
-        market_price = MarketPriceModel.objects.get(
+        market_price: MarketPriceModel = MarketPriceModel.objects.get(
             date=update["date"],
             asset__short_name=update["short_name"],
         )
-        logs_value = update.get("logs") or "Bulk update of assets prices."
+        logs_value: str = update.get("logs") or "Bulk update of assets prices."
         updated_assets.append(
             core_services.update_with_logs(
                 model_to_update=market_price,
@@ -298,10 +336,13 @@ def bulk_update_assets_prices_from_csv(
     csv_file: bytes,
 ) -> list[MarketPriceModel]:
     """Bulk update assets prices from a CSV file."""
-    df = pd.read_csv(BytesIO(csv_file), dtype=ASSETS_PRICES_CSV_DTYPES)
+    df: pd.DataFrame = pd.read_csv(
+        filepath_or_buffer=BytesIO(initial_bytes=csv_file),
+        dtype=ASSETS_PRICES_CSV_DTYPES,
+    )
     df.fillna("", inplace=True)
 
-    missing_columns = [
+    missing_columns: list[str] = [
         column for column in EXPECTED_CSV_COLUMNS if column not in df.columns
     ]
     if missing_columns:
@@ -310,7 +351,7 @@ def bulk_update_assets_prices_from_csv(
             f"{', '.join(sorted(missing_columns))}."
         )
 
-    updates = [
+    updates: list[BulkUpdateAssetsPricesItem] = [
         BulkUpdateAssetsPricesItem(
             date=datetime.strptime(csv_record["date"], "%Y-%m-%d").date(),
             short_name=csv_record["short_name"],
@@ -326,7 +367,7 @@ def bulk_update_assets_prices_from_csv(
         )
         for csv_record in df.to_dict(orient="records")
     ]
-    return bulk_update_assets_prices(updates)
+    return bulk_update_assets_prices(updates=updates)
 
 
 class MarkAsHolidayItem(TypedDict):
@@ -336,20 +377,20 @@ class MarkAsHolidayItem(TypedDict):
     date: date
 
 
-class _MarkAsHolidayResult(TypedDict):
+class MarkAsHolidayResult(TypedDict):
     """Counts and missing assets after marking prices as holiday."""
 
     updated_count: int
     not_found: list[str]
 
 
-def mark_prices_as_holiday(items: list[MarkAsHolidayItem]) -> _MarkAsHolidayResult:
+def mark_prices_as_holiday(items: list[MarkAsHolidayItem]) -> MarkAsHolidayResult:
     """Mark market prices as holiday for the given assets and dates."""
-    updated_count = 0
+    updated_count: int = 0
     not_found: list[str] = []
 
     for item in items:
-        market_price = MarketPriceModel.objects.filter(
+        market_price: MarketPriceModel | None = MarketPriceModel.objects.filter(
             asset__short_name=item["short_name"],
             date=item["date"],
         ).first()
@@ -362,7 +403,7 @@ def mark_prices_as_holiday(items: list[MarkAsHolidayItem]) -> _MarkAsHolidayResu
         else:
             not_found.append(f"{item['short_name']} on {item['date']}")
 
-    return _MarkAsHolidayResult(updated_count=updated_count, not_found=not_found)
+    return MarkAsHolidayResult(updated_count=updated_count, not_found=not_found)
 
 
 class _MarketPriceEntry(TypedDict):
@@ -382,7 +423,7 @@ class _MarketPriceEntry(TypedDict):
     comment: str | None
 
 
-class _PriceChange(TypedDict):
+class PriceChange(TypedDict):
     """Current and previous price with absolute and percent change for one asset."""
 
     asset_id: int
@@ -407,20 +448,24 @@ def _convert_market_prices_to_data(
     """Convert market prices to dictionary format."""
     data_list: list[_MarketPriceEntry] = []
     for market_price in market_prices:
-        asset = market_price.asset
+        asset: AssetModel = market_price.asset
         data_list.append(
             _MarketPriceEntry(
                 asset_id=asset.asset_id,
-                asset_class=AssetClassChoices(asset.asset_class),
-                location=(LocationChoices(asset.location) if asset.location else None),
+                asset_class=AssetClassChoices(value=asset.asset_class),
+                location=(
+                    LocationChoices(value=asset.location) if asset.location else None
+                ),
                 short_name=asset.short_name,
                 full_name=asset.full_name,
                 maturity=asset.maturity,
                 asset_type=(
-                    AssetTypeChoices(asset.asset_type) if asset.asset_type else None
+                    AssetTypeChoices(value=asset.asset_type)
+                    if asset.asset_type
+                    else None
                 ),
                 ticker=asset.ticker,
-                source=(PriceSourceChoices(asset.source) if asset.source else ""),
+                source=(PriceSourceChoices(value=asset.source) if asset.source else ""),
                 date=market_price.date,
                 price=market_price.price,
                 comment=market_price.comment,
@@ -443,7 +488,7 @@ def _merge_reference_and_comparison_price_dataframes(
             suffixes=("", "_previous"),
         )
     if not reference_df.empty:
-        price_diff = reference_df.copy()
+        price_diff: pd.DataFrame = reference_df.copy()
         price_diff["price_previous"] = None
         price_diff["comment_previous"] = None
         return price_diff
@@ -461,21 +506,25 @@ def _fill_missing_asset_fields(price_diff: pd.DataFrame) -> None:
 
     Leaves price/comment unset when there is no reference print.
     """
-    previous_cols = [col for col in price_diff.columns if col.endswith("_previous")]
-    price_cols = {"price", "comment"}
+    previous_cols: list[str] = [
+        col for col in price_diff.columns if col.endswith("_previous")
+    ]
+    price_cols: set[str] = {"price", "comment"}
 
     for prev_col in previous_cols:
-        base_col = prev_col.replace("_previous", "")
+        base_col: str = prev_col.replace("_previous", "")
         if base_col in price_cols or base_col not in price_diff.columns:
             continue
 
         # Vectorized copy: only where base is NaN and _previous has value
-        mask = price_diff[base_col].isna() & price_diff[prev_col].notna()
+        mask: pd.Series = price_diff[base_col].isna() & price_diff[prev_col].notna()
         if mask.any():
             price_diff.loc[mask, base_col] = price_diff.loc[mask, prev_col]
 
     # Ensure price/comment are None for assets without reference data
-    mask_no_ref = price_diff["price"].isna() & price_diff["price_previous"].notna()
+    mask_no_ref: pd.Series = (
+        price_diff["price"].isna() & price_diff["price_previous"].notna()
+    )
     if mask_no_ref.any():
         price_diff.loc[mask_no_ref, ["price", "comment"]] = None
 
@@ -485,7 +534,7 @@ def _apply_interest_rates_price_change_adjustments(price_diff: pd.DataFrame) -> 
     if "asset_class" not in price_diff.columns:
         return
 
-    rates_mask = price_diff["asset_class"].isin([AssetClassChoices.RATES])
+    rates_mask: pd.Series = price_diff["asset_class"].isin([AssetClassChoices.RATES])
     if rates_mask.any():
         price_diff.loc[rates_mask, "price_change"] *= 100
         price_diff.loc[rates_mask, "price_change_pct"] = None
@@ -493,18 +542,20 @@ def _apply_interest_rates_price_change_adjustments(price_diff: pd.DataFrame) -> 
 
 def _convert_price_diff_dataframe_to_price_changes(
     price_diff: pd.DataFrame,
-) -> list[_PriceChange]:
+) -> list[PriceChange]:
     """Map a merged price-diff frame to typed price-change records."""
-    price_change_cols = list(_PriceChange.__annotations__.keys())
-    available_cols = [col for col in price_change_cols if col in price_diff.columns]
-    price_changes: list[_PriceChange] = []
+    price_change_cols: list[str] = list(PriceChange.__annotations__.keys())
+    available_cols: list[str] = [
+        col for col in price_change_cols if col in price_diff.columns
+    ]
+    price_changes: list[PriceChange] = []
     for record in (
         price_diff[available_cols]
         .replace({float("nan"): None})
         .to_dict(orient="records")
     ):
         price_changes.append(
-            _PriceChange(
+            PriceChange(
                 asset_id=record["asset_id"],
                 asset_class=record["asset_class"],
                 short_name=record["short_name"],
@@ -527,29 +578,37 @@ def _convert_price_diff_dataframe_to_price_changes(
 def calculate_price_change(
     reference_market_prices: list[MarketPriceModel],
     comparison_market_prices: list[MarketPriceModel],
-) -> list[_PriceChange]:
+) -> list[PriceChange]:
     """Calculate price change between two dates."""
-    reference_data = _convert_market_prices_to_data(reference_market_prices)
-    comparison_data = _convert_market_prices_to_data(comparison_market_prices)
+    reference_data: list[_MarketPriceEntry] = _convert_market_prices_to_data(
+        market_prices=reference_market_prices
+    )
+    comparison_data: list[_MarketPriceEntry] = _convert_market_prices_to_data(
+        market_prices=comparison_market_prices
+    )
 
     if not reference_data and not comparison_data:
         return []
 
-    reference_df = pd.DataFrame(reference_data) if reference_data else pd.DataFrame()
-    comparison_df = pd.DataFrame(comparison_data) if comparison_data else pd.DataFrame()
-    price_diff = _merge_reference_and_comparison_price_dataframes(
-        reference_df, comparison_df
+    reference_df: pd.DataFrame = (
+        pd.DataFrame(data=reference_data) if reference_data else pd.DataFrame()
+    )
+    comparison_df: pd.DataFrame = (
+        pd.DataFrame(data=comparison_data) if comparison_data else pd.DataFrame()
+    )
+    price_diff: pd.DataFrame = _merge_reference_and_comparison_price_dataframes(
+        reference_df=reference_df, comparison_df=comparison_df
     )
 
     # For assets that only exist in comparison_data, copy _previous metadata fields
     # to base fields (except price/comment which should remain None)
     if not reference_df.empty and not comparison_df.empty:
-        _fill_missing_asset_fields(price_diff)
+        _fill_missing_asset_fields(price_diff=price_diff)
 
     price_diff["price_change"] = price_diff["price"] - price_diff["price_previous"]
     price_diff["price_change_pct"] = (
         price_diff["price"] / price_diff["price_previous"] - 1
     ) * 100
 
-    _apply_interest_rates_price_change_adjustments(price_diff)
-    return _convert_price_diff_dataframe_to_price_changes(price_diff)
+    _apply_interest_rates_price_change_adjustments(price_diff=price_diff)
+    return _convert_price_diff_dataframe_to_price_changes(price_diff=price_diff)

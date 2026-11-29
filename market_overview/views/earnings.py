@@ -3,10 +3,10 @@
 from datetime import date
 from typing import NotRequired, TypedDict
 
+import redis.lock
 from rest_framework import status
 from rest_framework.response import Response
 
-import market_overview.services.earnings as earnings
 from core.open_api.schema import (
     ApiTags,
     BadRequestOpenApiResponse,
@@ -15,6 +15,7 @@ from core.open_api.schema import (
     OkOpenApiResponse,
     open_api,
 )
+from core.open_api.serializers import get_serializer_payload
 from core.services.calendar import get_market_watch_as_of_date
 from core.services.locks import release_redis_lock, try_acquire_redis_lock
 from core.views import BaseAPIView
@@ -28,6 +29,18 @@ from market_overview.open_api.response_serializers import (
     EarningsWatchlistRunResponseSerializer,
     GetEarningsWatchlistResponseSerializer,
 )
+from market_overview.services.earnings_watchlist.watchlist_companies_listings import (
+    EarningsWatchlistCompany,
+    get_lock_key_for_earnings_watchlist_ingestion,
+    get_lock_key_for_earnings_watchlist_refresh,
+    list_earnings_watchlist_companies_for_location,
+)
+from market_overview.services.earnings_watchlist.watchlist_update import (
+    EarningsIngestionResult,
+    EarningsWatchlistRunResult,
+    ingest_earnings_watchlist,
+    refresh_earnings_watchlist,
+)
 
 
 class _EarningsWatchlistRunResponse(TypedDict):
@@ -35,8 +48,8 @@ class _EarningsWatchlistRunResponse(TypedDict):
 
     message: str
     as_of: str
-    earnings_results: list[earnings.EarningsIngestionResult]
-    weight_results: list[earnings.EarningsIngestionResult]
+    earnings_results: list[EarningsIngestionResult]
+    weight_results: list[EarningsIngestionResult]
     tickers_failed: list[str]
 
 
@@ -57,29 +70,31 @@ class IngestEarningsWatchlistView(BaseAPIView):
             "T+1 roll, then refresh index weights."
         ),
         request_serializer=IngestEarningsWatchlistSerializer,
-        response=CreatedOpenApiResponse(EarningsWatchlistRunResponseSerializer),
+        response=CreatedOpenApiResponse(
+            response_serializer=EarningsWatchlistRunResponseSerializer
+        ),
         error_responses=[
-            BadRequestOpenApiResponse("equity_index is not a valid choice"),
+            BadRequestOpenApiResponse(message="equity_index is not a valid choice"),
             ConflictOpenApiResponse(
-                "Earnings watchlist ingestion already in progress."
+                message="Earnings watchlist ingestion already in progress."
             ),
         ],
     )
     def post(self, validated_data: _IngestEarningsWatchlistValidatedData) -> Response:
         """Ingest earnings and weights for the full watchlist or one equity index."""
-        lock_key = earnings.get_lock_key_for_earnings_watchlist_ingestion()
-        lock = try_acquire_redis_lock(lock_key)
+        lock_key: str = get_lock_key_for_earnings_watchlist_ingestion()
+        lock: redis.lock.Lock | None = try_acquire_redis_lock(key=lock_key)
         if lock is None:
             return Response(
                 data={"message": "Earnings watchlist ingestion already in progress."},
                 status=status.HTTP_409_CONFLICT,
             )
         try:
-            equity_index_raw = validated_data.get("equity_index")
-            equity_index = (
-                EquityIndexChoices(equity_index_raw) if equity_index_raw else None
+            equity_index_raw: str | None = validated_data.get("equity_index")
+            equity_index: EquityIndexChoices | None = (
+                EquityIndexChoices(value=equity_index_raw) if equity_index_raw else None
             )
-            run_result = earnings.ingest_earnings_watchlist(
+            run_result: EarningsWatchlistRunResult = ingest_earnings_watchlist(
                 as_of=get_market_watch_as_of_date(),
                 equity_index=equity_index,
             )
@@ -97,7 +112,7 @@ class IngestEarningsWatchlistView(BaseAPIView):
                 status=status.HTTP_201_CREATED,
             )
         finally:
-            release_redis_lock(lock, lock_key)
+            release_redis_lock(lock=lock, key=lock_key)
 
 
 class _RefreshEarningsWatchlistValidatedData(TypedDict):
@@ -118,30 +133,36 @@ class RefreshEarningsWatchlistView(BaseAPIView):
             "upcoming_* and weight_pct only — never rolls current_* / previous_*."
         ),
         request_serializer=RefreshEarningsWatchlistSerializer,
-        response=CreatedOpenApiResponse(EarningsWatchlistRunResponseSerializer),
+        response=CreatedOpenApiResponse(
+            response_serializer=EarningsWatchlistRunResponseSerializer
+        ),
         error_responses=[
             BadRequestOpenApiResponse(
-                "as_of is not a valid date | equity_index is not a valid choice"
+                message="as_of is not a valid date | equity_index is not a valid choice"
             ),
-            ConflictOpenApiResponse("Earnings watchlist refresh already in progress."),
+            ConflictOpenApiResponse(
+                message="Earnings watchlist refresh already in progress."
+            ),
         ],
     )
     def post(self, validated_data: _RefreshEarningsWatchlistValidatedData) -> Response:
         """Refresh upcoming estimates and weights for all indexes or one index."""
-        lock_key = earnings.get_lock_key_for_earnings_watchlist_refresh()
-        lock = try_acquire_redis_lock(lock_key)
+        lock_key: str = get_lock_key_for_earnings_watchlist_refresh()
+        lock: redis.lock.Lock | None = try_acquire_redis_lock(key=lock_key)
         if lock is None:
             return Response(
                 data={"message": "Earnings watchlist refresh already in progress."},
                 status=status.HTTP_409_CONFLICT,
             )
         try:
-            as_of = validated_data.get("as_of") or get_market_watch_as_of_date()
-            equity_index_raw = validated_data.get("equity_index")
-            equity_index = (
-                EquityIndexChoices(equity_index_raw) if equity_index_raw else None
+            as_of: date = validated_data.get("as_of") or get_market_watch_as_of_date()
+            equity_index_raw: str | None = validated_data.get("equity_index")
+            equity_index: EquityIndexChoices | None = (
+                EquityIndexChoices(value=equity_index_raw) if equity_index_raw else None
             )
-            run_result = earnings.refresh_earnings_watchlist(as_of, equity_index)
+            run_result: EarningsWatchlistRunResult = refresh_earnings_watchlist(
+                as_of=as_of, equity_index=equity_index
+            )
             return Response(
                 data=_EarningsWatchlistRunResponse(
                     message=(
@@ -156,14 +177,14 @@ class RefreshEarningsWatchlistView(BaseAPIView):
                 status=status.HTTP_201_CREATED,
             )
         finally:
-            release_redis_lock(lock, lock_key)
+            release_redis_lock(lock=lock, key=lock_key)
 
 
 class _GetEarningsWatchlistResponse(TypedDict):
     """Hold stored earnings watchlist companies returned for one region."""
 
     location: str
-    companies: list[earnings.EarningsWatchlistCompany]
+    companies: list[EarningsWatchlistCompany]
 
 
 class _GetEarningsWatchlistValidatedData(TypedDict):
@@ -183,22 +204,28 @@ class GetEarningsWatchlistView(BaseAPIView):
             "companies in one US / FR / JP region, sorted by index weight."
         ),
         request_serializer=GetEarningsWatchlistSerializer,
-        response=OkOpenApiResponse(GetEarningsWatchlistResponseSerializer),
+        response=OkOpenApiResponse(
+            response_serializer=GetEarningsWatchlistResponseSerializer
+        ),
         error_responses=[
             BadRequestOpenApiResponse(
-                "location is required | location must be US, FR, or JP"
+                message="location is required | location must be US, FR, or JP"
             ),
         ],
     )
     def get(self, validated_data: _GetEarningsWatchlistValidatedData) -> Response:
         """Return stored earnings watchlist companies for the requested location."""
-        response_body = _GetEarningsWatchlistResponse(
+        response_body: _GetEarningsWatchlistResponse = _GetEarningsWatchlistResponse(
             location=validated_data["location"],
-            companies=earnings.list_earnings_watchlist_companies_for_location(
-                LocationChoices(validated_data["location"])
+            companies=list_earnings_watchlist_companies_for_location(
+                location=LocationChoices(value=validated_data["location"])
             ),
         )
         return Response(
-            data=GetEarningsWatchlistResponseSerializer(response_body).data,
+            data=get_serializer_payload(
+                serializer=GetEarningsWatchlistResponseSerializer(
+                    instance=response_body
+                )
+            ),
             status=status.HTTP_200_OK,
         )

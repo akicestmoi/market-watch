@@ -8,13 +8,13 @@ from market_analysis.llm.schemas import (
 )
 
 
-def test_article_analysis_schema_validates():
+def test_article_analysis_schema_validates() -> None:
     """
     GIVEN valid article analysis fields including event types and sentiment
     WHEN ArticleAnalysisOutput is constructed
     THEN the model validates and preserves the provided values
     """
-    out = ArticleAnalysisOutput(
+    out: ArticleAnalysisOutput = ArticleAnalysisOutput(
         title="Earnings beat",
         summary="Company beat estimates.",
         event_types=[EventType.EARNINGS, EventType.GUIDANCE],
@@ -29,13 +29,13 @@ def test_article_analysis_schema_validates():
     assert out.companies == ["Acme"]
 
 
-def test_daily_recap_schema_requires_zone_summaries():
+def test_daily_recap_schema_requires_zone_summaries() -> None:
     """
     GIVEN structured daily recap fields
     WHEN DailyRecapOutput is constructed
     THEN title and all zone summaries are preserved
     """
-    out = DailyRecapOutput(
+    out: DailyRecapOutput = DailyRecapOutput(
         title="23 October 2026: Oil-led risk-off as energy costs weigh on equities",
         main_summary="Worldwide risk-off led by oil.",
         us_summary="- Stocks: S&P 500 (-1.4%).\n- Uncertainties: None.",

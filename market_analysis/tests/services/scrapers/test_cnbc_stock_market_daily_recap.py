@@ -5,15 +5,16 @@ from datetime import date
 from market_analysis.services.scrapers.cnbc_stock_market_daily_recap import (
     _parse_cnbc_stock_market_daily_recap_card,
 )
+from market_analysis.services.scrapers.common import ArticleLink
 
 
-def test_parse_cnbc_stock_market_daily_recap_picks_matching_url_date():
+def test_parse_cnbc_stock_market_daily_recap_picks_matching_url_date() -> None:
     """
     GIVEN CNBC daily-recap listing HTML with live-update cards
     WHEN _parse_cnbc_stock_market_daily_recap_card is called for that date
     THEN the matching stock-market-today live update is returned
     """
-    html = """
+    html: str = """
     <html><body>
       <a href="https://www.cnbc.com/2026/10/29/stock-market-today-live-updates.html">
         Stock market rocked as investors dump tech shares
@@ -26,8 +27,10 @@ def test_parse_cnbc_stock_market_daily_recap_picks_matching_url_date():
       </a>
     </body></html>
     """
-    article_link = _parse_cnbc_stock_market_daily_recap_card(html, date(2026, 10, 29))
-    assert article_link == {
-        "title": "Stock market rocked as investors dump tech shares",
-        "url": "https://www.cnbc.com/2026/10/29/stock-market-today-live-updates.html",
-    }
+    article_link: ArticleLink | None = _parse_cnbc_stock_market_daily_recap_card(
+        html=html, reporting_date=date(year=2026, month=10, day=29)
+    )
+    assert article_link == ArticleLink(
+        title="Stock market rocked as investors dump tech shares",
+        url="https://www.cnbc.com/2026/10/29/stock-market-today-live-updates.html",
+    )

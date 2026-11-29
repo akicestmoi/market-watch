@@ -4,6 +4,7 @@ import logging
 from datetime import date
 from typing import TypedDict
 
+from django.db.models import QuerySet
 from rest_framework import status
 from rest_framework.response import Response
 
@@ -15,8 +16,11 @@ from core.open_api.schema import (
     OkOpenApiResponse,
     open_api,
 )
+from core.open_api.serializers import get_serializer_payload
+from core.services.calendar import get_local_today
 from core.views import BaseAPIView
 from market_overview.models.common import LocationChoices
+from market_overview.models.holidays import HolidayModel
 from market_overview.open_api.request_serializers import (
     DeleteHolidaysSerializer,
     IngestHolidaysSerializer,
@@ -28,14 +32,14 @@ from market_overview.open_api.response_serializers import (
 )
 from market_overview.services.config import HOLIDAY_COUNTRIES
 
-logger = logging.getLogger(__name__)
+logger: logging.Logger = logging.getLogger(name=__name__)
 
 
 class _IngestHolidaysValidatedData(TypedDict, total=False):
     """Validated data for 'IngestHolidaysSerializer'."""
 
     date: date
-    location: LocationChoices
+    location: str
 
 
 class IngestHolidaysView(BaseAPIView):
@@ -44,23 +48,33 @@ class IngestHolidaysView(BaseAPIView):
     @open_api(
         tags=[ApiTags.HOLIDAYS],
         summary="Ingest Holidays",
-        description="Ingest holidays for a given year and country code from external API.",
+        description=(
+            "Ingest holidays for a given year and country code from external API."
+        ),
         request_serializer=IngestHolidaysSerializer,
         response=CreatedOpenApiResponse(),
-        error_responses=[BadRequestOpenApiResponse("Invalid location or date.")],
+        error_responses=[
+            BadRequestOpenApiResponse(message="Invalid location or date.")
+        ],
     )
     def post(self, validated_data: _IngestHolidaysValidatedData) -> Response:
         """Ingest holidays for a given year and country code."""
-        holiday_date: date = validated_data.get("date", date.today())
-        location_raw = validated_data.get("location")
-        location = LocationChoices(location_raw) if location_raw else None
+        holiday_date: date = validated_data.get("date", get_local_today())
+        location_raw: str | None = validated_data.get("location")
+        location: LocationChoices | None = (
+            LocationChoices(value=location_raw) if location_raw else None
+        )
 
-        all_locations = HOLIDAY_COUNTRIES if not location else [location]
+        all_locations: list[LocationChoices] = (
+            HOLIDAY_COUNTRIES if not location else [location]
+        )
         for location in all_locations:
             logger.info(
-                f"Ingesting holidays for {location.value} starting from {holiday_date}"
+                msg=f"Ingesting holidays for {location.value} starting from {holiday_date}",
             )
-            holidays.ingest_one_year_holidays(holiday_date, location)
+            holidays.ingest_one_year_holidays(
+                holiday_start_date=holiday_date, location=location
+            )
         return Response(
             data={"message": "Holidays successfully ingested."},
             status=status.HTTP_201_CREATED,
@@ -70,7 +84,7 @@ class IngestHolidaysView(BaseAPIView):
 class _ListHolidaysValidatedData(TypedDict, total=False):
     """Validated data for 'ListHolidaysSerializer'."""
 
-    location: LocationChoices
+    location: str
     year: int
     months: list[int]
 
@@ -89,21 +103,25 @@ class HolidaysDetailsView(BaseAPIView):
         summary="List Holidays",
         description=("List holidays for a given date and country code."),
         request_serializer=ListHolidaysSerializer,
-        response=OkOpenApiResponse(HolidayResponseSerializer),
-        error_responses=[BadRequestOpenApiResponse("Invalid month.")],
+        response=OkOpenApiResponse(response_serializer=HolidayResponseSerializer),
+        error_responses=[BadRequestOpenApiResponse(message="Invalid month.")],
     )
     def get(self, validated_data: _ListHolidaysValidatedData) -> Response:
         """List holidays for a given year, country code, and optionally by months."""
-        location_raw = validated_data.get("location")
-        location = LocationChoices(location_raw) if location_raw else None
+        location_raw: str | None = validated_data.get("location")
+        location: LocationChoices | None = (
+            LocationChoices(value=location_raw) if location_raw else None
+        )
         year: int | None = validated_data.get("year")
-        months = validated_data.get("months") or []
+        months: list[int] = validated_data.get("months") or []
 
-        holiday_rows = holidays.get_holidays(
+        holiday_rows: QuerySet[HolidayModel] = holidays.get_holidays(
             location=location, year=year, months=months
         )
         return Response(
-            data=HolidayResponseSerializer(holiday_rows, many=True).data,
+            data=get_serializer_payload(
+                serializer=HolidayResponseSerializer(instance=holiday_rows, many=True)
+            ),
             status=status.HTTP_200_OK,
         )
 
@@ -112,17 +130,21 @@ class HolidaysDetailsView(BaseAPIView):
         summary="Delete Holidays",
         description="Delete holidays before a given year.",
         request_serializer=DeleteHolidaysSerializer,
-        response=OkOpenApiResponse(DeleteHolidaysResponseSerializer),
-        error_responses=[BadRequestOpenApiResponse("date is required")],
+        response=OkOpenApiResponse(
+            response_serializer=DeleteHolidaysResponseSerializer
+        ),
+        error_responses=[BadRequestOpenApiResponse(message="date is required")],
     )
     def delete(self, validated_data: _DeleteHolidaysValidatedData) -> Response:
         """Delete holidays before a given year."""
         holiday_date: date = validated_data["date"]
 
-        holidays.delete_holidays_before_date(holiday_date)
+        holidays.delete_holidays_before_date(holiday_date=holiday_date)
         return Response(
-            data=DeleteHolidaysResponseSerializer(
-                {"message": "Holidays successfully deleted."}
-            ).data,
+            data=get_serializer_payload(
+                serializer=DeleteHolidaysResponseSerializer(
+                    instance={"message": "Holidays successfully deleted."},
+                )
+            ),
             status=status.HTTP_200_OK,
         )

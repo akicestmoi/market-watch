@@ -1,6 +1,8 @@
 """Static URLs and location lists for market price / holiday services."""
 
 import re
+from collections.abc import Mapping
+from types import MappingProxyType
 
 from dateutil.relativedelta import relativedelta
 
@@ -11,13 +13,15 @@ from market_overview.models.common import EquityIndexChoices, LocationChoices
 # ---------------------------------------------------------------------------
 """Source URLs for overnight rates, sovereign yields, and money-market series."""
 
-GLOBAL_RATES_URL = "https://www.global-rates.com/en/interest-rates"
-NY_FED_RATE_URL = "https://markets.newyorkfed.org/read?productCode=50&limit=25&startPosition=0&sort=postDt:-1&format=xml"
-DEPT_TREASURY_RATE_URL = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xmlview?data=daily_treasury_yield_curve"
-WEBSTAT_RATE_URL = "https://webstat.banque-france.fr/export/csv/fr/catalog"
-BUNDESBANK_RATE_URL = "https://api.statistiken.bundesbank.de/rest/download/BBSSY"
-BOJ_MUTAN_RATE_URL = "https://www.boj.or.jp/statistics/market/short/mutan/d_release"
-BB_YIELD_CURVE_URL = "https://www.bb.jbts.co.jp/en/historical/main_rate.html"
+GLOBAL_RATES_URL: str = "https://www.global-rates.com/en/interest-rates"
+NY_FED_RATE_URL: str = "https://markets.newyorkfed.org/read?productCode=50&limit=25&startPosition=0&sort=postDt:-1&format=xml"
+DEPT_TREASURY_RATE_URL: str = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xmlview?data=daily_treasury_yield_curve"
+WEBSTAT_RATE_URL: str = "https://webstat.banque-france.fr/export/csv/fr/catalog"
+BUNDESBANK_RATE_URL: str = "https://api.statistiken.bundesbank.de/rest/download/BBSSY"
+BOJ_MUTAN_RATE_URL: str = (
+    "https://www.boj.or.jp/statistics/market/short/mutan/d_release"
+)
+BB_YIELD_CURVE_URL: str = "https://www.bb.jbts.co.jp/en/historical/main_rate.html"
 
 # ---------------------------------------------------------------------------
 # Public holidays
@@ -29,73 +33,84 @@ HOLIDAY_COUNTRIES: list[LocationChoices] = [
     LocationChoices.FR,
     LocationChoices.JP,
 ]
-HOLIDAY_API_URL = "https://date.nager.at/api/v3/publicholidays/"
+HOLIDAY_API_URL: str = "https://date.nager.at/api/v3/publicholidays/"
 
 # ---------------------------------------------------------------------------
 # Sector analysis (single names + index weight proxies)
 # ---------------------------------------------------------------------------
 """Catalog path and public weight-proxy URLs for SPX / CAC 40 / Nikkei 225."""
 
-SINGLE_NAMES_JSON = "market_overview/data_sources/single_names.json"
-EARNINGS_WATCHLIST_JSON = "market_overview/data_sources/earnings_watchlist.json"
-IVV_HOLDINGS_CSV_URL = (
+SINGLE_NAMES_JSON: str = "market_overview/data_sources/single_names.json"
+EARNINGS_WATCHLIST_JSON: str = "market_overview/data_sources/earnings_watchlist.json"
+IVV_HOLDINGS_CSV_URL: str = (
     "https://www.ishares.com/us/products/239726/"
     "ishares-core-s-p-500-etf/latest-holdings.csv"
 )
-NIKKEI_WEIGHT_CSV_URL = (
+NIKKEI_WEIGHT_CSV_URL: str = (
     "https://indexes.nikkei.co.jp/nkave/archives/file/"
     "nikkei_stock_average_weight_en.csv"
 )
-CAC40_WEIGHTS_PAGE_URL = "https://whichindex.com/indexes/cac-40/"
+CAC40_WEIGHTS_PAGE_URL: str = "https://whichindex.com/indexes/cac-40/"
 
-# Usage of dict: whichindex / Euronext symbols that are not plain CODE.PA on Yahoo.
-CAC_YAHOO_TICKER_BY_INDEX_SYMBOL: dict[str, str] = {
-    "MT": "MT.AS",
-}
+CAC_YAHOO_TICKER_BY_INDEX_SYMBOL: Mapping[str, str] = MappingProxyType(
+    mapping={
+        "MT": "MT.AS",
+    }
+)
 
-EQUITY_INDEX_BY_LOCATION: dict[LocationChoices, EquityIndexChoices] = {
-    LocationChoices.US: EquityIndexChoices.SPX,
-    LocationChoices.FR: EquityIndexChoices.CAC40,
-    LocationChoices.JP: EquityIndexChoices.NIKKEI225,
-}
+EQUITY_INDEX_BY_LOCATION: Mapping[LocationChoices, EquityIndexChoices] = (
+    MappingProxyType(
+        mapping={
+            LocationChoices.US: EquityIndexChoices.SPX,
+            LocationChoices.FR: EquityIndexChoices.CAC40,
+            LocationChoices.JP: EquityIndexChoices.NIKKEI225,
+        }
+    )
+)
 
-LOCATION_BY_EQUITY_INDEX: dict[EquityIndexChoices, LocationChoices] = {
-    EquityIndexChoices.SPX: LocationChoices.US,
-    EquityIndexChoices.CAC40: LocationChoices.FR,
-    EquityIndexChoices.NIKKEI225: LocationChoices.JP,
-}
+LOCATION_BY_EQUITY_INDEX: Mapping[EquityIndexChoices, LocationChoices] = (
+    MappingProxyType(
+        mapping={
+            EquityIndexChoices.SPX: LocationChoices.US,
+            EquityIndexChoices.CAC40: LocationChoices.FR,
+            EquityIndexChoices.NIKKEI225: LocationChoices.JP,
+        }
+    )
+)
 
 # ---------------------------------------------------------------------------
 # Bond auctions (US Fiscal Data, Japan MOF, France AFT)
 # ---------------------------------------------------------------------------
 """Official auction calendar and result source URLs for US / FR / JP."""
 
-US_TREASURY_AUCTIONS_API_URL = (
+US_TREASURY_AUCTIONS_API_URL: str = (
     "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/"
     "v1/accounting/od/auctions_query"
 )
 # Announced, not-yet-held auctions (Fiscal Data auctions_query lags the forward book).
-US_TREASURY_DIRECT_UPCOMING_URL = (
+US_TREASURY_DIRECT_UPCOMING_URL: str = (
     "https://www.treasurydirect.gov/TA_WS/securities/upcoming"
 )
-MOF_JGB_AUCTION_RESULTS_XLS_URL = (
+MOF_JGB_AUCTION_RESULTS_XLS_URL: str = (
     "https://www.mof.go.jp/english/policy/jgbs/auction/past_auction_results/"
     "Auction_Results_for_JGBs.xls"
 )
-MOF_TBILL_AUCTION_RESULTS_XLS_URL = (
+MOF_TBILL_AUCTION_RESULTS_XLS_URL: str = (
     "https://www.mof.go.jp/english/policy/jgbs/auction/past_auction_results/"
     "Auction_Results_for_T-bills.xls"
 )
-MOF_AUCTION_CALENDAR_INDEX_URL = (
+MOF_AUCTION_CALENDAR_INDEX_URL: str = (
     "https://www.mof.go.jp/english/policy/jgbs/auction/calendar/index.htm"
 )
-MOF_AUCTION_CALENDAR_MONTH_URL_TEMPLATE = (
+MOF_AUCTION_CALENDAR_MONTH_URL_TEMPLATE: str = (
     "https://www.mof.go.jp/english/policy/jgbs/auction/calendar/{yy}{mm}e.htm"
 )
-AFT_LATEST_AUCTIONS_URL = "https://www.aft.gouv.fr/en/dernieres-adjudications"
-AFT_AUCTION_CALENDAR_URL = "https://www.aft.gouv.fr/en/auction-indicative-calendars"
+AFT_LATEST_AUCTIONS_URL: str = "https://www.aft.gouv.fr/en/dernieres-adjudications"
+AFT_AUCTION_CALENDAR_URL: str = (
+    "https://www.aft.gouv.fr/en/auction-indicative-calendars"
+)
 # French key-figures page that links the cumulative OAT/BTAN auction-history workbook.
-AFT_OAT_KEY_FIGURES_URL = "https://www.aft.gouv.fr/fr/principaux-chiffres-oat"
+AFT_OAT_KEY_FIGURES_URL: str = "https://www.aft.gouv.fr/fr/principaux-chiffres-oat"
 
 BOND_AUCTION_LOCATIONS: list[LocationChoices] = [
     LocationChoices.US,
@@ -103,12 +118,14 @@ BOND_AUCTION_LOCATIONS: list[LocationChoices] = [
     LocationChoices.JP,
 ]
 
-BOND_AUCTION_ANNOUNCED_TENOR_PATTERN = re.compile(
-    r"(?P<count>\d+)\s*[- ]?\s*(?P<unit>week|weeks|wk|w|month|months|mo|m|year|years|yr|y)\b",
-    re.IGNORECASE,
+BOND_AUCTION_ANNOUNCED_TENOR_PATTERN: re.Pattern[str] = re.compile(
+    pattern=r"(?P<count>\d+)\s*[- ]?\s*"
+    r"(?P<unit>week|weeks|wk|w|month|months|mo|m|year|years|yr|y)\b",
+    flags=re.IGNORECASE,
 )
 
-# Usage of dict: (normalized unit, count) → relative maturity delta from the auction day.
+# Usage of dict: (normalized unit, count) → relative maturity delta from
+# the auction day.
 BOND_AUCTION_MATURITY_DELTA_BY_ANNOUNCED_UNIT: dict[tuple[str, int], relativedelta] = {
     ("W", 4): relativedelta(weeks=4),
     ("W", 8): relativedelta(weeks=8),
@@ -132,4 +149,4 @@ BOND_AUCTION_MATURITY_DELTA_BY_ANNOUNCED_UNIT: dict[tuple[str, int], relativedel
     ("Y", 40): relativedelta(years=40),
 }
 
-BOND_AUCTION_DEFAULT_MATURITY_DELTA = relativedelta(years=10)
+BOND_AUCTION_DEFAULT_MATURITY_DELTA: relativedelta = relativedelta(years=10)

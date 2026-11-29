@@ -66,7 +66,7 @@ Each Django app keeps a fixed layout. Do not invent parallel folders for the sam
 | ----------------------------------- | --------------------------------------------------------------------------------------------- |
 | Models / `TextChoices`              | `<app>/models.py`, or `<app>/models/` when split by domain (see below)                        |
 | Business logic                      | `<app>/services/` (one module per domain area)                                                |
-| Static service config               | `<app>/services/config.py` (see below)                                                        |
+| Static service config               | `<app>/services/config.py`, or `<app>/services/config/` when split by source (see below)       |
 | Redis / display payload caches      | `<app>/services/cache.py` (only when the app has Redis-backed caches)                         |
 | HTTP / HTML / file scrapers         | `<app>/services/scrapers/` (one module per source; only when the app has scrapers)            |
 | HTTP API views                      | `<app>/views/` (or `<app>/views.py` when tiny) — subclass `core.views.BaseAPIView`            |
@@ -93,15 +93,15 @@ When an app fetches third-party HTTP / HTML / file payloads for ingestion, put *
 
 **Belong in `services/scrapers/<source>.py`:** HTTP fetch, HTML/XML/CSV/XLSX/PDF parse, source-local TypedDicts / adapters, and (when applicable) that source’s publication-schedule scrape helpers.
 
-**Stay in sibling service modules:** source → callable **dispatch maps** (`SOURCE_SCRAP_MAP`, …), upsert / lock / query orchestration. URLs / series maps stay in `<app>/services/config.py` (scrapers import from there).
+**Stay in sibling service modules:** source → callable **dispatch maps** (`SOURCE_SCRAP_MAP`, …), upsert / lock / query orchestration. URLs / series maps stay in `<app>/services/config.py` or `config/` submodules (scrapers import from there). Type each dispatch map value as a **`Protocol`** with an explicit `__call__` (named kwargs / returns) — not `Callable[[…], …]` or `Callable[…]` — matching the central-banks meeting / STIR extractor pattern.
 
 Public scraper entry points are verb-led and **without** a leading `_` when imported from other service modules (e.g. `get_data_from_insee`). Module-private parse helpers keep `_`.
 
 **Exception — market holidays stay in `market_overview/services/holidays.py`.** The Nager.Date HTTP fetch + JSON parse for public holidays lives in that domain service on purpose (ingest + query helpers together). Do **not** move it under `services/scrapers/` and do **not** treat it as a scrapers-layout violation.
 
-### Static config lives in `<app>/services/config.py`
+### Static config lives in `<app>/services/config.py` (or `config/` package)
 
-App-wide **static** values used by services — URLs, timeouts, series/ticker maps, release-id tables, layout constants, frozen dataclass / TypedDict templates — belong in **`<app>/services/config.py`**, not scattered as globals across service modules. Import them from there.
+App-wide **static** values used by services — URLs, timeouts, series/ticker maps, release-id tables, layout constants, frozen dataclass / TypedDict templates — belong in **`<app>/services/config.py`**, or in **`<app>/services/config/`** when the file is split by source. Leave `config/__init__.py` empty; callers import from the concrete submodule (e.g. `…config.us_economics`, `…config.eurostat`). Do not scatter those values as globals across service modules.
 
 **Prefer global dict mappers over `match` / `get_*` lookup helpers when the branch only returns a static value.** When a closed set of keys maps to static values (strings, constants, config entries), declare `SOME_NAME_BY_KEY: dict[…] = {…}` and use `.get(...)` / `[...]` at the call site. Do **not** wrap that table in a `match` statement or a one-line `get_*` function.
 
@@ -156,11 +156,11 @@ match value_change_type:
 
 **Stay in the service module** (not `config.py`):
 
-- Source → callable **dispatch maps** (e.g. `SOURCE_SCRAP_MAP` with lambdas/helpers defined in that module)
+- Source → callable **dispatch maps** (e.g. `SOURCE_SCRAP_MAP` with lambdas/helpers defined in that module), typed with a **`Protocol`** `__call__` rather than `Callable`
 - Cache sizes / TTL tied to a single helper’s `@ttl_cache`
 - Truly local constants used only inside one function cluster
 
-Do not invent a second config module for the same app.
+Do not invent a second top-level config entry point for the same app (one `config.py` **or** one `config/` package with an empty `__init__.py`).
 
 ### Django settings and secrets
 
@@ -232,7 +232,7 @@ def get(self, validated_data: SomeValidatedData) -> Response:
   - **Every** `BadRequestOpenApiResponse` / `NotFoundOpenApiResponse` / `ConflictOpenApiResponse` / `UnprocessableEntityOpenApiResponse` call **must** pass a non-empty `message` string (the constructor requires it — no empty `BadRequestOpenApiResponse()`). Derive the text from request-serializer required fields / `ValidationError` messages, raises in the view, and known service failures that surface as that status. When one status covers several failure modes, join them with `|` (space-pipe-space), e.g. `BadRequestOpenApiResponse("date is required | short_name is required")`.
 - **Views stay thin**: validate → call services → serialize response. Scraping, upserts, and domain rules belong in `services/`.
 - **Tasks** that run on a schedule or from other apps live in `tasks.py` and call services (same as views).
-- **New / changed routes**: update `<app>/urls.py` (and `core/urls.py` if the app mount is new). **Also add or update the matching card in the management console** (`data_visualization/static/data_visualization/js/management.js` `ENDPOINTS`) — every JSON API endpoint must be callable from the management tab. Sync Postman only when the user explicitly asks (`check-endpoint` / `upsert-endpoint`; see `.cursor/rules/postman-sync.mdc`).
+- **New / changed routes**: update `<app>/urls.py` (and `core/urls.py` if the app mount is new). **Also add or update the matching card in the management console** (`data_visualization/static/data_visualization/js/management/endpoints.js` `ENDPOINTS`) — every JSON API endpoint must be callable from the management tab. Sync Postman only when the user explicitly asks (`check-endpoint` / `upsert-endpoint`; see `.cursor/rules/postman-sync.mdc`).
 
 **`data_visualization` exception:** it serves HTML/templates and UI payload builders (not the JSON OpenAPI surface). It does **not** use `@open_api`. Keep page views, static assets, and display-assembly services there; call domain apps for ingested data. Endpoint-related code (views with `@open_api`, serializers, domain `urls.py`, management `ENDPOINTS`) stays in the respective domain app.
 
@@ -356,7 +356,7 @@ def schedule_matches_event_date(schedule, event_date) -> bool: ...
 def schedule_publication_on_date(schedule, as_of) -> datetime | None: ...
 
 # ❌ BAD — name implies a full-series transform; return is only current/previous/change
-def change_time_series_mode(...) -> _IndicatorValueTriplet: ...
+def change_time_series_mode(...) -> IndicatorValueTriplet: ...
 
 # ✅ GOOD
 def get_display_timezone() -> ZoneInfo: ...
@@ -364,7 +364,7 @@ def convert_to_display_timezone(value: datetime) -> datetime: ...
 def get_local_today() -> date: ...
 def does_publication_schedule_match_event_date(publication_schedule, event_date) -> bool: ...
 def get_publication_datetime_on_date(publication_schedule, as_of) -> datetime | None: ...
-def change_triplet_values_for_mode(...) -> _IndicatorValueTriplet: ...
+def change_triplet_values_for_mode(...) -> IndicatorValueTriplet: ...
 ```
 
 Exceptions: well-known callables expected by a framework (e.g. Django `save`, `__str__`), `@property` getters that read as attributes, **`TextChoices` / `IntegerChoices` classmethods such as `ordered()`** that read as choice-set attributes, and **`data_visualization` HTML page callables wired in `data_visualization/urls.py`** (keep the existing `…_view` noun form, e.g. `sector_analysis_view`, `market_recap_view` — do not rename them to verb-led names).
@@ -374,6 +374,45 @@ Exceptions: well-known callables expected by a framework (e.g. Django `save`, `_
 Names must make the value’s **role** obvious at the use site without re-reading earlier lines. Prefer a **concise multi-word domain phrase** over a letter, an abbreviation, or a single vague noun.
 
 “Short” here means _not a sentence_ — it does **not** mean a one-word stub. A bare `rows`, `levels`, `records`, `latest`, `data`, `item`, `result`, or `transformed` is too thin when the domain object is known (economic time series, publication schedules, display-mode changes, …). Spell the domain noun (and qualifier when needed): `economic_data_time_series`, `indicator_value_triplet`, `indicator_default_display_mode`.
+
+**Every assignment annotates the type — once per name in a scope.** Locals, module-level values, **DRF serializer fields**, and **Django model fields** use `name: Type = …` (including temporaries). Do not leave the type to inference alone on the **first** binding.
+
+**Do not re-annotate the same name** later in the same scope (including loop bodies, `if` branches, and `self.attr` reassignments). A repeated `name: Type = …` is a new declaration and triggers pyright “declaration shadowed by a declaration of the same name”. Annotate on the first assignment only; later updates are plain `name = …`.
+
+```python
+# ✅ GOOD — DRF serializer fields
+date: DateField = serializers.DateField()
+ids: CommaSeparatedIntegerField = CommaSeparatedIntegerField(required=False)
+
+# ✅ GOOD — Django model fields
+date: models.DateField = models.DateField(help_text="…")
+```
+
+**Exception — `Enum` / `TextChoices` / `IntegerChoices` members** stay unannotated (`FRB = "FRB", _("…")`, `CENTRAL_BANKS = "Central Banks"`). Annotating members as `: str` makes pyright treat them as plain `str` (and Enum forbids member annotations).
+
+```python
+# ❌ BAD — untyped assignment
+fingerprint_digest = hashlib.sha256(...).hexdigest()[:32]
+version = get_cache_version_for_probability_matrix()
+
+# ✅ GOOD
+fingerprint_digest: str = hashlib.sha256(...).hexdigest()[:32]
+version: str = get_cache_version_for_probability_matrix()
+
+# ❌ BAD — second annotated assignment shadows the first (pyright redeclaration)
+text: str = re.sub(...)
+text: str = text.strip()
+self.probability_matrix: list[_ProbabilitiesByStep] = [...]
+self.probability_matrix: list[_ProbabilitiesByStep] = [x for x in self.probability_matrix if ...]
+
+# ✅ GOOD — annotate once; reassign without a type
+text: str = re.sub(...)
+text = text.strip()
+self.probability_matrix: list[_ProbabilitiesByStep] = [...]
+self.probability_matrix = [x for x in self.probability_matrix if ...]
+```
+
+Syntax exceptions only (Python cannot put a type on the name in these forms): `for` / `async for` / `with` / `async with` targets, comprehension targets, and multi-target unpacking (`a, b = …`). For unpacking, annotate the names on the lines above when the types are not obvious from a typed RHS. Function parameters and return types stay in the signature as today.
 
 ```python
 # ❌ BAD — cryptic, abbreviated, or one vague noun
@@ -385,26 +424,94 @@ levels = [float(row.data_value) for row in records]
 transformed = change_triplet_values_for_mode(levels, ...)
 latest = records[0]
 
-# ✅ GOOD — role readable at the use site
-chat_message = ChatMessage(...)
-market_price_time_series = fetch_market_prices()
+# ✅ GOOD — role readable at the use site; types on assignments
+chat_message: ChatMessage = ChatMessage(...)
+market_price_time_series: list[MarketPrice] = fetch_market_prices()
 # The series is newest-first, so index 0 is the latest value.
-latest_market_price = market_price_time_series[0]
-paris_datetime = convert_to_display_timezone(utc_datetime)
+latest_market_price: MarketPrice = market_price_time_series[0]
+paris_datetime: datetime = convert_to_display_timezone(utc_datetime)
 # The series is newest-first, so index 0 is the latest value.
-latest_time_series_value = economic_data_time_series[0]
-economic_data_time_series = [
+latest_time_series_value: EconomicDataModel = economic_data_time_series[0]
+economic_data_time_series: list[float] = [
     float(time_series_value.data_value)
     for time_series_value in economic_data_time_series
 ]
-indicator_value_triplet = change_triplet_values_for_mode(
-    economic_data_time_series, ...
+indicator_value_triplet: IndicatorValueTriplet = change_triplet_values_for_mode(
+    economic_data_time_series=economic_data_time_series, ...
 )
 ```
 
 Avoid single-letter names except conventional loop indices (`i`, `j`) or well-known math locals in a tiny scope. Do not invent new short aliases for types or modules (`dt` for `datetime`, `cb` for central bank) at call sites — use the real name.
 
 Do **not** reuse an imported module’s name as a local variable (`holidays = holidays.get_…` → UnboundLocalError). Prefer a domain noun for the value (`holiday_dates`, `prices_to_ingest`, `economic_data_time_series`).
+
+### Non-returning functions annotate `-> None`
+
+Every function or method that does not return a value **must** declare `-> None` in its signature — including `__init__`, Django/`unittest` hooks (`setUp`, `tearDown`, …), Celery task bodies that only orchestrate side effects, and test methods that only assert.
+
+```python
+# ❌ BAD — missing return annotation on a void function
+def setUp(self):
+    self.test_date = date(year=2026, month=1, day=15)
+
+def generate_probability_matrix(self, apply_convolution: bool = True):
+    ...
+
+# ✅ GOOD
+def setUp(self) -> None:
+    self.test_date: date = date(year=2026, month=1, day=15)
+
+def generate_probability_matrix(self, apply_convolution: bool = True) -> None:
+    ...
+```
+
+Do **not** add `-> None` when the function returns a value (including `return None` as an explicit optional result of a `T | None` API — annotate that return type as `T | None`, not `None`).
+
+### Call sites use keyword arguments
+
+Pass arguments by **parameter name** at every call site (`name=value`), including single-argument calls to our helpers and third-party APIs when the parameter is not positional-only. This includes **class / model constructors and factories** (`SomeModel(...)`, `SomeModel.objects.create(...)`, `date(...)`, `datetime(...)`, TypedDict/NamedTuple constructors, …).
+
+```python
+# ❌ BAD — positional args hide the contract
+get_cached_json(key, adapter, _LOG_LABEL)
+TypeAdapter(CentralBankProbabilityMatrix)
+hashlib.sha256(fingerprint.encode("utf-8"))
+date(2026, 3, 1)
+datetime(2026, 3, 15, 13, 0, tzinfo=UTC)
+StirFuturesModel.objects.create(central_bank, short_name, ...)
+
+# ✅ GOOD
+get_cached_json(
+    key=_format_probability_matrix_cache_key(fingerprint),
+    adapter=TypeAdapter[CentralBankProbabilityMatrix](
+        type=CentralBankProbabilityMatrix,
+    ),
+    log_label=_LOG_LABEL,
+)
+TypeAdapter[CentralBankProbabilityMatrix](type=CentralBankProbabilityMatrix)
+hashlib.sha256(fingerprint.encode(encoding="utf-8"))
+date(year=2026, month=3, day=1)
+datetime(year=2026, month=3, day=15, hour=13, minute=0, tzinfo=UTC)
+StirFuturesModel.objects.create(
+    central_bank=CentralBankChoices.ECB,
+    short_name=StirFuturesNameChoices.ESTR3M,
+    ...
+)
+```
+
+**Exception — positional-only parameters** (`/` in the callee signature, e.g. many builtins like `len(obj)`, `isinstance(obj, classinfo)`). Those cannot take keywords; keep them positional. Do not invent fake keyword names. Note: stdlib `date` / `datetime` constructors are **not** positional-only — always pass `year=`, `month=`, `day=` (and time fields) by name.
+
+Same rule for generic constructors: spell the type parameter **and** the constructor argument by name — `TypeAdapter[T](type=T)`, not `TypeAdapter(T)`. Module-level adapters annotate the variable too:
+
+```python
+# ❌ BAD
+_ADAPTER = TypeAdapter(_FooPayload)
+_ADAPTER: TypeAdapter[_FooPayload] = TypeAdapter(_FooPayload)
+
+# ✅ GOOD
+_ADAPTER: TypeAdapter[_FooPayload] = TypeAdapter[_FooPayload](type=_FooPayload)
+_LIST_ADAPTER: TypeAdapter[list[_Foo]] = TypeAdapter[list[_Foo]](type=list[_Foo])
+```
 
 ### Indexed / sliced access needs a why-comment
 
@@ -462,25 +569,21 @@ Same clustering for **view modules**: `*ValidatedData` TypedDict(s) for a view s
 
 ### Imports stay at module top
 
-All imports belong in the module import block (step 2). Do **not** import inside functions, methods, or mid-module for style, laziness, or “optional” use.
+All imports belong in the module import block (step 2). Do **not** import inside functions, methods, or mid-module for style, laziness, “optional” use, or to paper over a cycle.
 
-**Only exception:** a **circular import**. Then import inside the function that needs it, as the **first statement** of that function (before any other logic), with a one-line comment naming the cycle.
+**Circular imports are not allowed.** Do not defer a runtime import inside a function (with or without a `# Circular:` comment), and do not use `lazy import` to hide a cycle. If modules form a cycle, **refactor** — extract the shared symbol into a leaf module both sides can import (e.g. `common.py`), or invert the dependency — until every import is acyclic at module top.
 
-```python
-def get_recap(...):
-    # Circular: market_analysis.views ↔ market_analysis.services
-    from market_analysis.views import RecapSerializer
-
-    ...
-```
-
-`typing.TYPE_CHECKING` imports are allowed for annotation-only names that would otherwise create a cycle; they are not a substitute for a needed runtime import (that still goes at function top with the circular comment).
+`typing.TYPE_CHECKING` imports remain allowed for **annotation-only** names. They are not a substitute for a needed runtime import; if the runtime dependency cycles, refactor instead.
 
 ## Leading underscore = module-private
 
 Prefix a **function** or a **type** (`TypedDict`, `NamedTuple`, `Enum` / `TextChoices` declared in a service module, small helper class, …) with `_` when it is only used inside its own module. As soon as it is imported or otherwise used from **another non-test module**, drop the leading underscore (do not keep a private name while exporting it).
 
 **Tests do not count as external use.** A helper or type may stay `_private` if its only callers outside the defining module are under `**/tests/**`. Prefer importing `_helpers` / `_Types` in tests over renaming them public just for coverage.
+
+Pyright `reportPrivateUsage` is **off under `*/tests/`** via `executionEnvironments` in `pyproject.toml` — test imports of module-private `_…` helpers need **no** per-line ignore. **Do not** make a symbol public just so tests can import it. Production modules keep `reportPrivateUsage` on.
+
+**Never** write `# pyright: ignore[reportPrivateUsage]` anywhere. Tests are already exempt via `executionEnvironments`. If a **non-test** module imports a `_private` symbol, that is a real privacy bug — **drop the leading underscore** (promote the symbol) instead of silencing the checker. The codebase must contain **zero** `reportPrivateUsage` ignores.
 
 **Test method names drop the leading `_`.** When a test targets a private helper `_format_amount_unit_label`, name it `test_format_amount_unit_label` — not `test__format_amount_unit_label`. Do not echo the privacy underscore after `test_`.
 
@@ -516,6 +619,8 @@ When a private callable is registered with an external API (e.g. an LLM tool), p
 
 When a value’s allowed choices are a **closed, determined set**, use an enum (or Django `TextChoices` / `IntegerChoices`) — **annotate and pass that type**, not `str`. If no enum exists yet, **introduce one** next to the code that owns the set (e.g. `EconomicDisplayCacheType` in `services/cache.py` for Redis namespaces). Do not leave magic strings like `"charts"` / `"recap"` as parameters or module constants when the set is known up front.
 
+**Use the dedicated enum bases** — `StrEnum` / `IntEnum` from `enum` (not the older `(str, Enum)` / `(int, Enum)` mixins). Django ORM choice fields stay `models.TextChoices` / `models.IntegerChoices`.
+
 ```python
 # ❌ BAD — closed set passed as free-form str
 def get_cached_economic_display(kind: str, fingerprint: str, ...) -> ...: ...
@@ -527,8 +632,13 @@ class Filters(TypedDict, total=False):
     asset_class: str
     source: str
 
-# ✅ GOOD
+# ❌ BAD — legacy mixin form
 class EconomicDisplayCacheType(str, Enum):
+    CHARTS = "charts"
+    RECAP = "recap"
+
+# ✅ GOOD — StrEnum / IntEnum for non-ORM closed sets
+class EconomicDisplayCacheType(StrEnum):
     CHARTS = "charts"
     RECAP = "recap"
 
@@ -542,6 +652,10 @@ class Filters(TypedDict, total=False):
     asset_class: AssetClassChoices
     source: PriceSourceChoices
 ```
+
+## Python 3.15 `lazy import`
+
+This project runs **Python 3.15**. PEP 810 `lazy import` is **valid syntax** here. Prefer `lazy import` for heavy / rarely used optional dependencies (e.g. `pdfplumber`) so import cost is deferred until first use. **Do not** use `lazy import` to break or hide a circular import — refactor instead. **Do not** “fix” `lazy import` to a normal `import` — that is a regression. Editors need a toolchain that understands PEP 810 (see README — Pyright / Pylance versions).
 
 Parse/validate at the boundary (serializer, JSON load), then keep the typed value inward. Use plain `str` only for free text or intentionally denormalized display labels (document that at the field).
 
@@ -637,7 +751,7 @@ Use **`NamedTuple`** for fixed-position multi-field returns / small fixed record
 
 **`tuple` — only when justified (same bar as `dict`).** Prefer `list` for sequences and `NamedTuple` for named fixed fields. Do **not** wrap values in `tuple(...)` or annotate `tuple[...]` just for style, immutability theater, or frozen-dataclass friendliness. Use a `tuple` only when you have a real reason (e.g. a fixed-length positional value that is not worth a `NamedTuple`, or an API that requires a tuple). When you do, comment with `# Usage of tuple: …` stating the reason (same pattern as `dict` below).
 
-**`@dataclass` — only when TypedDict / NamedTuple are a poor fit.** Prefer **`TypedDict`** for trusted internal / config / query shapes (plain `dict` at runtime). Prefer **`NamedTuple`** when every field is required and you want attribute access. Use a **frozen `@dataclass`** only when you need a real constructor (`Foo(...)`) **and** optional fields / defaults that make `TypedDict` or `NamedTuple` awkward (typical: static module config entries like `_EurostatSeriesTemplate(...)`). Do **not** reach for dataclass by default; do **not** use dataclasses as a substitute for Pydantic validation or for JSON-shaped service records you already model as TypedDict.
+**`@dataclass` — only when TypedDict / NamedTuple are a poor fit.** Prefer **`TypedDict`** for trusted internal / config / query shapes (plain `dict` at runtime). Prefer **`NamedTuple`** when every field is required and you want attribute access. Use a **frozen `@dataclass`** only when you need a real constructor (`Foo(...)`) **and** optional fields / defaults that make `TypedDict` or `NamedTuple` awkward (typical: static module config entries like `EurostatSeriesTemplate(...)`). Do **not** reach for dataclass by default; do **not** use dataclasses as a substitute for Pydantic validation or for JSON-shaped service records you already model as TypedDict.
 
 ```python
 # ✅ TypedDict — trusted query / record shape (default choice)
@@ -654,7 +768,7 @@ class _BojTankanSeries(NamedTuple):
 
 # ✅ frozen dataclass — constructor + optional defaults for static config (`_` = module-private)
 @dataclass(frozen=True)
-class _EurostatSeriesTemplate:
+class EurostatSeriesTemplate:
     key: str
     dataset: str
     params: EurostatQueryParams
@@ -728,18 +842,50 @@ Always delete unused code when you touch a module or notice it: unused imports, 
 
 ## Type checkers and formatters must pass
 
-Every implementation must leave the tree clean under **pyright**, **flake8**, **black**, and **isort**.
+Every implementation must leave the tree clean under **pyright** and **ruff** (lint + format).
 
-## Typing issues: prefer package types; local stubs last
+## Typing issues: prefer package types; never hand-write library stubs
 
 When pyright fails on a third-party API, resolve in this order:
 
 1. **Types shipped by the package** — upgrade so the library’s own annotations / `py.typed` are used (e.g. redis ≥ 5, freezegun ≥ 1.2.1, pdfplumber). Do **not** add a conflicting `types-*` package when the library already ships types.
-2. **Published stub packages** — only if the library has none: install the matching typeshed / `types-*` / `*-stubs` package (`django-stubs`, …).
-3. **Honest typing in our code** — TypedDict / NamedTuple / generics around the untyped boundary.
+2. **Published stub packages** — only if the library has none: install the matching typeshed / `types-*` / `*-stubs` package (`django-stubs`, `celery-types`, …).
+3. **Honest typing in our code** — TypedDict / NamedTuple / generics around the untyped boundary (including fixing our call sites so unnecessary `isinstance` / dead branches go away).
 4. **Runtime narrowing** — `isinstance` / `assert isinstance` when the value is truly dynamic.
-5. **Hand-written stubs under `typings/`** — **last resort only**, when none of the above can make pyright clean. Keep them minimal and document why in the stub module docstring.
-6. **Never** `typing.cast`, dummy `_ = …` references, or `# type: ignore` / `# pyright: ignore` (any form).
+5. **`# pyright: ignore[…]` on that external call only** — last resort when steps 1–2 find nothing usable (no shipped types, no published stub on PyPI/typeshed/upstream).
+
+Authorized `# pyright: ignore[…]` uses (nothing else):
+
+| Case | Rule | Where |
+| --- | --- | --- |
+| Untyped third-party attribute / API after steps 1–2 fail | named rule (e.g. `reportAttributeAccessIssue`) | that external call only |
+
+**Never** hand-write stubs under `typings/` (or anywhere else) for an external library. **Never** invent stubs for our own code — type the implementation instead. **Never** use `# type: ignore` / `# pyright: ignore` to silence production typing gaps or a library that already has real types or published stubs. **Never** rename a `_private` helper to public only to clear `reportPrivateUsage` in tests. **Never** use `# pyright: ignore[reportPrivateUsage]` — tests are exempt via `executionEnvironments`; production cross-module use must promote the symbol instead.
+
+When an ignore applies:
+
+- Single-line ignore with the **named** rule (e.g. `# pyright: ignore[reportAttributeAccessIssue]`).
+- **Third-party / no-stub case:** a comment **immediately above** that states (1) which **external library** is involved and (2) that **no stub was found** (no shipped types / no published `types-*` / stub package). An ignore without that comment is invalid.
+
+```python
+# ❌ BAD — silencing our code, a library that has stubs, missing “no stub found” note, or hand-written typings/
+value = model.field  # pyright: ignore
+delay = task.delay  # type: ignore  # celery-types exists — install it
+layout = page.layout  # pyright: ignore[reportAttributeAccessIssue]  # no comment
+
+# ✅ GOOD — type our code; use published stubs for third parties
+def get_price(future_price: StirFuturesModel) -> float | None:
+    return future_price.price
+
+# ✅ GOOD — external lib; comment documents that no stub was found
+# pdfminer: no shipped types and no published stub package for this attribute.
+layout = page.layout  # pyright: ignore[reportAttributeAccessIssue]
+
+# ✅ GOOD — tests may import module-private helpers (keep '_'); no ignore needed
+from app.services.cache import _format_probability_matrix_cache_key
+```
+
+Do **not** use `typing.cast` or dummy `_ = …` references as a substitute for typing.
 
 ## No dummy references or silencing aliases
 
@@ -793,6 +939,33 @@ The recap should name the failing test(s), the observed vs expected behavior, an
 
 Obvious exceptions only: the same change **intentionally** updates a contract the test hardcodes (e.g. renamed field / new required context key) _and_ the user already directed that contract change in the current request — then update the expected payload to match. When in doubt, raise the recap.
 
+### Tests follow the same conventions as production
+
+Everything in this file applies under `**/tests/**` too: AnnAssign on first assignment, keyword-only call sites, verb-led names, `-> None` on void methods (`setUp`, test bodies that only assert), TypedDict / Structured types (no bare `dict` / `Any`), docstrings, module layout, and no silent fallbacks. Test-only extras below (GIVEN/WHEN/THEN, full-payload asserts, `@patch` decorator style) add on top — they do not relax the production rules.
+
+**JSON API view tests use `APITestCase`**, not Django `TestCase` + a hand-assigned `self.client: APIClient = APIClient()`. `SimpleTestCase.client` is typed as Django `Client`; re-annotating it as DRF `APIClient` fails pyright (`reportIncompatibleVariableOverride`, invariant attribute). `APITestCase` already provides an `APIClient` as `self.client`.
+
+**Test API request bodies / query dicts are exempt from TypedDict / AnnAssign.** Literals built only to pass into `APIClient` (`payload = [{...}]`, `params = {"date": ...}`) may stay untyped bare `list` / `dict` literals — do not invent TypedDicts just for view-test wire payloads.
+
+**`APIClient` calls must still use keyword arguments** for the HTTP helpers: `path=`, `data=`, `format=`, etc.
+
+```python
+# ✅ GOOD — untyped payload literal; keyword path/data on post
+payload = [{"central_bank": "FRB", "date": self.test_date.isoformat()}]
+response: Response = self.client.post(
+    path=f"{self.base_url}{self.DATA_INGESTION_URL}",
+    data=payload,
+    format="json",
+)
+
+# ❌ BAD — positional path/data
+response: Response = self.client.post(
+    f"{self.base_url}{self.DATA_INGESTION_URL}",
+    payload,
+    format="json",
+)
+```
+
 ### Test naming
 
 Name tests after the unit under test, verb-led after `test_`. **Do not keep a private helper’s leading `_` in the test name** — `test_format_amount_unit_label` for `_format_amount_unit_label`, never `test__format_amount_unit_label`.
@@ -821,7 +994,35 @@ def test_get_recap_not_found(self):
 
 ### Test assertions: hardcode the full expected value
 
-Assert the **entire** expected payload (response context, service return, nested TypedDict / list of rows, …) in **one** equality check with a hardcoded literal (or TypedDict / NamedTuple constructor). Do **not** cherry-pick individual fields with a chain of `assert result[…][…] == …` / `.get(…)` — partial asserts hide drift in sibling fields and are harder to debug when the shape changes.
+Assert the **entire** expected payload (response context, service return, nested TypedDict / list of rows, …) in **one** equality check. Do **not** cherry-pick individual fields with a chain of `assert result[…][…] == …` / `.get(…)` — partial asserts hide drift in sibling fields and are harder to debug when the shape changes.
+
+**Use the correct structured type — never a bare `dict` / `tuple` literal — when the value under test is a TypedDict, NamedTuple, or list/optional of those.** Construct the expected value with that type (`SomeTypedDict(...)`, `SomeNamedTuple(...)`), including nested fields. Import private `_Types` used only in tests **without** a `reportPrivateUsage` ignore (`executionEnvironments` already turns that rule off under `*/tests/`). Bare `{...}` / `(...)` expected values are wrong whenever a TypedDict / NamedTuple already exists for that shape.
+
+```python
+# ❌ BAD — bare dict / tuple when a TypedDict / NamedTuple exists
+assert service.meeting_rate_info == [
+    {
+        "meeting_date": date(year=2026, month=3, day=15),
+        "start_rate": 3.58,
+        "end_rate": 3.5,
+        "rate_diff": None,
+    }
+]
+assert result == [{"expected_rate_step": 0, "probabilities": [1.0]}]
+
+# ✅ GOOD — TypedDict / NamedTuple constructors (nested too)
+assert service.meeting_rate_info == [
+    _FedMeetingRateInfo(
+        meeting_date=date(year=2026, month=3, day=15),
+        start_rate=3.58,
+        end_rate=3.5,
+        rate_diff=None,
+    )
+]
+assert result == [
+    ProbabilitiesByStep(expected_rate_step=0, probabilities=[1.0]),
+]
+```
 
 Build the expected value in the test (locals / small helpers are fine) and compare once:
 
@@ -837,7 +1038,7 @@ assert response_context["period_window"] == "5Y"
 assert selected["fr_growth_indicator"] == "GDP|YOY"
 assert selected["fr_confidence_indicator"] == "Aggregate Business Confidence|ABS"
 
-# ✅ GOOD — full hardcoded expected value (one equality)
+# ✅ GOOD — full hardcoded expected value (one equality, typed constructors)
 assert result == [
     UpcomingWeekGroup(
         week_start="2025-12-15",
@@ -848,15 +1049,23 @@ assert result == [
     ...
 ]
 
-assert response_context == {
-    "region": "France",
-    "period_window": "5Y",
-    "dropdown_values": { ... },
-    "economic_data": [ ... ],
-    "categories": [ ... ],
-    "selected_values": { ... },
-}
+assert response_context == EconomicChartsResponseContext(
+    region="France",
+    period_window="5Y",
+    dropdown_values=...,
+    economic_data=...,
+    categories=...,
+    selected_values=...,
+)
 ```
+
+**Bare `dict` / `tuple` in asserts is allowed only when no TypedDict / NamedTuple exists for that value**, for example:
+
+- DRF `response.data` / `response.json()` wire payloads that have no matching TypedDict yet (serializer-only shapes, field-error maps like `{"error_message": {...}}`)
+- Django `convert_to_dict` / polymorphic ORM dumps covered by the `# Usage of dict: …` exception
+- Untyped `APIClient` request bodies / query dicts (already exempt from TypedDict / AnnAssign above) — those are inputs, not assertion expected values
+
+When you add a TypedDict / NamedTuple for a shape, update the asserts that cover it in the same change.
 
 **Allowed to stay separate from the full-payload equality:**
 
@@ -876,6 +1085,8 @@ Use `@patch("…")` / `@patch.object(…)` / `@patch.dict(…)` as **decorators*
 
 Do **not** pass `return_value=` / `side_effect=` (or put the stub value) on the decorator. Configure the mock **inside** the test body.
 
+**Annotate every `@patch`-injected parameter as `MagicMock`** (and hand-built mocks as `Mock` / `MagicMock` on first assignment) — every injected arg, including oddly named ones. Prefer `mock_<verb>_…` names (`mock_extract_fomc_meeting_dates`, not `mockextract_fomc_meeting_dates`). Untyped mock params trip pyright (`reportUnknownParameterType`) the same as any other missing AnnAssign — tests follow the same typing rules as production.
+
 ```python
 # ❌ BAD
 @patch("app.services.fetch", return_value={"ok": True})
@@ -888,12 +1099,17 @@ def test_fetch(self):
         mock_fetch.return_value = {"ok": True}
         ...
 
+# ❌ BAD — missing MagicMock annotation
+@patch("app.services.fetch")
+def test_fetch(self, mock_fetch) -> None:
+    mock_fetch.return_value = {"ok": True}
+
 # ✅ GOOD
 @patch("app.services.fetch")
-def test_fetch(self, mock_fetch):
+def test_fetch(self, mock_fetch: MagicMock) -> None:
     mock_fetch.return_value = {"ok": True}
     ...
 ```
 
-Same for hand-built mocks: `mock = Mock()` then `mock.return_value = …` in the test (not `Mock(return_value=…)`).
+Same for hand-built mocks: `mock: MagicMock = MagicMock()` then `mock.return_value = …` in the test (not `MagicMock(return_value=…)`).
 

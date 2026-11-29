@@ -1,119 +1,142 @@
 """DRF response serializers for economic overview API outputs."""
 
 from rest_framework import serializers
+from rest_framework.fields import CharField, IntegerField
 
+from core.open_api.serializers import APIModelSerializer, APISerializer
 from economic_overview.models.economic_indicators import (
     EconomicDataModel,
     EconomicIndicatorInformationModel,
 )
 
 
-class UpdatePublicationScheduleResponseSerializer(serializers.Serializer):
+class UpdatePublicationScheduleResponseSerializer(APISerializer):
     """Update Publication Schedule Response Serializer."""
 
-    message = serializers.CharField()
-    schedule_not_updated = serializers.ListField(child=serializers.CharField())
+    message: CharField = serializers.CharField()
+    schedule_not_updated: serializers.ListField = serializers.ListField(
+        child=serializers.CharField()
+    )
 
 
-class LatestEconomicDataIngestionResponseSerializer(serializers.Serializer):
+class LatestEconomicDataIngestionResponseSerializer(APISerializer):
     """Latest Economic Data Ingestion Response Serializer."""
 
-    message = serializers.CharField()
-    updated_indicators = serializers.ListField(child=serializers.CharField())
-    indicator_not_updated = serializers.ListField(child=serializers.CharField())
-    schedule_not_updated = serializers.ListField(child=serializers.CharField())
+    message: CharField = serializers.CharField()
+    updated_indicators: serializers.ListField = serializers.ListField(
+        child=serializers.CharField()
+    )
+    indicator_not_updated: serializers.ListField = serializers.ListField(
+        child=serializers.CharField()
+    )
+    schedule_not_updated: serializers.ListField = serializers.ListField(
+        child=serializers.CharField()
+    )
 
 
-class TradeRankingLocationResultSerializer(serializers.Serializer):
+class TradeRankingLocationResultSerializer(APISerializer):
     """One location result inside a trade ranking ingest report."""
 
-    location = serializers.CharField()
-    trade_type = serializers.CharField()
-    status = serializers.CharField()
-    upserted_count = serializers.IntegerField()
-    message = serializers.CharField()
+    location: CharField = serializers.CharField()
+    trade_type: CharField = serializers.CharField()
+    status: CharField = serializers.CharField()
+    upserted_count: IntegerField = serializers.IntegerField()
+    message: CharField = serializers.CharField()
 
 
-class TradeRankingIngestionResponseSerializer(serializers.Serializer):
+class TradeRankingIngestionResponseSerializer(APISerializer):
     """Trade ranking ingest report."""
 
-    as_of = serializers.CharField()
-    status = serializers.CharField()
-    message = serializers.CharField()
-    results = TradeRankingLocationResultSerializer(many=True)
+    as_of: CharField = serializers.CharField()
+    status: CharField = serializers.CharField()
+    message: CharField = serializers.CharField()
+    results: TradeRankingLocationResultSerializer = (
+        TradeRankingLocationResultSerializer(many=True)
+    )
 
 
-class IndustryProfitabilityLocationResultSerializer(serializers.Serializer):
+class IndustryProfitabilityLocationResultSerializer(APISerializer):
     """One location result inside an industry profitability ingest report."""
 
-    location = serializers.CharField()
-    status = serializers.CharField()
-    upserted_count = serializers.IntegerField()
-    message = serializers.CharField()
+    location: CharField = serializers.CharField()
+    status: CharField = serializers.CharField()
+    upserted_count: IntegerField = serializers.IntegerField()
+    message: CharField = serializers.CharField()
 
 
-class IndustryProfitabilityIngestionResponseSerializer(serializers.Serializer):
+class IndustryProfitabilityIngestionResponseSerializer(APISerializer):
     """Industry profitability ingest report."""
 
-    as_of = serializers.CharField()
-    status = serializers.CharField()
-    message = serializers.CharField()
-    results = IndustryProfitabilityLocationResultSerializer(many=True)
+    as_of: CharField = serializers.CharField()
+    status: CharField = serializers.CharField()
+    message: CharField = serializers.CharField()
+    results: IndustryProfitabilityLocationResultSerializer = (
+        IndustryProfitabilityLocationResultSerializer(many=True)
+    )
 
 
-class MonthlyPublicationUpdateIndicatorResultSerializer(serializers.Serializer):
+class MonthlyPublicationUpdateIndicatorResultSerializer(APISerializer):
     """Per-indicator result from a monthly publication-update run."""
 
-    name = serializers.CharField()
-    status = serializers.CharField()
+    name: CharField = serializers.CharField()
+    status: CharField = serializers.CharField()
 
 
-class MonthlyPublicationUpdateResponseSerializer(serializers.Serializer):
+class MonthlyPublicationUpdateResponseSerializer(APISerializer):
     """Monthly calendar-less publication update report."""
 
-    as_of = serializers.CharField()
-    status = serializers.CharField()
-    message = serializers.CharField()
-    checked = serializers.IntegerField()
-    updated = serializers.ListField(child=serializers.CharField())
-    failed = serializers.ListField(child=serializers.CharField())
-    results = MonthlyPublicationUpdateIndicatorResultSerializer(many=True)
+    as_of: CharField = serializers.CharField()
+    status: CharField = serializers.CharField()
+    message: CharField = serializers.CharField()
+    checked: IntegerField = serializers.IntegerField()
+    updated: serializers.ListField = serializers.ListField(
+        child=serializers.CharField()
+    )
+    failed: serializers.ListField = serializers.ListField(child=serializers.CharField())
+    results: MonthlyPublicationUpdateIndicatorResultSerializer = (
+        MonthlyPublicationUpdateIndicatorResultSerializer(many=True)
+    )
 
 
-class SpecificEconomicDataIngestionResponseSerializerItem(serializers.Serializer):
+class SpecificEconomicDataIngestionResponseSerializerItem(APISerializer):
     """Specific Economic Data Ingestion Response Serializer Item."""
 
-    indicator = serializers.CharField()
-    period = serializers.CharField()
+    indicator: CharField = serializers.CharField()
+    period: CharField = serializers.CharField()
 
 
-class SpecificEconomicDataIngestionResponseSerializer(serializers.Serializer):
+class SpecificEconomicDataIngestionResponseSerializer(APISerializer):
     """Specific Economic Data Ingestion Response Serializer."""
 
-    message = serializers.CharField()
-    indicator_not_updated = serializers.ListField(
+    message: CharField = serializers.CharField()
+    indicator_not_updated: serializers.ListField = serializers.ListField(
         child=SpecificEconomicDataIngestionResponseSerializerItem()
     )
 
 
-class HistoricalEconomicDataIngestionResponseSerializer(serializers.Serializer):
+class HistoricalEconomicDataIngestionResponseSerializer(APISerializer):
     """Historical Economic Data Ingestion Response Serializer."""
 
-    message = serializers.CharField()
-    updated_indicators = serializers.ListField(child=serializers.CharField())
-    indicator_not_updated = serializers.ListField(
+    message: CharField = serializers.CharField()
+    updated_indicators: serializers.ListField = serializers.ListField(
+        child=serializers.CharField()
+    )
+    indicator_not_updated: serializers.ListField = serializers.ListField(
         child=SpecificEconomicDataIngestionResponseSerializerItem()
     )
 
 
-class EconomicIndicatorInformationSerializer(serializers.ModelSerializer):
+class EconomicIndicatorInformationSerializer(APIModelSerializer):
     """Economic Indicator Information Serializer."""
 
-    class Meta:
+    # djangorestframework-stubs: nested Meta options are invariant vs Serializer.Meta; no alternate stub pattern found.
+    class Meta:  # pyright: ignore[reportIncompatibleVariableOverride]
         """Economic indicator information serializer metadata."""
 
-        model = EconomicIndicatorInformationModel
-        fields = [
+        model: type[EconomicIndicatorInformationModel] = (
+            EconomicIndicatorInformationModel
+        )
+        fields: list[str] = [
             "full_name",
             "location",
             "category",
@@ -133,17 +156,20 @@ class EconomicIndicatorInformationSerializer(serializers.ModelSerializer):
         ]
 
 
-class EconomicDataResponseSerializer(serializers.ModelSerializer):
+class EconomicDataResponseSerializer(APIModelSerializer):
     """Economic Data Response Serializer."""
 
-    indicator = EconomicIndicatorInformationSerializer(read_only=True)
-    id = serializers.IntegerField(source="pk", read_only=True)
+    indicator: EconomicIndicatorInformationSerializer = (
+        EconomicIndicatorInformationSerializer(read_only=True)
+    )
+    id: IntegerField = serializers.IntegerField(source="pk", read_only=True)
 
-    class Meta:
+    # djangorestframework-stubs: nested Meta options are invariant vs Serializer.Meta; no alternate stub pattern found.
+    class Meta:  # pyright: ignore[reportIncompatibleVariableOverride]
         """Economic data response serializer metadata."""
 
-        model = EconomicDataModel
-        fields = [
+        model: type[EconomicDataModel] = EconomicDataModel
+        fields: list[str] = [
             "id",
             "indicator",
             "period",
@@ -152,8 +178,8 @@ class EconomicDataResponseSerializer(serializers.ModelSerializer):
         ]
 
 
-class DeleteEconomicDataResponseSerializer(serializers.Serializer):
+class DeleteEconomicDataResponseSerializer(APISerializer):
     """Delete Economic Data Response Serializer."""
 
-    message = serializers.CharField()
-    deleted_count = serializers.IntegerField()
+    message: CharField = serializers.CharField()
+    deleted_count: IntegerField = serializers.IntegerField()

@@ -1,7 +1,7 @@
 """Tests for Eurostat Comext trade ranking scrapers."""
 
 from datetime import date
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
 
@@ -11,6 +11,7 @@ from economic_overview.models.trade_ranking import (
 )
 from economic_overview.services.scrapers.common import ScrapedTradeRanking
 from economic_overview.services.scrapers.eurostat_comext import (
+    _ComextTradeObservation,
     _list_comext_observations,
     _list_top_trade_rankings,
     get_trade_rankings_from_comext,
@@ -20,14 +21,14 @@ from economic_overview.services.scrapers.eurostat_comext import (
 class TestListComextObservations(TestCase):
     """Decode JSON-stat Comext payloads into trade observations."""
 
-    def test_list_comext_observations(self):
+    def test_list_comext_observations(self) -> None:
         """
         GIVEN a one-product × two-partner Comext JSON-stat payload
         WHEN _list_comext_observations decodes it
         THEN both partner cells are returned with labels and values
         """
-        observations = _list_comext_observations(
-            {
+        observations: list[_ComextTradeObservation] = _list_comext_observations(
+            payload={
                 "id": [
                     "freq",
                     "reporter",
@@ -56,34 +57,34 @@ class TestListComextObservations(TestCase):
             }
         )
         assert observations == [
-            {
-                "product_code": "2709",
-                "product_label": "Crude",
-                "partner_code": "NO",
-                "partner_label": "Norway",
-                "trade_value": 10.0,
-            },
-            {
-                "product_code": "2709",
-                "product_label": "Crude",
-                "partner_code": "US",
-                "partner_label": "United States",
-                "trade_value": 20.0,
-            },
+            _ComextTradeObservation(
+                product_code="2709",
+                product_label="Crude",
+                partner_code="NO",
+                partner_label="Norway",
+                trade_value=10.0,
+            ),
+            _ComextTradeObservation(
+                product_code="2709",
+                product_label="Crude",
+                partner_code="US",
+                partner_label="United States",
+                trade_value=20.0,
+            ),
         ]
 
 
 class TestListTopTradeRankings(TestCase):
     """Collapse Comext cells into Top-N rankings."""
 
-    def test_list_top_trade_rankings_product(self):
+    def test_list_top_trade_rankings_product(self) -> None:
         """
         GIVEN WORLD partner HS2 cells
         WHEN _list_top_trade_rankings builds the product breakdown
         THEN items are ranked by value
         """
-        rankings = _list_top_trade_rankings(
-            [
+        rankings: list[ScrapedTradeRanking] = _list_top_trade_rankings(
+            observations=[
                 {
                     "product_code": "87",
                     "product_label": "Vehicles",
@@ -99,25 +100,25 @@ class TestListTopTradeRankings(TestCase):
                     "trade_value": 80.0,
                 },
             ],
-            period=date(2023, 1, 1),
+            period=date(year=2023, month=1, day=1),
             flow=TradeFlowChoices.IMPORT,
             breakdown=TradeBreakdownChoices.PRODUCT,
             top_n=30,
         )
         assert rankings == [
             ScrapedTradeRanking(
-                period=date(2023, 1, 1),
-                flow="IMPORT",
-                breakdown="PRODUCT",
+                period=date(year=2023, month=1, day=1),
+                flow=TradeFlowChoices.IMPORT,
+                breakdown=TradeBreakdownChoices.PRODUCT,
                 rank=1,
                 item_code="87",
                 item_label="Vehicles",
                 trade_value=100.0,
             ),
             ScrapedTradeRanking(
-                period=date(2023, 1, 1),
-                flow="IMPORT",
-                breakdown="PRODUCT",
+                period=date(year=2023, month=1, day=1),
+                flow=TradeFlowChoices.IMPORT,
+                breakdown=TradeBreakdownChoices.PRODUCT,
                 rank=2,
                 item_code="84",
                 item_label="Machinery",
@@ -129,8 +130,10 @@ class TestListTopTradeRankings(TestCase):
 class TestGetTradeRankingsFromComext(TestCase):
     """Public Comext trade entry point with mocked HTTP."""
 
-    @patch("economic_overview.services.scrapers.eurostat_comext._fetch_comext_json")
-    def test_get_trade_rankings_from_comext(self, mock_fetch):
+    @patch(
+        target="economic_overview.services.scrapers.eurostat_comext._fetch_comext_json"
+    )
+    def test_get_trade_rankings_from_comext(self, mock_fetch: MagicMock) -> None:
         """
         GIVEN Comext returns product and partner payloads for one year
         WHEN get_trade_rankings_from_comext runs
@@ -176,7 +179,9 @@ class TestGetTradeRankingsFromComext(TestCase):
                 },
             },
         ] * 2
-        rankings = get_trade_rankings_from_comext([2023], top_n=30)
+        rankings: list[ScrapedTradeRanking] = get_trade_rankings_from_comext(
+            years=[2023], top_n=30
+        )
         assert len(rankings) == 4
         assert {ranking["breakdown"] for ranking in rankings} == {
             "PRODUCT",

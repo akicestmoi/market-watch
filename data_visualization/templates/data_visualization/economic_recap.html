@@ -249,7 +249,12 @@
         window.errorMessages = {{ error_messages|safe }};
     </script>
     {% endif %}
-    <script src="{% static 'data_visualization/js/economic_recap.js' %}"></script>
+    <script src="{% static 'data_visualization/js/economic_recap/window_bounds.js' %}"></script>
+    <script src="{% static 'data_visualization/js/economic_recap/modes_and_formatting.js' %}"></script>
+    <script src="{% static 'data_visualization/js/economic_recap/series_values.js' %}"></script>
+    <script src="{% static 'data_visualization/js/economic_recap/table.js' %}"></script>
+    <script src="{% static 'data_visualization/js/economic_recap/info_bubble.js' %}"></script>
+    <script src="{% static 'data_visualization/js/economic_recap/toolbar.js' %}"></script>
 </body>
 
 </html>

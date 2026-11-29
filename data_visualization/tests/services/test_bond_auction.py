@@ -1,7 +1,7 @@
 """Tests for Bond Auction page payload assembly."""
 
 from datetime import date
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
 
@@ -22,27 +22,27 @@ from market_overview.services.bond_auctions import BondAuctionRecord, BondAuctio
 class TestGetBondAuctionPageData(TestCase):
     """Test cases for get_bond_auction_page_data."""
 
-    @patch("market_overview.services.bond_auctions.list_bond_auction_results")
+    @patch(target="market_overview.services.bond_auctions.list_bond_auction_results")
     @patch(
-        "market_overview.services.bond_auctions.list_latest_completed_bond_auctions_by_tenor"
+        target="market_overview.services.bond_auctions.list_latest_completed_bond_auctions_by_tenor"
     )
     @patch(
-        "market_overview.services.bond_auctions.get_previous_completed_bond_auction_for_tenor"
+        target="market_overview.services.bond_auctions.get_previous_completed_bond_auction_for_tenor"
     )
-    @patch("market_overview.services.bond_auctions.list_bond_auctions_on_date")
+    @patch(target="market_overview.services.bond_auctions.list_bond_auctions_on_date")
     def test_get_bond_auction_page_data(
         self,
-        mock_day_results,
-        mock_previous_for_tenor,
-        mock_latest_by_tenor,
-        mock_results,
-    ):
+        mock_day_results: MagicMock,
+        mock_previous_for_tenor: MagicMock,
+        mock_latest_by_tenor: MagicMock,
+        mock_results: MagicMock,
+    ) -> None:
         """
         GIVEN domain day results with a same-tenor prior, tenor cards, and series points
         WHEN assembling the Bond Auction page payload
         THEN each day row carries its prior and BTC / bid-width series cover every tenor
         """
-        sample_record = BondAuctionRecord(
+        sample_record: BondAuctionRecord = BondAuctionRecord(
             location="US",
             auction_date="2026-01-15",
             maturity_date="2036-01-15",
@@ -63,7 +63,7 @@ class TestGetBondAuctionPageData(TestCase):
             bid_to_cover=2.2,
             yield_tail_bps=None,
         )
-        prior_record = BondAuctionRecord(
+        prior_record: BondAuctionRecord = BondAuctionRecord(
             location="US",
             auction_date="2026-01-08",
             maturity_date="2036-01-15",
@@ -95,7 +95,9 @@ class TestGetBondAuctionPageData(TestCase):
             )
         ]
 
-        result = get_bond_auction_page_data(LocationChoices.US, date(2026, 1, 15))
+        result: BondAuctionPageData = get_bond_auction_page_data(
+            location=LocationChoices.US, reference_date=date(year=2026, month=1, day=15)
+        )
 
         assert result == BondAuctionPageData(
             location="US",
@@ -194,5 +196,5 @@ class TestGetBondAuctionPageData(TestCase):
         mock_previous_for_tenor.assert_called_once_with(
             location=LocationChoices.US,
             tenor_bucket="10Y",
-            before=date(2026, 1, 15),
+            before=date(year=2026, month=1, day=15),
         )

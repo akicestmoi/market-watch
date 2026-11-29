@@ -12,6 +12,7 @@ from core.open_api.schema import (
     CreatedOpenApiResponse,
     open_api,
 )
+from core.open_api.serializers import get_serializer_payload
 from core.services.locks import acquire_redis_lock
 from core.views import BaseAPIView
 from economic_overview.models.trade_ranking import TradeTypeChoices
@@ -22,6 +23,7 @@ from economic_overview.open_api.response_serializers import (
     TradeRankingIngestionResponseSerializer,
 )
 from economic_overview.services import trade_ranking
+from economic_overview.services.trade_ranking import TradeRankingIngestReport
 
 
 class _TradeRankingIngestionValidatedData(TypedDict):
@@ -44,29 +46,38 @@ class IngestTradeRankingsView(BaseAPIView):
             "runs immediately regardless of calendar day."
         ),
         request_serializer=TradeRankingIngestionSerializer,
-        response=CreatedOpenApiResponse(TradeRankingIngestionResponseSerializer),
+        response=CreatedOpenApiResponse(
+            response_serializer=TradeRankingIngestionResponseSerializer
+        ),
         error_responses=[
-            BadRequestOpenApiResponse("trade_type is not a valid choice"),
-            ConflictOpenApiResponse("Trade ranking ingest is already in progress."),
+            BadRequestOpenApiResponse(message="trade_type is not a valid choice"),
+            ConflictOpenApiResponse(
+                message="Trade ranking ingest is already in progress."
+            ),
         ],
     )
     def post(self, validated_data: _TradeRankingIngestionValidatedData) -> Response:
         """Ingest trade rankings for the requested type, or both when omitted."""
-        trade_type_value = validated_data.get("trade_type")
-        trade_type = (
-            TradeTypeChoices(trade_type_value) if trade_type_value is not None else None
+        trade_type_value: str | None = validated_data.get("trade_type")
+        trade_type: TradeTypeChoices | None = (
+            TradeTypeChoices(value=trade_type_value)
+            if trade_type_value is not None
+            else None
         )
-        full_history = validated_data.get("full_history", False)
+        full_history: bool = bool(validated_data.get("full_history", False))
         with acquire_redis_lock(
-            "economic_overview:trade_ranking_ingest",
+            key="economic_overview:trade_ranking_ingest",
             locked_detail="Trade ranking ingest is already in progress.",
         ):
-            report = trade_ranking.ingest_trade_rankings(
+            report: TradeRankingIngestReport = trade_ranking.ingest_trade_rankings(
                 trade_type=trade_type,
                 force=True,
                 full_history=full_history,
             )
+        response_serializer: TradeRankingIngestionResponseSerializer = (
+            TradeRankingIngestionResponseSerializer(instance=report)
+        )
         return Response(
-            data=TradeRankingIngestionResponseSerializer(report).data,
+            data=get_serializer_payload(serializer=response_serializer),
             status=status.HTTP_201_CREATED,
         )

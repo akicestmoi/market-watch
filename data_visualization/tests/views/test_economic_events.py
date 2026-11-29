@@ -3,31 +3,31 @@
 from django.test import Client, TestCase
 from freezegun import freeze_time
 
-from core.testing import read_file_content
+from core.testing import DjangoTemplateTestResponse, read_file_content
 from data_visualization.services.economic_events.common import UpcomingEventGroup
 from data_visualization.services.economic_events.events_recap import UpcomingWeekGroup
 
-_EXPECTED_HTML = read_file_content(
-    "data_visualization/tests/mock_web_data/economic_events/empty_weeks.html"
+_EXPECTED_HTML: bytes = read_file_content(
+    file_path="data_visualization/tests/mock_web_data/economic_events/empty_weeks.html"
 )
 
 
-@freeze_time("2025-12-16")
+@freeze_time(time_to_freeze="2025-12-16")
 class TestEconomicEventsView(TestCase):
     """Test cases for economic_events_view."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Set up test fixtures."""
-        self.client = Client()
-        self.base_url = "/economic-events/"
+        self.client: Client = Client()
+        self.base_url: str = "/economic-events/"
 
-    def test_economic_events_view_success(self):
+    def test_economic_events_view_success(self) -> None:
         """
         GIVEN the economic events page with no scheduled events
         WHEN accessing the view
         THEN empty focus + next weeks are in context and the page renders
         """
-        response = self.client.get(self.base_url)
+        response: DjangoTemplateTestResponse = self.client.get(path=self.base_url)
         assert response.status_code == 200
         assert response.context["upcoming_weeks"] == [
             UpcomingWeekGroup(

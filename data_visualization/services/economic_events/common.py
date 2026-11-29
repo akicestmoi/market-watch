@@ -1,7 +1,7 @@
 """Shared upcoming-event types and helpers for the Economic Events page."""
 
-from datetime import date, datetime, timedelta, timezone
-from enum import Enum
+from datetime import UTC, date, datetime, timedelta
+from enum import StrEnum
 from typing import NotRequired, TypedDict
 
 from core.services.calendar import convert_to_display_timezone
@@ -18,10 +18,10 @@ _ECONOMIC_EVENTS_LOCATION_ORDER_BY_LABEL: dict[str, int] = {
     str(location.label): index
     for index, location in enumerate(ECONOMIC_EVENTS_LOCATIONS)
 }
-_UNKNOWN_LOCATION_ORDER = len(_ECONOMIC_EVENTS_LOCATION_ORDER_BY_LABEL)
+_UNKNOWN_LOCATION_ORDER: int = len(_ECONOMIC_EVENTS_LOCATION_ORDER_BY_LABEL)
 
 
-class UpcomingEventType(str, Enum):
+class UpcomingEventType(StrEnum):
     """Which filter group an Economic Events row belongs to."""
 
     ECONOMIC = "economic"
@@ -52,33 +52,30 @@ class UpcomingEventGroup(TypedDict):
     is_today: NotRequired[bool]  # Europe/Paris calendar day; set on week day slots
 
 
-def format_day_label(day: date) -> str:
-    """Full weekday label, e.g. 'Monday 26 October 2026'."""
-    return f"{day.strftime('%A')} {day.day} {day.strftime('%B %Y')}"
-
-
 def get_lookback_start_in_utc(start_date: date) -> datetime:
     """UTC lower bound one calendar day before 'start_date' (display-TZ buffer)."""
     return datetime.combine(
-        start_date - timedelta(days=1), datetime.min.time()
-    ).replace(tzinfo=timezone.utc)
+        date=start_date - timedelta(days=1),
+        time=datetime.min.time(),
+    ).replace(tzinfo=UTC)
 
 
 def get_window_end_for_upcoming_events(start_date: date) -> date:
     """Inclusive Friday of the last week shown from 'start_date' (a Monday)."""
-    last_week_start = start_date + timedelta(weeks=MAX_UPCOMING_EVENT_WEEKS - 1)
+    last_week_start: date = start_date + timedelta(weeks=MAX_UPCOMING_EVENT_WEEKS - 1)
     return last_week_start + timedelta(days=4)
 
 
 def append_upcoming_event(
+    # Usage of dict: keys are ISO date strings; values are lists of UpcomingEvent.
     events_by_date: dict[str, list[UpcomingEvent]],
     event: UpcomingEvent,
 ) -> None:
     """Append 'event' under its display calendar date key."""
     # Usage of dict: keys are runtime YYYY-MM-DD display dates; values are events.
-    date_key = convert_to_display_timezone(event["publication_date"]).strftime(
-        "%Y-%m-%d"
-    )
+    date_key: str = convert_to_display_timezone(
+        value=event["publication_date"]
+    ).strftime(format="%Y-%m-%d")
     if date_key not in events_by_date:
         events_by_date[date_key] = []
     events_by_date[date_key].append(event)
@@ -97,18 +94,3 @@ def sort_day_events(events: list[UpcomingEvent]) -> list[UpcomingEvent]:
             event["name"],
         ),
     )
-
-
-def get_week_start_date(day: date) -> date:
-    """Return Monday of the ISO week containing day."""
-    return day - timedelta(days=day.weekday())
-
-
-def get_focus_week_start(today: date) -> date:
-    """Monday of the first week shown in the pager.
-
-    Mon–Fri: current ISO week. Sat–Sun (after Friday): next Monday's week.
-    """
-    if today.weekday() >= 5:  # Saturday or Sunday
-        return today + timedelta(days=(7 - today.weekday()))
-    return get_week_start_date(today)

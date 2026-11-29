@@ -17,7 +17,7 @@ from market_overview.models.market_prices import (
     AssetTypeChoices,
     MarketPriceModel,
 )
-from market_overview.services.market_data import calculate_price_change
+from market_overview.services.market_data import PriceChange, calculate_price_change
 
 
 class _DisplayAsset(TypedDict):
@@ -40,7 +40,7 @@ class _DisplayAssetbyLocation(TypedDict):
     assets: list[_DisplayAsset]
 
 
-class _DisplayData(TypedDict):
+class DisplayData(TypedDict):
     """Market-recap section for one asset class across locations."""
 
     asset_class: str  # human-readable AssetClassChoices label
@@ -71,71 +71,94 @@ def _sort_by_location_and_maturity(
     group: pd.DataFrame, location_group: str
 ) -> pd.DataFrame:
     """Helper to sort a location group by location order and maturity."""
-    location_order = {
+    location_order: dict[str, int] = {
         loc.value: i
         for i, loc in enumerate(
             MARKET_RECAP_LOCATIONS_BY_GROUP.get(
-                MarketRecapLocationEnum(location_group), []
+                MarketRecapLocationEnum(value=location_group), []
             )
         )
     }
+
+    def _location_sort_key(location: object) -> int:
+        if not isinstance(location, str):
+            return 999
+        return location_order.get(location, 999)
+
     return group.assign(
-        location_order=group["location"].map(lambda x: location_order.get(x, 999))
-    ).sort_values(["location_order", "maturity"], na_position="last")
+        location_order=group["location"].map(_location_sort_key)
+    ).sort_values(by=["location_order", "maturity"], na_position="last")
 
 
-def format_market_prices_for_recap_display(
-    reference_market_prices: list[MarketPriceModel],
-    previous_market_prices: list[MarketPriceModel],
-) -> list[_DisplayData]:
-    """Format market price data for structured display."""
-    price_diff = calculate_price_change(reference_market_prices, previous_market_prices)
-    if not price_diff:
-        # If there is a price, there should always be a price diff (None)
-        # If no price diff, then there is no data to display
-        return []
-
-    df = pd.DataFrame(price_diff).replace({float("nan"): None})
-
-    # Map countries to location groups
-    country_to_location = {
-        country.value: location_group.value
-        for location_group, locations in MARKET_RECAP_LOCATIONS_BY_GROUP.items()
-        for country in locations
-    }
-    df["location_group"] = df["location"].map(
-        lambda location: country_to_location.get(
-            location, MarketRecapLocationEnum.NO_LOCATION.value
-        )
-    )
-    df = df.sort_values(by="asset_id")
-
-    data_to_display: list[_DisplayData] = []
+def _build_recap_display_data_from_price_frame(
+    df: pd.DataFrame,
+) -> list[DisplayData]:
+    """Group a price-change frame into nested recap display payloads."""
+    data_to_display: list[DisplayData] = []
     for asset_class, asset_group in df.groupby("asset_class", sort=False):
-        locations = []
+        locations: list[_DisplayAssetbyLocation] = []
         for location_group, loc_group in asset_group.groupby(
             "location_group", sort=False
         ):
-            sorted_group = _sort_by_location_and_maturity(
-                loc_group, str(location_group)
+            sorted_group: pd.DataFrame = _sort_by_location_and_maturity(
+                group=loc_group, location_group=str(location_group)
             )
-            assets = _list_display_assets_from_group(sorted_group)
+            assets: list[_DisplayAsset] = _list_display_assets_from_group(
+                group=sorted_group
+            )
             if assets:
                 locations.append(
                     _DisplayAssetbyLocation(
-                        location=MarketRecapLocationEnum(str(location_group)).value,
+                        location=MarketRecapLocationEnum(
+                            value=str(location_group)
+                        ).value,
                         assets=assets,
                     )
                 )
         if locations:
             data_to_display.append(
-                _DisplayData(
-                    asset_class=str(AssetClassChoices(str(asset_class)).label),
+                DisplayData(
+                    asset_class=str(AssetClassChoices(value=str(asset_class)).label),
                     locations=locations,
                 )
             )
-
     return data_to_display
+
+
+def format_market_prices_for_recap_display(
+    reference_market_prices: list[MarketPriceModel],
+    previous_market_prices: list[MarketPriceModel],
+) -> list[DisplayData]:
+    """Format market price data for structured display."""
+    price_diff: list[PriceChange] = calculate_price_change(
+        reference_market_prices=reference_market_prices,
+        comparison_market_prices=previous_market_prices,
+    )
+    if not price_diff:
+        # If there is a price, there should always be a price diff (None)
+        # If no price diff, then there is no data to display
+        return []
+
+    df: pd.DataFrame = pd.DataFrame(data=price_diff).replace({float("nan"): None})
+
+    # Map countries to location groups
+    country_to_location: dict[str, str] = {
+        country.value: location_group.value
+        for location_group, locations in MARKET_RECAP_LOCATIONS_BY_GROUP.items()
+        for country in locations
+    }
+
+    def _location_group_for_country(location: object) -> str:
+        if not isinstance(location, str):
+            return MarketRecapLocationEnum.NO_LOCATION.value
+        return country_to_location.get(
+            location, MarketRecapLocationEnum.NO_LOCATION.value
+        )
+
+    df["location_group"] = df["location"].map(_location_group_for_country)
+    df = df.sort_values(by="asset_id")
+
+    return _build_recap_display_data_from_price_frame(df=df)
 
 
 class FxMatrixEntry(TypedDict):
@@ -184,7 +207,9 @@ def _load_fx_pair_prices(price_date: date) -> list[_FxPairPrice]:
 
 
 def _get_fx_quote_levels_by_currency(
-    fx_prices: list[_FxPairPrice], currencies: list[str]
+    fx_prices: list[_FxPairPrice],
+    currencies: list[str],
+    # Usage of dict: keys are runtime-derived strings; values match the annotated value type.
 ) -> dict[str, list[float]]:
     """Build base→quote FX levels keyed by currency for 'pd.DataFrame'.
 
@@ -203,14 +228,18 @@ def _get_fx_quote_levels_by_currency(
                 prices.append(0.0)
                 continue
 
-            direct_pair = f"{base_currency}{quote_currency}"
-            direct_price = _lookup_fx_pair_price(fx_prices, direct_pair)
+            direct_pair: str = f"{base_currency}{quote_currency}"
+            direct_price: float | None = _lookup_fx_pair_price(
+                fx_prices=fx_prices, pair=direct_pair
+            )
             if direct_price is not None:
                 prices.append(direct_price)
                 continue
 
-            inverted_pair = f"{quote_currency}{base_currency}"
-            inverted_price = _lookup_fx_pair_price(fx_prices, inverted_pair)
+            inverted_pair: str = f"{quote_currency}{base_currency}"
+            inverted_price: float | None = _lookup_fx_pair_price(
+                fx_prices=fx_prices, pair=inverted_pair
+            )
             if inverted_price is not None:
                 prices.append(1.0 / inverted_price)
                 continue
@@ -225,22 +254,28 @@ def get_fx_prices_matrix(
     previous_price_date: date,
 ) -> list[FxMatrixEntry]:
     """Get FX prices matrix showing percentage change between two dates."""
-    fx_quote_levels_current = _get_fx_quote_levels_by_currency(
-        _load_fx_pair_prices(price_date), FX_MATRIX_ORDER
+    # Usage of dict: keys are FX quote currency codes; values are quote level lists.
+    fx_quote_levels_current: dict[str, list[float]] = _get_fx_quote_levels_by_currency(
+        fx_prices=_load_fx_pair_prices(price_date=price_date),
+        currencies=FX_MATRIX_ORDER,
     )
-    fx_quote_levels_previous = _get_fx_quote_levels_by_currency(
-        _load_fx_pair_prices(previous_price_date), FX_MATRIX_ORDER
+    # Usage of dict: keys are FX quote currency codes; values are quote level lists.
+    fx_quote_levels_previous: dict[str, list[float]] = _get_fx_quote_levels_by_currency(
+        fx_prices=_load_fx_pair_prices(price_date=previous_price_date),
+        currencies=FX_MATRIX_ORDER,
     )
 
     # Transpose so each base currency is a row (not a column).
-    fx_df_current = pd.DataFrame(
-        fx_quote_levels_current, index=FX_MATRIX_ORDER
+    fx_df_current: pd.DataFrame = pd.DataFrame(
+        data=fx_quote_levels_current,
+        index=FX_MATRIX_ORDER,
     ).transpose()
-    fx_df_previous = pd.DataFrame(
-        fx_quote_levels_previous, index=FX_MATRIX_ORDER
+    fx_df_previous: pd.DataFrame = pd.DataFrame(
+        data=fx_quote_levels_previous,
+        index=FX_MATRIX_ORDER,
     ).transpose()
 
-    fx_matrix = (
+    fx_matrix: pd.DataFrame = (
         (fx_df_current - fx_df_previous)
         .divide(fx_df_previous)
         .where((fx_df_current != 0) & (fx_df_previous != 0), 0)

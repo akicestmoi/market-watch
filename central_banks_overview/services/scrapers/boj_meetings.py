@@ -4,7 +4,7 @@ import re
 from datetime import datetime
 from typing import NamedTuple
 
-from bs4 import Tag
+from bs4 import BeautifulSoup, NavigableString, Tag
 from cachetools.func import ttl_cache
 
 from central_banks_overview.services.config import (
@@ -25,33 +25,33 @@ class _MonthDay(NamedTuple):
     day: int
 
 
-_BOJ_MONTH_PATTERN = re.compile(r"(\d{1,2})月")
-_BOJ_DAY_PATTERN = re.compile(r"(\d{1,2})日")
+_BOJ_MONTH_PATTERN: re.Pattern[str] = re.compile(pattern=r"(\d{1,2})月")
+_BOJ_DAY_PATTERN: re.Pattern[str] = re.compile(pattern=r"(\d{1,2})日")
 
 
 def _normalize_boj_meeting_cell_text(cell_text: str) -> str:
     """Strip markup and normalize whitespace in a BoJ schedule cell."""
-    text = re.sub(r"\[.*?\]", "", cell_text)
-    text = re.sub(r"\([^)]*\)", "", text)
+    text: str = re.sub(pattern=r"\[.*?\]", repl="", string=cell_text)
+    text = re.sub(pattern=r"\([^)]*\)", repl="", string=text)
     text = text.replace("・", ",")
-    return re.sub(r"\s+", " ", text.strip())
+    return re.sub(pattern=r"\s+", repl=" ", string=text.strip())
 
 
 def _collect_month_day_pairs_from_boj_text(text: str) -> list[_MonthDay]:
     """Parse month/day pairs from normalized BoJ meeting cell text."""
     month_day_pairs: list[_MonthDay] = []
-    current_month = None
+    current_month: int | None = None
 
-    for part in text.split(","):
+    for part in text.split(sep=","):
         part = part.strip()
-        month_match = _BOJ_MONTH_PATTERN.search(part)
-        day_match = _BOJ_DAY_PATTERN.search(part)
+        month_match: re.Match[str] | None = _BOJ_MONTH_PATTERN.search(string=part)
+        day_match: re.Match[str] | None = _BOJ_DAY_PATTERN.search(string=part)
 
         if month_match:
             current_month = int(month_match.group(1))
 
-        if current_month and day_match:
-            day = int(day_match.group(1))
+        if current_month is not None and day_match:
+            day: int = int(day_match.group(1))
             month_day_pairs.append(_MonthDay(month=current_month, day=day))
 
     return month_day_pairs
@@ -70,8 +70,8 @@ def _parse_boj_meeting_date(cell_text: str, year: int) -> datetime | None:
     Example:
         '4月30日（水）・5月 1日（木）' → 2025-05-01 15:30 Asia/Tokyo (06:30 UTC)
     """
-    month_day_pairs = _collect_month_day_pairs_from_boj_text(
-        _normalize_boj_meeting_cell_text(cell_text)
+    month_day_pairs: list[_MonthDay] = _collect_month_day_pairs_from_boj_text(
+        text=_normalize_boj_meeting_cell_text(cell_text=cell_text)
     )
     if not month_day_pairs:
         return None
@@ -81,20 +81,20 @@ def _parse_boj_meeting_date(cell_text: str, year: int) -> datetime | None:
         month_day_pairs.append(month_day_pairs[0])
 
     # Index 0 is the first calendar day of the meeting window (start month).
-    start_month, _ = month_day_pairs[0]
+    start: _MonthDay = month_day_pairs[0]
     # Index -1 is the last calendar day (announcement / end of the window).
-    end_month, end_day = month_day_pairs[-1]
+    end: _MonthDay = month_day_pairs[-1]
 
     # Handle year rollover (Dec → Jan)
-    end_year = year + 1 if end_month < start_month else year
+    end_year: int = year + 1 if end.month < start.month else year
 
     try:
         return convert_local_wall_time_to_utc(
-            end_year,
-            end_month,
-            end_day,
-            BOJ_ANNOUNCEMENT_HOUR,
-            BOJ_ANNOUNCEMENT_MINUTE,
+            year=end_year,
+            month=end.month,
+            day=end.day,
+            hour=BOJ_ANNOUNCEMENT_HOUR,
+            minute=BOJ_ANNOUNCEMENT_MINUTE,
             source_timezone=BOJ_SOURCE_TIMEZONE,
         )
     except ValueError:
@@ -110,35 +110,48 @@ def extract_boj_meeting_dates() -> list[datetime]:
 
     Source: https://www.boj.or.jp/mopo/mpmsche_minu/index.htm
     """
-    soup = fetch_html(BOJ_MPM_URL)
+    soup: BeautifulSoup | None = fetch_html(url=BOJ_MPM_URL)
     if not soup:
         return []
 
     meeting_dates: list[datetime] = []
 
-    for table in soup.find_all("table"):
+    for table in soup.find_all(name="table"):
         if not isinstance(table, Tag):
             continue
-        caption = table.find("caption", class_="non-caption")
-        if not isinstance(caption, Tag):
+        caption_element: Tag | NavigableString | None = table.find(
+            name="caption", class_="non-caption"
+        )
+        if not isinstance(caption_element, Tag):
             continue
+        caption: Tag = caption_element
 
-        year_match = re.search(r"(\d{4})", caption.get_text())
+        year_match: re.Match[str] | None = re.search(
+            pattern=r"(\d{4})", string=caption.get_text()
+        )
         if not year_match:
             continue
 
-        year = int(year_match.group(1))
+        year: int = int(year_match.group(1))
 
-        for table_line in table.select("tbody tr"):
+        tbody_element: Tag | NavigableString | None = table.find(name="tbody")
+        if not isinstance(tbody_element, Tag):
+            continue
+        tbody: Tag = tbody_element
+
+        for table_line in tbody.find_all(name="tr"):
             if not isinstance(table_line, Tag):
                 continue
-            first_td = table_line.find("td")
-            if not isinstance(first_td, Tag):
+            first_td_element: Tag | NavigableString | None = table_line.find(name="td")
+            if not isinstance(first_td_element, Tag):
                 continue
+            first_td: Tag = first_td_element
 
-            cell_text = first_td.get_text(" ", strip=True)
-            meeting_date = _parse_boj_meeting_date(cell_text, year)
-            if meeting_date:
+            cell_text: str = first_td.get_text(separator=" ", strip=True)
+            meeting_date: datetime | None = _parse_boj_meeting_date(
+                cell_text=cell_text, year=year
+            )
+            if meeting_date is not None:
                 meeting_dates.append(meeting_date)
 
     return sorted(meeting_dates)

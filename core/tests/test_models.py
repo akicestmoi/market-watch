@@ -14,9 +14,9 @@ from market_overview.models.market_prices import (
 class TestBaseManagerGet(TestCase):
     """Test cases for BaseManager.get NotFound mapping."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Set up test fixtures."""
-        self.asset = AssetModel.objects.create(
+        self.asset: AssetModel = AssetModel.objects.create(
             short_name="TEST",
             full_name="Test Asset",
             asset_id=1,
@@ -24,18 +24,18 @@ class TestBaseManagerGet(TestCase):
             asset_type=AssetTypeChoices.EQUITY_INDEX,
         )
 
-    def test_get_success(self):
+    def test_get_success(self) -> None:
         """
         GIVEN an existing model instance
         WHEN objects.get is called with valid lookup parameters
         THEN the instance should be returned
         """
-        result = AssetModel.objects.get(short_name="TEST")
+        result: AssetModel = AssetModel.objects.get(short_name="TEST")
 
         assert result == self.asset
-        assert result.short_name == "TEST"
+        assert str(result) == "TEST"
 
-    def test_get_not_found(self):
+    def test_get_not_found(self) -> None:
         """
         GIVEN a non-existent model instance
         WHEN objects.get is called with invalid lookup parameters

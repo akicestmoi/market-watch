@@ -1,5 +1,7 @@
 """Customs trade ranking model."""
 
+from datetime import date
+
 from django.db import models
 from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
@@ -14,47 +16,47 @@ from economic_overview.models.common import (
 class TradeTypeChoices(models.TextChoices):
     """Merchandise vs energy customs trade ranking family."""
 
-    MERCHANDISE = "MERCHANDISE", _("Merchandise")
-    ENERGY = "ENERGY", _("Energy")
+    MERCHANDISE = "MERCHANDISE", _(message="Merchandise")
+    ENERGY = "ENERGY", _(message="Energy")
 
 
 class TradeFlowChoices(models.TextChoices):
     """Import or export direction for customs trade rankings."""
 
-    IMPORT = "IMPORT", _("Import")
-    EXPORT = "EXPORT", _("Export")
+    IMPORT = "IMPORT", _(message="Import")
+    EXPORT = "EXPORT", _(message="Export")
 
 
 class TradeBreakdownChoices(models.TextChoices):
     """How a trade ranking is broken down for charts and storage."""
 
-    PRODUCT = "PRODUCT", _("By Product")
-    PARTNER = "PARTNER", _("By Partner")
-    PRODUCT_PARTNER = "PRODUCT_PARTNER", _("By Product and Partner")
+    PRODUCT = "PRODUCT", _(message="By Product")
+    PARTNER = "PARTNER", _(message="By Partner")
+    PRODUCT_PARTNER = "PRODUCT_PARTNER", _(message="By Product and Partner")
 
 
 class TradeRankingModel(BaseModel):
     """One customs trade ranking (Top-N list item or product×partner cell)."""
 
-    trade_type = models.CharField(
+    trade_type: models.CharField[str, str] = models.CharField(
         max_length=16,
         choices=TradeTypeChoices.choices,
         help_text="Whether this ranking belongs to merchandise trade or energy trade.",
     )
-    location = models.CharField(
+    location: models.CharField[str, str] = models.CharField(
         max_length=8,
         choices=EconomicDataLocationChoices.choices,
         help_text="Reporter economy for this customs ranking (US, FR, or JP).",
     )
-    period = models.DateField(
+    period: models.DateField[date, date] = models.DateField(
         help_text="Calendar year of the ranking, stamped on 1 January of that year.",
     )
-    flow = models.CharField(
+    flow: models.CharField[str, str] = models.CharField(
         max_length=8,
         choices=TradeFlowChoices.choices,
         help_text="Whether this ranking is for imports or exports.",
     )
-    breakdown = models.CharField(
+    breakdown: models.CharField[str, str] = models.CharField(
         max_length=16,
         choices=TradeBreakdownChoices.choices,
         help_text=(
@@ -62,10 +64,10 @@ class TradeRankingModel(BaseModel):
             "(product filters on the charts use product×partner)."
         ),
     )
-    rank = models.PositiveSmallIntegerField(
+    rank: models.PositiveSmallIntegerField[int, int] = models.PositiveSmallIntegerField(
         help_text="1-based place on this ranking set by trade value.",
     )
-    product_code = models.CharField(
+    product_code: models.CharField[str, str] = models.CharField(
         max_length=16,
         blank=True,
         default="",
@@ -74,13 +76,13 @@ class TradeRankingModel(BaseModel):
             "set for product Top-N and product×partner cells."
         ),
     )
-    product_label = models.CharField(
+    product_label: models.CharField[str, str] = models.CharField(
         max_length=255,
         blank=True,
         default="",
         help_text="Human-readable product name. Empty when no product is listed.",
     )
-    partner_code = models.CharField(
+    partner_code: models.CharField[str, str] = models.CharField(
         max_length=16,
         blank=True,
         default="",
@@ -89,19 +91,19 @@ class TradeRankingModel(BaseModel):
             "set for partner Top-N and product×partner cells."
         ),
     )
-    partner_label = models.CharField(
+    partner_label: models.CharField[str, str] = models.CharField(
         max_length=255,
         blank=True,
         default="",
         help_text="Human-readable partner name. Empty when no partner is listed.",
     )
-    trade_value = models.FloatField(
+    trade_value: models.FloatField[float, float] = models.FloatField(
         help_text=(
             "Trade value in the reporter's native currency "
             "(EUR for FR, USD for US, JPY for JP)."
         ),
     )
-    source = models.CharField(
+    source: models.CharField[str, str] = models.CharField(
         max_length=32,
         choices=EconomicDataSourceChoices.choices,
         help_text=(
@@ -110,10 +112,11 @@ class TradeRankingModel(BaseModel):
         ),
     )
 
-    class Meta:
+    class Meta(BaseModel.Meta):
         """Uniqueness and lookup indexes for trade ranking sets."""
 
-        constraints = [
+        abstract: bool = False
+        constraints: list[models.BaseConstraint] = [
             models.UniqueConstraint(
                 fields=(
                     "trade_type",
@@ -157,7 +160,7 @@ class TradeRankingModel(BaseModel):
                 name="uniq_trade_ranking_product_partner_rank",
             ),
         ]
-        indexes = [
+        indexes: list[models.Index] = [
             models.Index(
                 fields=("trade_type", "location", "period", "flow", "breakdown"),
                 name="idx_trade_ranking_slice",

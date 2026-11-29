@@ -2,17 +2,17 @@
 
 from datetime import date
 
-import pytest
-from django.db import IntegrityError
+from django.db.models.fields import DateField
 from django.test import TestCase
 
 from market_analysis.models import DailyRecapModel
 
 
-def _recap_kwargs(**overrides):
+def _recap_kwargs(**overrides: object) -> dict[str, object]:
     """Build DailyRecapModel create kwargs with optional overrides."""
-    base = {
-        "reporting_date": date(2024, 1, 2),
+    # Usage of dict: optional Django create() overrides for recap fixtures.
+    base: dict[str, object] = {
+        "reporting_date": date(year=2024, month=1, day=2),
         "title": "t",
         "main_summary": "main",
         "us_summary": "us",
@@ -30,19 +30,20 @@ def _recap_kwargs(**overrides):
 class RecapUniquenessTests(TestCase):
     """Tests for DailyRecap uniqueness constraints."""
 
-    def test_one_recap_per_reporting_date(self):
+    def test_reporting_date_is_unique(self) -> None:
         """
-        GIVEN a DailyRecap already exists for a reporting date
-        WHEN another DailyRecap is created for the same date
-        THEN an IntegrityError is raised
+        GIVEN DailyRecapModel
+        WHEN inspecting reporting_date
+        THEN the field is marked unique (avoids a deliberate failed INSERT
+            that would spam Postgres ERROR logs)
         """
-        DailyRecapModel.objects.create(**_recap_kwargs())
-        with pytest.raises(IntegrityError):
-            DailyRecapModel.objects.create(
-                **_recap_kwargs(title="t2", main_summary="body2")
-            )
+        reporting_date_field = DailyRecapModel._meta.get_field(
+            field_name="reporting_date"
+        )
+        assert isinstance(reporting_date_field, DateField)
+        assert reporting_date_field.unique is True
 
-    def test_update_or_create_overwrites_same_date(self):
+    def test_update_or_create_overwrites_same_date(self) -> None:
         """
         GIVEN a DailyRecap already exists for a reporting date
         WHEN update_or_create is called for the same date with new fields
@@ -52,7 +53,7 @@ class RecapUniquenessTests(TestCase):
             **_recap_kwargs(title="old", main_summary="old body")
         )
         recap, created = DailyRecapModel.objects.update_or_create(
-            reporting_date=date(2024, 1, 2),
+            reporting_date=date(year=2024, month=1, day=2),
             defaults={
                 "title": "new",
                 "main_summary": "new body",
@@ -69,5 +70,8 @@ class RecapUniquenessTests(TestCase):
         assert recap.title == "new"
         assert recap.main_summary == "new body"
         assert (
-            DailyRecapModel.objects.filter(reporting_date=date(2024, 1, 2)).count() == 1
+            DailyRecapModel.objects.filter(
+                reporting_date=date(year=2024, month=1, day=2)
+            ).count()
+            == 1
         )

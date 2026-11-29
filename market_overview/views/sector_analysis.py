@@ -3,6 +3,7 @@
 from datetime import date
 from typing import NotRequired, TypedDict
 
+import redis.lock
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from rest_framework.request import Request
@@ -17,6 +18,7 @@ from core.open_api.schema import (
     OkOpenApiResponse,
     open_api,
 )
+from core.open_api.serializers import get_serializer_payload
 from core.services.locks import release_redis_lock, try_acquire_redis_lock
 from core.views import BaseAPIView
 from market_overview.models.common import EquityIndexChoices, LocationChoices
@@ -28,6 +30,7 @@ from market_overview.open_api.response_serializers import (
     GetSectorAnalysisResponseSerializer,
     IngestSectorAnalysisResponseSerializer,
 )
+from market_overview.services.sector_analysis import SectorAnalysisIngestionResult
 
 
 class GenerateBaseSingleNameCatalogView(BaseAPIView):
@@ -42,13 +45,15 @@ class GenerateBaseSingleNameCatalogView(BaseAPIView):
         ),
         response=OkOpenApiResponse(),
         error_responses=[
-            BadRequestOpenApiResponse("Invalid single_names.json"),
+            BadRequestOpenApiResponse(message="Invalid single_names.json"),
         ],
     )
     def post(self, _request: Request) -> Response:
         """Seed the single-name catalog from the JSON file."""
         try:
-            catalog_entry_count = sector_analysis.seed_single_name_catalog_from_json()
+            catalog_entry_count: int = (
+                sector_analysis.seed_single_name_catalog_from_json()
+            )
         except ValueError as exc:
             raise ValidationError(detail=str(exc)) from exc
         return Response(
@@ -80,28 +85,30 @@ class IngestSectorAnalysisView(BaseAPIView):
             "day in [start_date, end_date] inclusive."
         ),
         request_serializer=IngestSectorAnalysisSerializer,
-        response=CreatedOpenApiResponse(IngestSectorAnalysisResponseSerializer),
+        response=CreatedOpenApiResponse(
+            response_serializer=IngestSectorAnalysisResponseSerializer
+        ),
         error_responses=[
             BadRequestOpenApiResponse(
-                "start_date is required | end_date is required | "
+                message="start_date is required | end_date is required | "
                 "end_date must be greater than or equal to start_date. | "
                 "equity_index is not a valid choice"
             ),
             ConflictOpenApiResponse(
-                "Sector analysis ingestion already in progress for this date window."
+                message="Sector analysis ingestion already in progress for this date window."
             ),
         ],
     )
     def post(self, validated_data: _IngestSectorAnalysisValidatedData) -> Response:
         """Ingest sector analysis for a date window, optionally one equity index."""
-        start_date = validated_data["start_date"]
-        end_date = validated_data["end_date"]
-        equity_index_raw = validated_data.get("equity_index")
-        lock_key = sector_analysis.get_lock_key_for_sector_analysis_ingestion(
-            start_date,
-            end_date,
+        start_date: date = validated_data["start_date"]
+        end_date: date = validated_data["end_date"]
+        equity_index_raw: str | None = validated_data.get("equity_index")
+        lock_key: str = sector_analysis.get_lock_key_for_sector_analysis_ingestion(
+            start_date=start_date,
+            end_date=end_date,
         )
-        lock = try_acquire_redis_lock(lock_key)
+        lock: redis.lock.Lock | None = try_acquire_redis_lock(key=lock_key)
         if lock is None:
             return Response(
                 data={
@@ -114,15 +121,17 @@ class IngestSectorAnalysisView(BaseAPIView):
             )
         try:
             if equity_index_raw:
-                results = sector_analysis.ingest_equity_index_subsector_daily_moves_for_date_range(
-                    EquityIndexChoices(equity_index_raw),
-                    start_date,
-                    end_date,
+                results: list[SectorAnalysisIngestionResult] = (
+                    sector_analysis.ingest_equity_index_subsector_daily_moves_for_date_range(
+                        equity_index=EquityIndexChoices(value=equity_index_raw),
+                        start_date=start_date,
+                        end_date=end_date,
+                    )
                 )
             else:
                 results = sector_analysis.ingest_all_equity_index_subsector_daily_moves_for_date_range(
-                    start_date,
-                    end_date,
+                    start_date=start_date,
+                    end_date=end_date,
                 )
             return Response(
                 data={
@@ -135,7 +144,7 @@ class IngestSectorAnalysisView(BaseAPIView):
                 status=status.HTTP_201_CREATED,
             )
         finally:
-            release_redis_lock(lock, lock_key)
+            release_redis_lock(lock=lock, key=lock_key)
 
 
 class _GetSectorAnalysisValidatedData(TypedDict):
@@ -156,21 +165,27 @@ class GetSectorAnalysisView(BaseAPIView):
             "for one US / FR / JP region on a trading day."
         ),
         request_serializer=GetSectorAnalysisSerializer,
-        response=OkOpenApiResponse(GetSectorAnalysisResponseSerializer),
+        response=OkOpenApiResponse(
+            response_serializer=GetSectorAnalysisResponseSerializer
+        ),
         error_responses=[
             BadRequestOpenApiResponse(
-                "date is required | location is required | "
+                message="date is required | location is required | "
                 "location must be US, FR, or JP"
             ),
         ],
     )
     def get(self, validated_data: _GetSectorAnalysisValidatedData) -> Response:
         """Return stored subsector day moves for the requested location and date."""
-        payload = sector_analysis.list_subsector_daily_moves_for_location_on_date(
-            LocationChoices(validated_data["location"]),
-            validated_data["date"],
+        payload: sector_analysis.SubsectorDailyMovesForLocation = (
+            sector_analysis.list_subsector_daily_moves_for_location_on_date(
+                location=LocationChoices(value=validated_data["location"]),
+                target_date=validated_data["date"],
+            )
         )
         return Response(
-            data=GetSectorAnalysisResponseSerializer(payload).data,
+            data=get_serializer_payload(
+                serializer=GetSectorAnalysisResponseSerializer(instance=payload)
+            ),
             status=status.HTTP_200_OK,
         )

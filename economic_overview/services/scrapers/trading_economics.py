@@ -6,12 +6,11 @@ import logging
 import re
 import zlib
 from calendar import monthrange
-from datetime import date, datetime, timedelta
-from datetime import timezone as datetime_timezone
+from datetime import UTC, date, datetime, timedelta
 from typing import NamedTuple, TypedDict
 
 import requests
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
 from cachetools.func import ttl_cache
 from django.utils import timezone
 from pydantic import TypeAdapter, ValidationError
@@ -20,7 +19,7 @@ from core.services.cache import CACHE_MAXSIZE, CACHE_TTL_SECONDS
 from economic_overview.models.economic_indicators import (
     EconomicPublicationFrequencyChoices,
 )
-from economic_overview.services.config import (
+from economic_overview.services.config.pmi_sources import (
     SP_GLOBAL_PMI_CALENDAR_LABEL_BY_TYPE,
     SP_GLOBAL_PMI_RELEASE_DATES_URL,
     SP_GLOBAL_PMI_TYPE_BY_TECHNICAL_NAME,
@@ -39,7 +38,7 @@ from economic_overview.services.scrapers.common import (
     filter_upcoming_publication_dates,
 )
 
-logger = logging.getLogger(__name__)
+logger: logging.Logger = logging.getLogger(name=__name__)
 
 # TE and S&P Global block bare Python-requests clients with HTTP 403.
 _BROWSER_REQUEST_HEADERS: dict[str, str] = {
@@ -107,17 +106,33 @@ class _TradingEconomicsChartPayloadItem(TypedDict):
     series: list[_TradingEconomicsSeriesWrap]
 
 
-_CHART_PAYLOAD_ADAPTER = TypeAdapter(list[_TradingEconomicsChartPayloadItem])
+_CHART_PAYLOAD_ADAPTER: TypeAdapter[list[_TradingEconomicsChartPayloadItem]] = (
+    TypeAdapter[list[_TradingEconomicsChartPayloadItem]](
+        type=list[_TradingEconomicsChartPayloadItem]
+    )
+)
 
 
 def _parse_trading_economics_page_meta(
     page_html: str,
 ) -> _TradingEconomicsPageMeta | None:
     """Extract chart symbol and auth headers from a TE indicator HTML page."""
-    symbol_match = re.search(r"var TESymbol = '([^']+)'", page_html)
-    api_key_match = re.search(r"TEChartsKey = '([^']+)'", page_html)
-    api_token_match = re.search(r"TEChartsToken = '([^']+)'", page_html)
-    api_path_match = re.search(r"TEChartsPath = '([^']+)'", page_html)
+    symbol_match: re.Match[str] | None = re.search(
+        pattern=r"var TESymbol = '([^']+)'",
+        string=page_html,
+    )
+    api_key_match: re.Match[str] | None = re.search(
+        pattern=r"TEChartsKey = '([^']+)'",
+        string=page_html,
+    )
+    api_token_match: re.Match[str] | None = re.search(
+        pattern=r"TEChartsToken = '([^']+)'",
+        string=page_html,
+    )
+    api_path_match: re.Match[str] | None = re.search(
+        pattern=r"TEChartsPath = '([^']+)'",
+        string=page_html,
+    )
     if (
         symbol_match is None
         or api_key_match is None
@@ -137,22 +152,22 @@ def _decrypt_trading_economics_chart_payload(
     encrypted_payload: str,
 ) -> list[_TradingEconomicsChartPayloadItem]:
     """Base64-decode, XOR-deobfuscate, gunzip, and validate a TE charts payload."""
-    payload_text = (
-        json.loads(encrypted_payload)
-        if encrypted_payload.startswith('"')
-        else encrypted_payload.strip().strip('"')
-    )
-    if not isinstance(payload_text, str):
-        raise ValueError("Trading Economics chart payload is not a string.")
-    obfuscation_key = TRADING_ECONOMICS_CHART_OBFUSCATION_KEY.encode()
-    encrypted_bytes = bytearray(base64.b64decode(payload_text))
+    if encrypted_payload.startswith('"'):
+        decoded_payload: object = json.loads(s=encrypted_payload)
+        if not isinstance(decoded_payload, str):
+            raise ValueError("Trading Economics chart payload is not a string.")
+        payload_text: str = decoded_payload
+    else:
+        payload_text = encrypted_payload.strip().strip('"')
+    obfuscation_key: bytes = TRADING_ECONOMICS_CHART_OBFUSCATION_KEY.encode()
+    encrypted_bytes: bytearray = bytearray(base64.b64decode(payload_text))
     for byte_index in range(len(encrypted_bytes)):
         encrypted_bytes[byte_index] ^= obfuscation_key[
             byte_index % len(obfuscation_key)
         ]
     # TE charts-api wraps zlib as gzip (wbits=31).
-    decrypted_text = zlib.decompress(bytes(encrypted_bytes), 31).decode()
-    return _CHART_PAYLOAD_ADAPTER.validate_python(json.loads(decrypted_text))
+    decrypted_text: str = zlib.decompress(bytes(encrypted_bytes), wbits=31).decode()
+    return _CHART_PAYLOAD_ADAPTER.validate_python(json.loads(s=decrypted_text))
 
 
 def _parse_trading_economics_chart_points(
@@ -162,28 +177,30 @@ def _parse_trading_economics_chart_points(
     if not chart_payload:
         return []
     # Charts-api returns one payload item for a single-symbol request.
-    payload_item = chart_payload[0]
+    payload_item: _TradingEconomicsChartPayloadItem = chart_payload[0]
     if not payload_item["series"]:
         return []
     # Single-symbol chart payload has one serie wrap.
-    serie_data = payload_item["series"][0]["serie"]["data"]
+    serie_data: list[list[float | int | str | None]] = payload_item["series"][0][
+        "serie"
+    ]["data"]
     # Usage of dict: period keys are dynamic month-start observation dates.
     value_by_period: dict[date, float] = {}
     for chart_point in serie_data:
         if len(chart_point) < 4:
             continue
-        data_value = chart_point[0]
-        period_label = chart_point[3]
+        data_value: float | int | str | None = chart_point[0]
+        period_label: float | int | str | None = chart_point[3]
         if not isinstance(data_value, (int, float)) or isinstance(data_value, bool):
             continue
         if not isinstance(period_label, str):
             continue
         try:
-            period = datetime.strptime(period_label, "%Y-%m-%d").date()
+            period: date = datetime.strptime(period_label, "%Y-%m-%d").date()
         except ValueError:
             continue
         value_by_period[period] = float(data_value)
-    economic_data = [
+    economic_data: list[ScrapingResult] = [
         ScrapingResult(period=period, data_value=data_value, comment="")
         for period, data_value in value_by_period.items()
     ]
@@ -196,25 +213,29 @@ def _parse_trading_economics_chart_points(
 
 def _scrape_trading_economics_pmi_series(page_path: str) -> list[ScrapingResult]:
     """Fetch one TE PMI page, call charts-api, and parse monthly levels."""
-    page_url = f"{TRADING_ECONOMICS_SITE_ORIGIN}{page_path}"
-    page_response = requests.get(page_url, headers=_BROWSER_REQUEST_HEADERS, timeout=60)
+    page_url: str = f"{TRADING_ECONOMICS_SITE_ORIGIN}{page_path}"
+    page_response: requests.Response = requests.get(
+        url=page_url, headers=_BROWSER_REQUEST_HEADERS, timeout=60
+    )
     if page_response.status_code >= 400:
         logger.warning(
-            f"Error scraping Trading Economics page {page_path}: "
-            f"{page_response.status_code}"
+            msg=f"Error scraping Trading Economics page {page_path}: "
+            f"{page_response.status_code}",
         )
         return []
-    page_meta = _parse_trading_economics_page_meta(page_response.text)
+    page_meta: _TradingEconomicsPageMeta | None = _parse_trading_economics_page_meta(
+        page_html=page_response.text
+    )
     if page_meta is None:
-        logger.warning(f"Missing Trading Economics chart meta on {page_path}")
+        logger.warning(msg=f"Missing Trading Economics chart meta on {page_path}")
         return []
 
-    chart_url = (
+    chart_url: str = (
         f"{TRADING_ECONOMICS_CHARTS_API_ORIGIN}/economics/"
         f"{page_meta.symbol.lower()}?span={TRADING_ECONOMICS_CHART_SPAN}"
     )
-    chart_response = requests.get(
-        chart_url,
+    chart_response: requests.Response = requests.get(
+        url=chart_url,
         headers={
             **_BROWSER_REQUEST_HEADERS,
             "Referer": page_url,
@@ -227,26 +248,32 @@ def _scrape_trading_economics_pmi_series(page_path: str) -> list[ScrapingResult]
     )
     if chart_response.status_code >= 400:
         logger.warning(
-            f"Error scraping Trading Economics chart for {page_meta.symbol}: "
-            f"{chart_response.status_code}"
+            msg=f"Error scraping Trading Economics chart for {page_meta.symbol}: "
+            f"{chart_response.status_code}",
         )
         return []
 
     try:
-        chart_payload = _decrypt_trading_economics_chart_payload(chart_response.text)
+        chart_payload: list[_TradingEconomicsChartPayloadItem] = (
+            _decrypt_trading_economics_chart_payload(
+                encrypted_payload=chart_response.text
+            )
+        )
     except (ValidationError, ValueError, json.JSONDecodeError, zlib.error) as exc:
         logger.warning(
-            f"Failed to decode Trading Economics chart for {page_meta.symbol}: {exc}"
+            msg=f"Failed to decode Trading Economics chart for {page_meta.symbol}: {exc}",
         )
         return []
-    return _parse_trading_economics_chart_points(chart_payload)
+    return _parse_trading_economics_chart_points(chart_payload=chart_payload)
 
 
 @ttl_cache(maxsize=CACHE_MAXSIZE, ttl=CACHE_TTL_SECONDS)
 def get_data_from_trading_economics(
     ticker: str,
     target_period: str | None = None,
-    frequency: EconomicPublicationFrequencyChoices = EconomicPublicationFrequencyChoices.MONTHLY,
+    frequency: EconomicPublicationFrequencyChoices = (
+        EconomicPublicationFrequencyChoices.MONTHLY
+    ),
 ) -> list[ScrapingResult]:
     """Get an S&P Global PMI series from Trading Economics.
 
@@ -255,7 +282,7 @@ def get_data_from_trading_economics(
     for US, France, and Japan). Public charts expose roughly three years of
     monthly history.
     """
-    page_path = TRADING_ECONOMICS_PMI_PATH_BY_TICKER.get(ticker)
+    page_path: str | None = TRADING_ECONOMICS_PMI_PATH_BY_TICKER.get(ticker)
     if page_path is None:
         return [
             ScrapingResult(
@@ -270,13 +297,14 @@ def get_data_from_trading_economics(
                 period=None,
                 data_value=None,
                 comment=(
-                    "Unsupported frequency for Trading Economics scrape: "
-                    f"{frequency}"
+                    f"Unsupported frequency for Trading Economics scrape: {frequency}"
                 ),
             )
         ]
 
-    economic_data = _scrape_trading_economics_pmi_series(page_path)
+    economic_data: list[ScrapingResult] = _scrape_trading_economics_pmi_series(
+        page_path=page_path
+    )
     if not economic_data:
         return [
             ScrapingResult(
@@ -286,7 +314,7 @@ def get_data_from_trading_economics(
             )
         ]
     return filter_scraping_results_by_target_period(
-        economic_data, target_period, frequency
+        economic_data=economic_data, target_period=target_period, frequency=frequency
     )
 
 
@@ -297,18 +325,18 @@ def get_data_from_trading_economics(
 
 def _build_sp_global_pmi_title(location: str, pmi_type: SpGlobalPmiType) -> str | None:
     """Map location + PMI type to an S&P Global calendar title."""
-    country_label = _SP_GLOBAL_COUNTRY_LABEL_BY_LOCATION.get(location)
+    country_label: str | None = _SP_GLOBAL_COUNTRY_LABEL_BY_LOCATION.get(location)
     if country_label is None:
         return None
-    type_label = SP_GLOBAL_PMI_CALENDAR_LABEL_BY_TYPE[pmi_type]
+    type_label: str = SP_GLOBAL_PMI_CALENDAR_LABEL_BY_TYPE[pmi_type]
     return f"S&P Global {country_label} {type_label} PMI"
 
 
 def _get_nth_weekday_of_month(year: int, month: int, weekday_index: int) -> date:
     """Return the Nth Monday–Friday date in a month (1-based weekday_index)."""
-    day = date(year, month, 1)
-    weekdays_seen = 0
-    last_day = monthrange(year, month)[1]
+    day: date = date(year=year, month=month, day=1)
+    weekdays_seen: int = 0
+    last_day: int = monthrange(year=year, month=month)[1]
     while day.day <= last_day:
         if day.weekday() < 5:
             weekdays_seen += 1
@@ -327,25 +355,29 @@ def _list_sp_global_pmi_dates_from_weekday_rule(
     Manufacturing = 1st weekday, Services/Composite = 3rd weekday. Holiday
     shifts are not modelled when the live HTML calendar is unreachable.
     """
-    utc_clock = SP_GLOBAL_PMI_UTC_CLOCK_BY_LOCATION_AND_TYPE.get((location, pmi_type))
+    utc_clock: tuple[int, int] | None = (
+        SP_GLOBAL_PMI_UTC_CLOCK_BY_LOCATION_AND_TYPE.get((location, pmi_type))
+    )
     if utc_clock is None:
         return []
     hour, minute = utc_clock
-    weekday_index = SP_GLOBAL_PMI_WEEKDAY_INDEX_BY_TYPE[pmi_type]
-    today = timezone.now().date()
+    weekday_index: object = SP_GLOBAL_PMI_WEEKDAY_INDEX_BY_TYPE[pmi_type]
+    today: date = timezone.now().date()
     publication_datetimes: list[datetime] = []
-    year = today.year
-    month = today.month
+    year: int = today.year
+    month: int = today.month
     for _ in range(4):
-        release_day = _get_nth_weekday_of_month(year, month, weekday_index)
+        release_day: date = _get_nth_weekday_of_month(
+            year=year, month=month, weekday_index=weekday_index
+        )
         publication_datetimes.append(
             datetime(
-                release_day.year,
-                release_day.month,
-                release_day.day,
-                hour,
-                minute,
-                tzinfo=datetime_timezone.utc,
+                year=release_day.year,
+                month=release_day.month,
+                day=release_day.day,
+                hour=hour,
+                minute=minute,
+                tzinfo=UTC,
             )
         )
         if month == 12:
@@ -353,40 +385,46 @@ def _list_sp_global_pmi_dates_from_weekday_rule(
             month = 1
         else:
             month += 1
-    return filter_upcoming_publication_dates(publication_datetimes)
+    return filter_upcoming_publication_dates(
+        publication_datetimes=publication_datetimes
+    )
 
 
 def _parse_sp_global_pmi_publication_datetime_from_element(
-    element,
+    element: Tag,
     *,
     # Usage of tuple: fixed (year, month, day) civil calendar day from the HTML.
     calendar_day: tuple[int, int, int] | None,
     target_title: str,
 ) -> datetime | None:
     """Return one UTC publication datetime when an element matches the PMI title."""
-    label = " ".join(element.get_text().split())
-    time_match = re.fullmatch(r"(\d{2}):(\d{2})\s*UTC", label)
+    label: str = " ".join(element.get_text().split())
+    time_match: re.Match[str] | None = re.fullmatch(
+        pattern=r"(\d{2}):(\d{2})\s*UTC", string=label
+    )
     if time_match is None or calendar_day is None or element.parent is None:
         return None
-    parent_label = " ".join(element.parent.get_text().split())
-    event_title = re.sub(r"^\d{2}:\d{2}\s*UTC\s*", "", parent_label)
+    parent_label: str = " ".join(element.parent.get_text().split())
+    event_title: str = re.sub(
+        pattern=r"^\d{2}:\d{2}\s*UTC\s*", repl="", string=parent_label
+    )
     if event_title != target_title:
         return None
     year, month, day = calendar_day
     # Calendar times are already UTC wall clocks on the S&P Global page.
     return datetime(
-        year,
-        month,
-        day,
-        int(time_match.group(1)),
-        int(time_match.group(2)),
-        tzinfo=datetime_timezone.utc,
+        year=year,
+        month=month,
+        day=day,
+        hour=int(time_match.group(1)),
+        minute=int(time_match.group(2)),
+        tzinfo=UTC,
     )
 
 
 def _parse_sp_global_calendar_year_from_label(label: str) -> int | None:
     """Parse a four-digit calendar year heading from the S&P PMI HTML."""
-    if re.fullmatch(r"20\d{2}", label):
+    if re.fullmatch(pattern=r"20\d{2}", string=label):
         return int(label)
     return None
 
@@ -397,10 +435,10 @@ def _parse_sp_global_calendar_day_from_label(
     calendar_year: int,
 ) -> tuple[int, int, int] | None:
     """Parse a month-day heading into a year-month-day tuple."""
-    day_match = re.fullmatch(
-        r"(January|February|March|April|May|June|July|August|September|"
+    day_match: re.Match[str] | None = re.fullmatch(
+        pattern=r"(January|February|March|April|May|June|July|August|September|"
         r"October|November|December)\s+(\d{1,2})",
-        label,
+        string=label,
     )
     if day_match is None:
         return None
@@ -413,43 +451,51 @@ def _parse_sp_global_calendar_day_from_label(
 
 def _list_sp_global_pmi_dates_from_html_calendar(target_title: str) -> list[datetime]:
     """Parse final PMI slots from the S&P Global public release-dates page."""
-    response = requests.get(
-        SP_GLOBAL_PMI_RELEASE_DATES_URL,
+    response: requests.Response = requests.get(
+        url=SP_GLOBAL_PMI_RELEASE_DATES_URL,
         headers=_BROWSER_REQUEST_HEADERS,
         timeout=60,
     )
     if response.status_code >= 400 or "S&P Global" not in response.text:
         logger.warning(
-            "S&P Global PMI calendar HTML unavailable "
-            f"(status={response.status_code}, len={len(response.text)})."
+            msg="S&P Global PMI calendar HTML unavailable "
+            f"(status={response.status_code}, len={len(response.text)}).",
         )
         return []
 
-    soup = BeautifulSoup(response.text, "html.parser")
+    soup: BeautifulSoup = BeautifulSoup(markup=response.text, features="html.parser")
     calendar_year: int | None = None
     # Usage of tuple: fixed (year, month, day) civil calendar day from the HTML.
     calendar_day: tuple[int, int, int] | None = None
     publication_datetimes: list[datetime] = []
-    for element in soup.find_all(["div", "span", "h2", "h3"]):
-        label = " ".join(element.get_text().split())
-        parsed_year = _parse_sp_global_calendar_year_from_label(label)
+    for element in soup.find_all(name=["div", "span", "h2", "h3"]):
+        label: str = " ".join(element.get_text().split())
+        parsed_year: int | None = _parse_sp_global_calendar_year_from_label(label=label)
         if parsed_year is not None:
             calendar_year = parsed_year
             continue
         if calendar_year is not None:
-            parsed_day = _parse_sp_global_calendar_day_from_label(label, calendar_year)
+            parsed_day: tuple[int, int, int] | None = (
+                _parse_sp_global_calendar_day_from_label(
+                    label=label, calendar_year=calendar_year
+                )
+            )
             if parsed_day is not None:
                 calendar_day = parsed_day
                 continue
-        parsed_datetime = _parse_sp_global_pmi_publication_datetime_from_element(
-            element,
-            calendar_day=calendar_day,
-            target_title=target_title,
+        parsed_datetime: datetime | None = (
+            _parse_sp_global_pmi_publication_datetime_from_element(
+                element=element,
+                calendar_day=calendar_day,
+                target_title=target_title,
+            )
         )
         if parsed_datetime is not None:
             publication_datetimes.append(parsed_datetime)
     publication_datetimes.sort()
-    return filter_upcoming_publication_dates(publication_datetimes)
+    return filter_upcoming_publication_dates(
+        publication_datetimes=publication_datetimes
+    )
 
 
 @ttl_cache(maxsize=CACHE_MAXSIZE, ttl=CACHE_TTL_SECONDS)
@@ -464,21 +510,27 @@ def get_publication_dates_from_trading_economics(
     When the HTML calendar is blocked, fall back to S&P's published weekday
     rule with the same UTC clocks.
     """
-    pmi_type = SP_GLOBAL_PMI_TYPE_BY_TECHNICAL_NAME.get(name)
+    pmi_type: SpGlobalPmiType | None = SP_GLOBAL_PMI_TYPE_BY_TECHNICAL_NAME.get(name)
     if pmi_type is None:
         logger.warning(
-            "No S&P Global PMI type for " f"technical_name={name} location={location}."
+            msg=f"No S&P Global PMI type for technical_name={name} location={location}.",
         )
         return []
-    target_title = _build_sp_global_pmi_title(location, pmi_type)
+    target_title: str | None = _build_sp_global_pmi_title(
+        location=location, pmi_type=pmi_type
+    )
     if target_title is None:
         logger.warning(
-            "No S&P Global PMI calendar title for "
-            f"technical_name={name} location={location}."
+            msg="No S&P Global PMI calendar title for "
+            f"technical_name={name} location={location}.",
         )
         return []
 
-    publication_datetimes = _list_sp_global_pmi_dates_from_html_calendar(target_title)
+    publication_datetimes: list[datetime] = (
+        _list_sp_global_pmi_dates_from_html_calendar(target_title=target_title)
+    )
     if publication_datetimes:
         return publication_datetimes
-    return _list_sp_global_pmi_dates_from_weekday_rule(location, pmi_type)
+    return _list_sp_global_pmi_dates_from_weekday_rule(
+        location=location, pmi_type=pmi_type
+    )

@@ -1,6 +1,6 @@
 """Holiday rows for the Economic Events calendar."""
 
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 from dateutil.relativedelta import relativedelta
 
@@ -16,8 +16,8 @@ from market_overview.services.config import HOLIDAY_COUNTRIES
 def _list_holiday_months(start_date: date, end_date: date) -> list[tuple[int, int]]:
     """Return distinct (year, month) pairs spanning 'start_date' through 'end_date'."""
     holiday_months: list[tuple[int, int]] = []
-    cursor = date(start_date.year, start_date.month, 1)
-    end_month_start = date(end_date.year, end_date.month, 1)
+    cursor: date = date(year=start_date.year, month=start_date.month, day=1)
+    end_month_start: date = date(year=end_date.year, month=end_date.month, day=1)
     while cursor <= end_month_start:
         holiday_months.append((cursor.year, cursor.month))
         cursor += relativedelta(months=1)
@@ -27,11 +27,14 @@ def _list_holiday_months(start_date: date, end_date: date) -> list[tuple[int, in
 def get_upcoming_holidays_events(
     start_date: date,
     end_date: date,
+    # Usage of dict: keys are ISO date strings; values are lists of UpcomingEvent.
 ) -> dict[str, list[UpcomingEvent]]:
     """Return holiday events from 'start_date' through 'end_date'."""
     # Usage of dict: keys are runtime YYYY-MM-DD holiday dates; values are events.
     events_by_date: dict[str, list[UpcomingEvent]] = {}
-    holiday_months = _list_holiday_months(start_date, end_date)
+    holiday_months: list[tuple[int, int]] = _list_holiday_months(
+        start_date=start_date, end_date=end_date
+    )
 
     for location in HOLIDAY_COUNTRIES:
         # Usage of dict: year → months requested for that year.
@@ -47,13 +50,14 @@ def get_upcoming_holidays_events(
                 if holiday.date < start_date or holiday.date > end_date:
                     continue
 
-                holiday_datetime = datetime.combine(
-                    holiday.date, datetime.min.time()
-                ).replace(tzinfo=timezone.utc)
+                holiday_datetime: datetime = datetime.combine(
+                    date=holiday.date,
+                    time=datetime.min.time(),
+                ).replace(tzinfo=UTC)
 
-                event = UpcomingEvent(
+                event: UpcomingEvent = UpcomingEvent(
                     name=holiday.name,
-                    location=str(LocationChoices(holiday.location).label),
+                    location=str(LocationChoices(value=holiday.location).label),
                     publication_date=holiday_datetime,
                     time_str="Holiday",
                     is_holiday=True,
@@ -61,7 +65,7 @@ def get_upcoming_holidays_events(
                     period="",
                 )
 
-                date_key = holiday.date.strftime("%Y-%m-%d")
+                date_key: str = holiday.date.strftime(format="%Y-%m-%d")
                 if date_key not in events_by_date:
                     events_by_date[date_key] = []
                 events_by_date[date_key].append(event)

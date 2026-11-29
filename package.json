@@ -15,7 +15,8 @@
     "format:all": "npm run format:js && npm run format:css && npm run format:json"
   },
   "devDependencies": {
-    "eslint": "^8.57.0",
+    "eslint": "^9.39.0",
+    "globals": "^16.4.0",
     "htmlhint": "^1.1.4",
     "prettier": "^3.2.5",
     "stylelint": "^16.2.1",

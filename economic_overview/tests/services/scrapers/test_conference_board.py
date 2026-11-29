@@ -1,7 +1,7 @@
 """Tests for The Conference Board CEO Confidence scraper."""
 
 from datetime import date
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
 
@@ -19,30 +19,32 @@ from economic_overview.services.scrapers.conference_board import (
 class TestConferenceBoardDataIngestion(TestCase):
     """Tests for Conference Board CEO Confidence scraping."""
 
-    MOCK_LIST_HTML = read_file_content(
-        "economic_overview/tests/mock_web_data/conference_board/data/prnewswire_list.html"
+    MOCK_LIST_HTML: str = read_file_content(
+        file_path="economic_overview/tests/mock_web_data/conference_board/data/prnewswire_list.html"
     ).decode()
-    MOCK_ARTICLE_HTML = read_file_content(
-        "economic_overview/tests/mock_web_data/conference_board/data/ceo_q4_2026.html"
+    MOCK_ARTICLE_HTML: str = read_file_content(
+        file_path="economic_overview/tests/mock_web_data/conference_board/data/ceo_q4_2026.html"
     ).decode()
 
-    def tearDown(self):
+    def tearDown(self) -> None:
         """Clear cache after each test to prevent state leakage between tests."""
         get_data_from_conference_board.cache_clear()
 
-    def test_parse_ceo_confidence_article_html(self):
+    def test_parse_ceo_confidence_article_html(self) -> None:
         """
         GIVEN a Conference Board CEO Confidence PR Newswire article
         WHEN parsing the headline value
         THEN the quarter-start period and index are returned
         """
-        result = _parse_ceo_confidence_article_html(self.MOCK_ARTICLE_HTML)
+        result: ScrapingResult | None = _parse_ceo_confidence_article_html(
+            page_html=self.MOCK_ARTICLE_HTML
+        )
         assert result == ScrapingResult(
-            period=date(2026, 10, 1), data_value=46.0, comment=""
+            period=date(year=2026, month=10, day=1), data_value=46.0, comment=""
         )
 
-    @patch("economic_overview.services.scrapers.conference_board.requests.get")
-    def test_get_data_from_conference_board_success(self, mock_get):
+    @patch(target="economic_overview.services.scrapers.conference_board.requests.get")
+    def test_get_data_from_conference_board_success(self, mock_get: MagicMock) -> None:
         """
         GIVEN Conference Board listing and article fixtures
         WHEN getting ceo_confidence
@@ -66,10 +68,12 @@ class TestConferenceBoardDataIngestion(TestCase):
             ),
         ]
 
-        result = get_data_from_conference_board(
-            "ceo_confidence",
+        result: list[ScrapingResult] = get_data_from_conference_board(
+            ticker="ceo_confidence",
             frequency=EconomicPublicationFrequencyChoices.QUARTERLY,
         )
         assert result == [
-            ScrapingResult(period=date(2026, 10, 1), data_value=46.0, comment="")
+            ScrapingResult(
+                period=date(year=2026, month=10, day=1), data_value=46.0, comment=""
+            )
         ]

@@ -4,18 +4,27 @@ import logging
 from datetime import date, datetime
 from typing import TypedDict
 
-import central_banks_overview.services.central_banks_inference as central_banks_inference
 import central_banks_overview.services.central_banks_meetings as central_banks_meetings
 from central_banks_overview.models import CentralBankChoices
 from central_banks_overview.services.central_banks_data import get_central_bank_data
-from central_banks_overview.services.central_banks_inference import (
+from central_banks_overview.services.probability_inference.common import (
     CentralBankProbabilityMatrix,
+    ProbabilitiesByStep,
+)
+from central_banks_overview.services.probability_inference.output_probability_matrix import (
+    calculate_probability_changes,
+    get_central_bank_effective_rate,
+    get_central_bank_probability_matrices,
+    get_fall_back_rate,
 )
 from core.services.calculations.time_series import (
     ValueChangeType,
     calculate_value_change,
 )
 from core.services.calendar import convert_to_display_timezone
+from data_visualization.services.economic_recap.display_modes import (
+    get_lookback_period_for_mode_change,
+)
 from economic_overview.models.common import EconomicDataLocationChoices
 from economic_overview.models.economic_indicators import (
     EconomicDataCategoryChoices,
@@ -25,9 +34,9 @@ from economic_overview.models.economic_indicators import (
     EconomicPublicationFrequencyChoices,
     IndicatorDisplayModeChoices,
 )
-from economic_overview.services.economic_data import get_lookback_period_for_mode_change
+from market_overview.models.market_prices import MarketPriceModel
 
-logger = logging.getLogger(__name__)
+logger: logging.Logger = logging.getLogger(name=__name__)
 
 
 class CentralBankRecapFigure(TypedDict):
@@ -50,10 +59,10 @@ def _format_inflation_rate_display(
     """Format YoY inflation as '0.9 % (Sep 26)', or '-' when unavailable."""
     if inflation_rate is None:
         return "-"
-    period = inflation_rate["period"]
+    period: date = inflation_rate["period"]
     return (
         f"{inflation_rate['yoy_pct']:.1f} % "
-        f"({period.strftime('%b')} {period.strftime('%y')})"
+        f"({period.strftime(format='%b')} {period.strftime(format='%y')})"
     )
 
 
@@ -64,18 +73,20 @@ def _get_latest_yoy_inflation_rate(
 
     Needs the latest value and the same calendar month one year earlier.
     """
-    indicator = EconomicIndicatorInformationModel.objects.filter(
-        location=location,
-        category=EconomicDataCategoryChoices.HOUSEHOLD,
-        subcategory=EconomicDataSubcategoryChoices.PRICES,
-        series_label="Consumer Price Index",
-    ).first()
+    indicator: EconomicIndicatorInformationModel | None = (
+        EconomicIndicatorInformationModel.objects.filter(
+            location=location,
+            category=EconomicDataCategoryChoices.HOUSEHOLD,
+            subcategory=EconomicDataSubcategoryChoices.PRICES,
+            series_label="Consumer Price Index",
+        ).first()
+    )
     if indicator is None:
         return None
-    if indicator.frequency != EconomicPublicationFrequencyChoices.MONTHLY:
+    if indicator.frequency != EconomicPublicationFrequencyChoices.MONTHLY.value:
         return None
 
-    latest = (
+    latest: EconomicDataModel | None = (
         EconomicDataModel.objects.filter(
             indicator=indicator,
             period__isnull=False,
@@ -87,14 +98,14 @@ def _get_latest_yoy_inflation_rate(
     if latest is None or latest.period is None or latest.data_value is None:
         return None
 
-    prior_period = get_lookback_period_for_mode_change(
-        latest.period,
-        EconomicPublicationFrequencyChoices.MONTHLY,
-        IndicatorDisplayModeChoices.ANNUAL,
+    prior_period: date | None = get_lookback_period_for_mode_change(
+        period=latest.period,
+        frequency=EconomicPublicationFrequencyChoices.MONTHLY,
+        mode=IndicatorDisplayModeChoices.ANNUAL,
     )
     if prior_period is None:
         return None
-    prior_economic_data = EconomicDataModel.objects.filter(
+    prior_economic_data: EconomicDataModel | None = EconomicDataModel.objects.filter(
         indicator=indicator,
         period=prior_period,
         data_value__isnull=False,
@@ -102,10 +113,10 @@ def _get_latest_yoy_inflation_rate(
     if prior_economic_data is None or prior_economic_data.data_value is None:
         return None
 
-    yoy_pct = calculate_value_change(
-        latest.data_value,
-        prior_economic_data.data_value,
-        ValueChangeType.PERCENT,
+    yoy_pct: float | None = calculate_value_change(
+        current=latest.data_value,
+        previous=prior_economic_data.data_value,
+        value_change_type=ValueChangeType.PERCENT,
     )
     if yoy_pct is None:
         return None
@@ -118,7 +129,9 @@ def _format_central_bank_next_meeting_figure_value(
     """Format the next meeting date for recap display, or 'N/A' when unknown."""
     if next_meeting_date is None:
         return "N/A"
-    return convert_to_display_timezone(next_meeting_date).strftime("%Y-%m-%d")
+    return convert_to_display_timezone(value=next_meeting_date).strftime(
+        format="%Y-%m-%d"
+    )
 
 
 def _list_central_bank_recap_inflation_figures(
@@ -128,15 +141,19 @@ def _list_central_bank_recap_inflation_figures(
     inflation_figures: list[CentralBankRecapFigure]
     match central_bank:
         case CentralBankChoices.FRB:
-            us_inflation = _format_inflation_rate_display(
-                _get_latest_yoy_inflation_rate(EconomicDataLocationChoices.US)
+            us_inflation: str = _format_inflation_rate_display(
+                inflation_rate=_get_latest_yoy_inflation_rate(
+                    location=EconomicDataLocationChoices.US
+                )
             )
             inflation_figures = [
                 CentralBankRecapFigure(label="US Inflation Rate", value=us_inflation),
             ]
         case CentralBankChoices.BOJ:
-            japan_inflation = _format_inflation_rate_display(
-                _get_latest_yoy_inflation_rate(EconomicDataLocationChoices.JP)
+            japan_inflation: str = _format_inflation_rate_display(
+                inflation_rate=_get_latest_yoy_inflation_rate(
+                    location=EconomicDataLocationChoices.JP
+                )
             )
             inflation_figures = [
                 CentralBankRecapFigure(
@@ -144,11 +161,15 @@ def _list_central_bank_recap_inflation_figures(
                 ),
             ]
         case CentralBankChoices.ECB:
-            france_inflation = _format_inflation_rate_display(
-                _get_latest_yoy_inflation_rate(EconomicDataLocationChoices.FR)
+            france_inflation: str = _format_inflation_rate_display(
+                inflation_rate=_get_latest_yoy_inflation_rate(
+                    location=EconomicDataLocationChoices.FR
+                )
             )
-            eurozone_inflation = _format_inflation_rate_display(
-                _get_latest_yoy_inflation_rate(EconomicDataLocationChoices.EU)
+            eurozone_inflation: str = _format_inflation_rate_display(
+                inflation_rate=_get_latest_yoy_inflation_rate(
+                    location=EconomicDataLocationChoices.EU
+                )
             )
             inflation_figures = [
                 CentralBankRecapFigure(
@@ -168,61 +189,73 @@ def list_central_bank_recap_figures(
 
     'Next Meeting' always uses the Market Watch as-of date.
     """
-    effective_rate = central_banks_inference.get_central_bank_effective_rate(
-        central_bank, reference_date
-    )
-    if not effective_rate:
+    try:
+        effective_rate: float = get_central_bank_effective_rate(
+            central_bank=central_bank,
+            target_date=reference_date,
+        )
+    except MarketPriceModel.DoesNotExist, ValueError:
         logger.warning(
-            f"No effective rate found for {central_bank} on {reference_date}. Using fall back rate."
+            msg=(
+                f"No effective rate found for {central_bank} on {reference_date}. "
+                "Using fall back rate."
+            ),
         )
-        effective_rate = central_banks_inference.get_fall_back_rate(
-            central_bank, reference_date
+        effective_rate = get_fall_back_rate(
+            central_bank=central_bank,
+            target_date=reference_date,
         )
-    next_meeting_figure_value = _format_central_bank_next_meeting_figure_value(
-        central_banks_meetings.get_central_bank_next_meeting_date(central_bank)
+    next_meeting_figure_value: str = _format_central_bank_next_meeting_figure_value(
+        next_meeting_date=central_banks_meetings.get_central_bank_next_meeting_date(
+            central_bank=central_bank,
+        )
     )
-    key_rate_figures = [
+    key_rate_figures: list[CentralBankRecapFigure] = [
         CentralBankRecapFigure(
             label=key_rate.full_name,
-            value=f"{key_rate.value} %" if key_rate.value else "N/A",
+            value=(f"{key_rate.value} %" if key_rate.value is not None else "N/A"),
         )
         for key_rate in get_central_bank_data(
             central_banks=[central_bank], last_value=True
         )
     ]
 
-    base_data = [
+    base_data: list[CentralBankRecapFigure] = [
         CentralBankRecapFigure(
             label="Effective Rate",
-            value=f"{effective_rate} %" if effective_rate else "N/A",
+            value=f"{effective_rate} %",
         ),
         *key_rate_figures,
         CentralBankRecapFigure(label="Next Meeting", value=next_meeting_figure_value),
     ]
-    return base_data + _list_central_bank_recap_inflation_figures(central_bank)
+    return base_data + _list_central_bank_recap_inflation_figures(
+        central_bank=central_bank
+    )
 
 
 def get_formatted_probability_matrix_for_central_bank(
     central_bank: CentralBankChoices,
     reference_date: date,
-    meeting_dates_override: list[datetime] = [],
+    meeting_dates_override: list[datetime] | None = None,
 ) -> CentralBankProbabilityMatrix | None:
     """Get formatted probability matrix for a central bank."""
-    meeting_dates_override_dict = (
+    meeting_dates_override_dict: dict[CentralBankChoices, list[datetime]] = (
         {central_bank: meeting_dates_override} if meeting_dates_override else {}
     )
 
-    cb_probability_matrices = (
-        central_banks_inference.get_central_bank_probability_matrices(
-            reference_date,
-            [central_bank],
+    cb_probability_matrices: list[CentralBankProbabilityMatrix] = (
+        get_central_bank_probability_matrices(
+            target_date=reference_date,
+            central_banks=[central_bank],
             meeting_dates_override=meeting_dates_override_dict,
         )
     )
     for prob_matrix in cb_probability_matrices:
         if prob_matrix["central_bank"] == central_bank:
-            probability_matrix = prob_matrix["probability_matrix"]
-            is_empty = not probability_matrix or all(
+            probability_matrix: list[ProbabilitiesByStep] = prob_matrix[
+                "probability_matrix"
+            ]
+            is_empty: bool = not probability_matrix or all(
                 not entry.get("probabilities", []) for entry in probability_matrix
             )
             if is_empty:
@@ -231,9 +264,9 @@ def get_formatted_probability_matrix_for_central_bank(
                     meeting_dates=prob_matrix["meeting_dates"],
                     probability_matrix=[],
                 )
-            sorted_probability_matrix = sorted(
+            sorted_probability_matrix: list[ProbabilitiesByStep] = sorted(
                 probability_matrix,
-                key=lambda x: x["expected_rate_step"],
+                key=lambda step: step["expected_rate_step"],
             )
             return CentralBankProbabilityMatrix(
                 central_bank=prob_matrix["central_bank"],
@@ -249,18 +282,42 @@ def _recalculate_previous_probability_matrix(
 ) -> CentralBankProbabilityMatrix | None:
     """Recalculate previous probability matrix using meeting dates override."""
     meeting_dates_as_datetime: list[datetime] = [
-        (
-            datetime.combine(md, datetime.min.time())
-            if isinstance(md, date) and not isinstance(md, datetime)
-            else md
-        )
-        for md in meeting_dates_override
+        datetime.combine(date=meeting_date, time=datetime.min.time())
+        for meeting_date in meeting_dates_override
     ]
     return get_formatted_probability_matrix_for_central_bank(
-        central_bank,
-        previous_date,
+        central_bank=central_bank,
+        reference_date=previous_date,
         meeting_dates_override=meeting_dates_as_datetime,
     )
+
+
+def _align_previous_probability_matrix_for_changes(
+    *,
+    probability_matrix: CentralBankProbabilityMatrix,
+    previous_probability_matrix: CentralBankProbabilityMatrix | None,
+    previous_date: date | None,
+) -> CentralBankProbabilityMatrix | None:
+    """Recalculate the previous matrix on current meeting dates when possible."""
+    # Recalculate previous matrix using current meeting dates to ensure alignment.
+    # This handles cases where meeting dates change after a meeting occurs.
+    current_meeting_dates: list[date] = probability_matrix["meeting_dates"]
+    central_bank: CentralBankChoices = probability_matrix["central_bank"]
+    if previous_date and current_meeting_dates:
+        return _recalculate_previous_probability_matrix(
+            central_bank=central_bank,
+            previous_date=previous_date,
+            meeting_dates_override=current_meeting_dates,
+        )
+    return previous_probability_matrix
+
+
+def _is_probability_matrix_steps_empty(
+    probability_matrix: CentralBankProbabilityMatrix,
+) -> bool:
+    """Return whether a formatted probability matrix has no probability steps."""
+    steps: list[ProbabilitiesByStep] = probability_matrix.get("probability_matrix", [])
+    return not steps
 
 
 def get_formatted_probability_matrix_changes(
@@ -280,23 +337,18 @@ def get_formatted_probability_matrix_changes(
     if not probability_matrix or not previous_probability_matrix:
         return None
 
-    current_is_empty = (
-        not probability_matrix.get("probability_matrix")
-        or len(probability_matrix.get("probability_matrix", [])) == 0
+    current_is_empty: bool = _is_probability_matrix_steps_empty(
+        probability_matrix=probability_matrix
     )
-    previous_is_empty = (
-        not previous_probability_matrix.get("probability_matrix")
-        or len(previous_probability_matrix.get("probability_matrix", [])) == 0
+    previous_is_empty: bool = _is_probability_matrix_steps_empty(
+        probability_matrix=previous_probability_matrix
     )
 
-    # Recalculate previous matrix using current meeting dates to ensure alignment
-    # This handles cases where meeting dates change after a meeting occurs
-    current_meeting_dates = probability_matrix["meeting_dates"]
-    central_bank = probability_matrix["central_bank"]
-    if previous_date and current_meeting_dates:
-        previous_probability_matrix = _recalculate_previous_probability_matrix(
-            central_bank, previous_date, current_meeting_dates
-        )
+    previous_probability_matrix = _align_previous_probability_matrix_for_changes(
+        probability_matrix=probability_matrix,
+        previous_probability_matrix=previous_probability_matrix,
+        previous_date=previous_date,
+    )
 
     if not previous_probability_matrix:
         return None
@@ -308,13 +360,16 @@ def get_formatted_probability_matrix_changes(
             probability_matrix=[],
         )
 
-    probability_change_matrix = central_banks_inference.calculate_probability_changes(
-        probability_matrix, previous_probability_matrix
+    probability_change_matrix: CentralBankProbabilityMatrix = (
+        calculate_probability_changes(
+            probability_matrix=probability_matrix,
+            previous_probability_matrix=previous_probability_matrix,
+        )
     )
     # Sort by expected_rate_step in ascending order
-    sorted_probability_change_matrix = sorted(
+    sorted_probability_change_matrix: list[ProbabilitiesByStep] = sorted(
         probability_change_matrix["probability_matrix"],
-        key=lambda x: x["expected_rate_step"],
+        key=lambda step: step["expected_rate_step"],
     )
     return CentralBankProbabilityMatrix(
         central_bank=probability_change_matrix["central_bank"],

@@ -4,6 +4,10 @@
 
 **Never run any git command** (`status`, `diff`, `add`, `commit`, `push`, `pull`, `checkout`, `rebase`, etc.) unless the user explicitly asks for that git action in the current message. Do not stage, commit, or push as a side effect of finishing other work.
 
+## Local DB / pytest
+
+`.env` must use `DB_HOST=localhost` (and Redis `localhost`) for host-side pytest / manage.py. `host.docker.internal` does **not** resolve on the Mac host and yields `OperationalError: couldn't get a connection`. Prefer `make test` / `make test-app` (runs inside Compose with `DB_HOST=postgres`). If running `.venv` pytest on the host, Postgres must be reachable on `localhost:5432`.
+
 ## Django migrations
 
 **Never create, edit, squash, or run migrations** (`makemigrations`, `migrate`, new files under `*/migrations/`, etc.) unless the user explicitly asks for that in the current message. Changing models / `TextChoices` / field options is fine; leave schema sync for when they request it. Do not invent label-only or intermediate rename migrations — when a migration *is* requested, ship the **final** choices/schema in one step (no churn of temporary codes or display-string-only AlterFields).
@@ -32,4 +36,4 @@ Resolve the collection from `.cursor/postman.local.json` first (gitignored, per 
 
 ## Management tab
 
-Every new or changed JSON API endpoint must also be added or updated in the management console (`data_visualization/static/data_visualization/js/management.js` `ENDPOINTS`), in the same change as the route / OpenAPI work.
+Every new or changed JSON API endpoint must also be added or updated in the management console (`data_visualization/static/data_visualization/js/management/endpoints.js` `ENDPOINTS`), in the same change as the route / OpenAPI work.

@@ -3,11 +3,12 @@
 from datetime import date
 from typing import TypedDict
 
+from django.db.models import QuerySet
 from rest_framework import status
 from rest_framework.response import Response
 
 import central_banks_overview.services.central_banks_data as central_banks_data
-from central_banks_overview.models import CentralBankChoices
+from central_banks_overview.models import CentralBankChoices, CentralBankDataModel
 from central_banks_overview.open_api.request_serializers import (
     CentralBankDataIngestionSerializer,
     DeleteCentralBankDataSerializer,
@@ -27,6 +28,7 @@ from core.open_api.schema import (
     OkOpenApiResponse,
     open_api,
 )
+from core.open_api.serializers import get_serializer_payload
 from core.services.locks import acquire_redis_locks
 from core.views import BaseAPIView
 
@@ -46,11 +48,15 @@ class CentralBankDataIngestionView(BaseAPIView):
         summary="Ingest Central Bank Data",
         description="Ingest Central Bank Data for a given date by central bank.",
         request_serializer=CentralBankDataIngestionSerializer,
-        response=CreatedOpenApiResponse(CentralBankDataIngestionResponseSerializer),
+        response=CreatedOpenApiResponse(
+            response_serializer=CentralBankDataIngestionResponseSerializer
+        ),
         error_responses=[
-            BadRequestOpenApiResponse("central_bank is required | date is required"),
+            BadRequestOpenApiResponse(
+                message="central_bank is required | date is required"
+            ),
             ConflictOpenApiResponse(
-                "Central bank data ingestion is already in progress."
+                message="Central bank data ingestion is already in progress."
             ),
         ],
     )
@@ -65,28 +71,30 @@ class CentralBankDataIngestionView(BaseAPIView):
             )
             for item in validated_data
         ]
-        lock_keys = [
+        lock_keys: list[str] = [
             central_banks_data.get_lock_key_for_cb_data_ingestion(
-                item["central_bank"], item["date"]
+                central_bank=item["central_bank"], price_date=item["date"]
             )
             for item in dates_to_ingest_by_central_bank
         ]
         with acquire_redis_locks(
-            lock_keys,
+            keys=lock_keys,
             locked_detail="Central bank data ingestion is already in progress.",
         ):
-            central_bank_data_updated = (
-                central_banks_data.ingest_requested_central_bank_data(
-                    dates_to_ingest_by_central_bank
-                )
+            central_bank_data_updated: list[
+                central_banks_data.CentralBankDataIngestionResponseItem
+            ] = central_banks_data.ingest_requested_central_bank_data(
+                dates_to_ingest_by_central_bank=dates_to_ingest_by_central_bank
             )
         return Response(
-            data=CentralBankDataIngestionResponseSerializer(
-                {
-                    "message": "Central Bank Data successfully ingested",
-                    "updates": central_bank_data_updated,
-                }
-            ).data,
+            data=get_serializer_payload(
+                serializer=CentralBankDataIngestionResponseSerializer(
+                    instance={
+                        "message": "Central Bank Data successfully ingested",
+                        "updates": central_bank_data_updated,
+                    }
+                )
+            ),
             status=status.HTTP_201_CREATED,
         )
 
@@ -114,22 +122,36 @@ class ListCentralBankDataView(BaseAPIView):
         summary="List Central Bank Data",
         description="List Central Bank Data for a specific date and central bank.",
         request_serializer=ListCentralBankDataSerializer,
-        response=OkOpenApiResponse(CentralBankDataResponseSerializer),
+        response=OkOpenApiResponse(
+            response_serializer=CentralBankDataResponseSerializer
+        ),
         error_responses=[
-            BadRequestOpenApiResponse("Invalid central_banks, date, or last_value.")
+            BadRequestOpenApiResponse(
+                message="Invalid central_banks, date, or last_value."
+            )
         ],
     )
     def get(self, validated_data: _ListCentralBankDataValidatedData) -> Response:
         """List Central Bank Data for a specific date and central bank."""
         target_date: date | None = validated_data.get("date")
         last_value: bool = validated_data.get("last_value", False)
-        central_banks = validated_data.get("central_banks") or []
+        central_banks: list[CentralBankChoices] = (
+            validated_data.get("central_banks") or []
+        )
 
-        central_bank_data = central_banks_data.get_central_bank_data(
-            target_date, central_banks, last_value
+        central_bank_data: QuerySet[CentralBankDataModel] = (
+            central_banks_data.get_central_bank_data(
+                target_date=target_date,
+                central_banks=central_banks,
+                last_value=last_value,
+            )
         )
         return Response(
-            data=CentralBankDataResponseSerializer(central_bank_data, many=True).data,
+            data=get_serializer_payload(
+                serializer=CentralBankDataResponseSerializer(
+                    instance=central_bank_data, many=True
+                )
+            ),
             status=status.HTTP_200_OK,
         )
 
@@ -138,22 +160,26 @@ class ListCentralBankDataView(BaseAPIView):
         summary="Delete Central Bank Data",
         description="Delete Central Bank Data by IDs.",
         request_serializer=DeleteCentralBankDataSerializer,
-        response=OkOpenApiResponse(DeleteCentralBankDataResponseSerializer),
+        response=OkOpenApiResponse(
+            response_serializer=DeleteCentralBankDataResponseSerializer
+        ),
         error_responses=[
-            BadRequestOpenApiResponse("IDs must be comma-separated integers.")
+            BadRequestOpenApiResponse(message="IDs must be comma-separated integers.")
         ],
     )
     def delete(self, validated_data: _DeleteCentralBankDataValidatedData) -> Response:
         """Delete Central Bank Data by IDs."""
         ids: list[int] = validated_data.get("ids") or []
 
-        deleted_count = central_banks_data.delete_central_bank_data(ids)
+        deleted_count: int = central_banks_data.delete_central_bank_data(ids=ids)
         return Response(
-            data=DeleteCentralBankDataResponseSerializer(
-                {
-                    "message": "Central Bank Data successfully deleted",
-                    "deleted_count": deleted_count,
-                }
-            ).data,
+            data=get_serializer_payload(
+                serializer=DeleteCentralBankDataResponseSerializer(
+                    instance={
+                        "message": "Central Bank Data successfully deleted",
+                        "deleted_count": deleted_count,
+                    }
+                )
+            ),
             status=status.HTTP_200_OK,
         )

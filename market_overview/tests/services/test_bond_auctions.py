@@ -1,7 +1,7 @@
 """Tests for bond-auction tenor helpers and ingest upsert behavior."""
 
 from datetime import date
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
 
@@ -26,64 +26,66 @@ from market_overview.services.scrapers.common import (
 class TestBondAuctionTenorHelpers(TestCase):
     """Test cases for remaining-maturity tenor bucketing."""
 
-    def test_estimate_maturity_date_from_announced_tenor_label_includes_40_year(self):
+    def test_estimate_maturity_date_from_announced_tenor_label_includes_40_year(
+        self,
+    ) -> None:
         """
         GIVEN an announced MOF 40-year label
         WHEN estimating maturity from the auction day
         THEN maturity is auction day plus 40 years (not the 10-year default)
         """
         assert estimate_maturity_date_from_announced_tenor_label(
-            date(2026, 11, 25),
-            "40-year",
-        ) == date(2066, 11, 25)
+            auction_date=date(year=2026, month=11, day=25),
+            announced_tenor_label="40-year40-year",
+        ) == date(year=2066, month=11, day=25)
         assert (
             get_tenor_bucket_for_auction(
-                auction_date=date(2026, 11, 25),
-                maturity_date=date(2066, 11, 25),
+                auction_date=date(year=2026, month=11, day=25),
+                maturity_date=date(year=2066, month=11, day=25),
             )
             == BondAuctionTenorBucketChoices.OVER_TWENTY_YEAR
         )
 
-    def test_get_tenor_bucket_from_remaining_days(self):
+    def test_get_tenor_bucket_from_remaining_days(self) -> None:
         """
         GIVEN remaining maturity spans in days
         WHEN bucketing by nearest day anchor
         THEN each span maps to the closest fixed tenor bucket
         """
         assert (
-            get_tenor_bucket_from_remaining_days(28)
+            get_tenor_bucket_from_remaining_days(remaining_days=28)
             == BondAuctionTenorBucketChoices.ONE_MONTH
         )
         assert (
-            get_tenor_bucket_from_remaining_days(91)
+            get_tenor_bucket_from_remaining_days(remaining_days=91)
             == BondAuctionTenorBucketChoices.THREE_MONTH
         )
         assert (
-            get_tenor_bucket_from_remaining_days(182)
+            get_tenor_bucket_from_remaining_days(remaining_days=182)
             == BondAuctionTenorBucketChoices.SIX_MONTH
         )
         assert (
-            get_tenor_bucket_from_remaining_days(365)
+            get_tenor_bucket_from_remaining_days(remaining_days=365)
             == BondAuctionTenorBucketChoices.TWELVE_MONTH
         )
         assert (
-            get_tenor_bucket_from_remaining_days(3650)
+            get_tenor_bucket_from_remaining_days(remaining_days=3650)
             == BondAuctionTenorBucketChoices.TEN_YEAR
         )
         assert (
-            get_tenor_bucket_from_remaining_days(7300)
+            get_tenor_bucket_from_remaining_days(remaining_days=7300)
             == BondAuctionTenorBucketChoices.TWENTY_YEAR
         )
         assert (
-            get_tenor_bucket_from_remaining_days(10950)
+            get_tenor_bucket_from_remaining_days(remaining_days=10950)
             == BondAuctionTenorBucketChoices.OVER_TWENTY_YEAR
         )
         assert (
-            get_tenor_bucket_from_remaining_days(14600)
+            get_tenor_bucket_from_remaining_days(remaining_days=14600)
             == BondAuctionTenorBucketChoices.OVER_TWENTY_YEAR
         )
 
-    def test_get_tenor_bucket_for_auction_uses_date_proximity(self):
+    def test_get_tenor_bucket_for_auction_uses_date_proximity(self) -> None:
         """
         GIVEN auction and maturity dates with an announced label that disagrees
         WHEN choosing the auction tenor bucket
@@ -91,8 +93,8 @@ class TestBondAuctionTenorHelpers(TestCase):
         """
         assert (
             get_tenor_bucket_for_auction(
-                auction_date=date(2026, 1, 1),
-                maturity_date=date(2036, 1, 1),
+                auction_date=date(year=2026, month=1, day=1),
+                maturity_date=date(year=2036, month=1, day=1),
             )
             == BondAuctionTenorBucketChoices.TEN_YEAR
         )
@@ -101,17 +103,22 @@ class TestBondAuctionTenorHelpers(TestCase):
 class TestIngestBondAuctions(TestCase):
     """Test cases for bond-auction ingest upsert and YTD totals."""
 
-    @patch("market_overview.services.bond_auctions.SOURCE_SCRAP_MAP", new_callable=dict)
-    def test_ingest_bond_auctions_upserts_by_identity(self, mock_scrap_map):
+    @patch(
+        target="market_overview.services.bond_auctions.SOURCE_SCRAP_MAP",
+        new_callable=dict,
+    )
+    def test_ingest_bond_auctions_upserts_by_identity(
+        self, mock_scrap_map: MagicMock
+    ) -> None:
         """
         GIVEN a scraped announced auction later completed with the same identity
         WHEN ingesting twice
         THEN one row remains and result fields are filled without wiping the offer size
         """
-        announced = ScrapedBondAuction(
+        announced: ScrapedBondAuction = ScrapedBondAuction(
             location=LocationChoices.US,
-            auction_date=date(2026, 1, 15),
-            maturity_date=date(2036, 1, 15),
+            auction_date=date(year=2026, month=1, day=15),
+            maturity_date=date(year=2036, month=1, day=15),
             security_identifier="912810TEST",
             announced_tenor_label="10-Year",
             bond_type=BondAuctionBondTypeChoices.BOND,
@@ -128,10 +135,10 @@ class TestIngestBondAuctions(TestCase):
             bid_to_cover=None,
             yield_tail_bps=None,
         )
-        completed = ScrapedBondAuction(
+        completed: ScrapedBondAuction = ScrapedBondAuction(
             location=LocationChoices.US,
-            auction_date=date(2026, 1, 15),
-            maturity_date=date(2036, 1, 15),
+            auction_date=date(year=2026, month=1, day=15),
+            maturity_date=date(year=2036, month=1, day=15),
             security_identifier="912810TEST",
             announced_tenor_label="10-Year",
             bond_type=BondAuctionBondTypeChoices.BOND,
@@ -148,24 +155,30 @@ class TestIngestBondAuctions(TestCase):
             bid_to_cover=2.25,
             yield_tail_bps=None,
         )
-        mock_scrap_map[LocationChoices.US] = lambda *, start_date, end_date: (
-            [announced] if start_date <= date(2026, 1, 10) else [completed]
-        )
+
+        def _scrap_us(*, start_date: date, end_date: date) -> list[ScrapedBondAuction]:
+            return (
+                [announced]
+                if start_date <= date(year=2026, month=1, day=10)
+                else [completed]
+            )
+
+        mock_scrap_map[LocationChoices.US] = _scrap_us
 
         bond_auctions.ingest_bond_auctions(
             location=LocationChoices.US,
-            start_date=date(2026, 1, 1),
-            end_date=date(2026, 1, 10),
+            start_date=date(year=2026, month=1, day=1),
+            end_date=date(year=2026, month=1, day=10),
         )
         bond_auctions.ingest_bond_auctions(
             location=LocationChoices.US,
-            start_date=date(2026, 1, 11),
-            end_date=date(2026, 1, 20),
+            start_date=date(year=2026, month=1, day=11),
+            end_date=date(year=2026, month=1, day=20),
         )
 
-        auctions = list(BondAuctionModel.objects.all())
+        auctions: list[BondAuctionModel] = list(BondAuctionModel.objects.all())
         assert len(auctions) == 1
-        auction = auctions[0]
+        auction: BondAuctionModel = auctions[0]
         assert auction.status == BondAuctionStatusChoices.COMPLETED
         assert auction.announced_amount == 40_000_000_000.0
         assert auction.amount_allotted == 40_000_000_000.0
@@ -178,10 +191,13 @@ class TestIngestBondAuctions(TestCase):
         assert auction.bond_type == BondAuctionBondTypeChoices.BOND
         assert auction.tenor_bucket == BondAuctionTenorBucketChoices.TEN_YEAR
 
-    @patch("market_overview.services.bond_auctions.SOURCE_SCRAP_MAP", new_callable=dict)
+    @patch(
+        target="market_overview.services.bond_auctions.SOURCE_SCRAP_MAP",
+        new_callable=dict,
+    )
     def test_ingest_bond_auctions_does_not_downgrade_completed_status(
-        self, mock_scrap_map
-    ):
+        self, mock_scrap_map: MagicMock
+    ) -> None:
         """
         GIVEN a completed auction later re-scraped as scheduled only
         WHEN ingesting the calendar-only scrape
@@ -189,8 +205,8 @@ class TestIngestBondAuctions(TestCase):
         """
         BondAuctionModel.objects.create(
             location=LocationChoices.US,
-            auction_date=date(2026, 1, 15),
-            maturity_date=date(2036, 1, 15),
+            auction_date=date(year=2026, month=1, day=15),
+            maturity_date=date(year=2036, month=1, day=15),
             security_identifier="912810TEST",
             announced_tenor_label="10-Year",
             tenor_bucket=BondAuctionTenorBucketChoices.TEN_YEAR,
@@ -201,10 +217,10 @@ class TestIngestBondAuctions(TestCase):
             bid_to_cover=2.25,
             stop_out_rate_pct=4.12,
         )
-        scheduled_only = ScrapedBondAuction(
+        scheduled_only: ScrapedBondAuction = ScrapedBondAuction(
             location=LocationChoices.US,
-            auction_date=date(2026, 1, 15),
-            maturity_date=date(2036, 1, 15),
+            auction_date=date(year=2026, month=1, day=15),
+            maturity_date=date(year=2036, month=1, day=15),
             security_identifier="912810TEST",
             announced_tenor_label="10-Year",
             bond_type=BondAuctionBondTypeChoices.BOND,
@@ -221,23 +237,25 @@ class TestIngestBondAuctions(TestCase):
             bid_to_cover=None,
             yield_tail_bps=None,
         )
-        mock_scrap_map[LocationChoices.US] = lambda *, start_date, end_date: [
-            scheduled_only
-        ]
+
+        def _scrap_us(*, start_date: date, end_date: date) -> list[ScrapedBondAuction]:
+            return [scheduled_only]
+
+        mock_scrap_map[LocationChoices.US] = _scrap_us
 
         bond_auctions.ingest_bond_auctions(
             location=LocationChoices.US,
-            start_date=date(2026, 1, 1),
-            end_date=date(2026, 1, 20),
+            start_date=date(year=2026, month=1, day=1),
+            end_date=date(year=2026, month=1, day=20),
         )
 
-        auction = BondAuctionModel.objects.get()
+        auction: BondAuctionModel = BondAuctionModel.objects.get()
         assert auction.status == BondAuctionStatusChoices.COMPLETED
         assert auction.bid_to_cover == 2.25
         assert auction.stop_out_rate_pct == 4.12
         assert auction.amount_allotted == 40_000_000_000.0
 
-    def test_list_bond_auction_results_bid_width_bps(self):
+    def test_list_bond_auction_results_bid_width_bps(self) -> None:
         """
         GIVEN a completed US auction with high and low yields
         WHEN listing the bid_width_bps series
@@ -245,8 +263,8 @@ class TestIngestBondAuctions(TestCase):
         """
         BondAuctionModel.objects.create(
             location=LocationChoices.US,
-            auction_date=date(2026, 1, 15),
-            maturity_date=date(2036, 1, 15),
+            auction_date=date(year=2026, month=1, day=15),
+            maturity_date=date(year=2036, month=1, day=15),
             security_identifier="912810TEST",
             announced_tenor_label="10-Year",
             tenor_bucket=BondAuctionTenorBucketChoices.TEN_YEAR,
@@ -258,12 +276,14 @@ class TestIngestBondAuctions(TestCase):
             bid_to_cover=2.25,
         )
 
-        results = bond_auctions.list_bond_auction_results(
-            location=LocationChoices.US,
-            tenor_bucket=BondAuctionTenorBucketChoices.TEN_YEAR,
-            metric=bond_auctions.BondAuctionResultMetricChoices.BID_WIDTH_BPS.value,
-            start_date=date(2026, 1, 1),
-            end_date=date(2026, 1, 31),
+        results: list[bond_auctions.BondAuctionResult] = (
+            bond_auctions.list_bond_auction_results(
+                location=LocationChoices.US,
+                tenor_bucket=BondAuctionTenorBucketChoices.TEN_YEAR,
+                metric=bond_auctions.BondAuctionResultMetricChoices.BID_WIDTH_BPS.value,
+                start_date=date(year=2026, month=1, day=1),
+                end_date=date(year=2026, month=1, day=31),
+            )
         )
 
         assert results == [

@@ -25,7 +25,7 @@ def get_day_holiday_events(event_date: date) -> list[DayEvent]:
             day_events.append(
                 DayEvent(
                     name=holiday.name,
-                    location=str(LocationChoices(holiday.location).label),
+                    location=str(LocationChoices(value=holiday.location).label),
                     mode="",
                     value="",
                     previous="",

@@ -8,7 +8,7 @@ from celery import shared_task
 from market_analysis.services import market_analysis
 from market_analysis.services.market_analysis import MarketAnalysisResult
 
-logger = logging.getLogger(__name__)
+logger: logging.Logger = logging.getLogger(name=__name__)
 
 
 @shared_task
@@ -26,8 +26,11 @@ def scheduled_analysis_pipeline(
         force,
     )
     try:
-        result = market_analysis.run_daily_analysis_pipeline_with_lock(
-            date.fromisoformat(reporting_date), force=force
+        result: MarketAnalysisResult = (
+            market_analysis.run_daily_analysis_pipeline_with_lock(
+                reporting_date=date.fromisoformat(reporting_date),
+                force=force,
+            )
         )
         logger.info(
             "Celery market analysis task finished for %s: %s",

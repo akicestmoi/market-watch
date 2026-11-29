@@ -31,18 +31,20 @@ def get_day_events_grouped_by_location(
     # Usage of dict: keys are runtime location display labels; values are cards.
     events_by_location: dict[str, list[DayEvent]] = {}
     for day_event in (
-        get_day_holiday_events(event_date)
-        + get_day_publication_events(event_date)
-        + get_day_central_bank_events(event_date)
-        + get_day_earnings_events(event_date)
-        + get_day_bond_auction_events(event_date)
+        get_day_holiday_events(event_date=event_date)
+        + get_day_publication_events(event_date=event_date)
+        + get_day_central_bank_events(event_date=event_date)
+        + get_day_earnings_events(event_date=event_date)
+        + get_day_bond_auction_events(event_date=event_date)
     ):
         events_by_location.setdefault(day_event["location"], []).append(day_event)
 
     result: list[DayEventsLocationGroup] = []
     for location in LocationChoices.ordered():
-        location_label = str(location.label)
-        location_events = events_by_location.pop(location_label, None)
+        location_label: str = str(location.label)
+        location_events: list[DayEvent] | None = events_by_location.pop(
+            location_label, None
+        )
         if not location_events:
             continue
         location_events.sort(

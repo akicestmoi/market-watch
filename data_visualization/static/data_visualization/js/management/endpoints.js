@@ -1,0 +1,774 @@
+// Management API Endpoint Configuration
+const ENDPOINTS = {
+  quickActions: {
+    "Common Operations": [
+      {
+        name: "Ingest Market Prices",
+        description: "Ingest market prices gathered from various sources for a specific date.",
+        method: "POST",
+        path: "/markets/prices/ingest",
+        body: [
+          { name: "date", type: "date", required: true },
+        ],
+        query: null,
+      },
+      {
+        name: "Ingest Sector Analysis",
+        description:
+          "Scrape single-name closes and index weights, then store sector / subsector day moves for every trading day in the window (SPX, CAC 40, Nikkei 225).",
+        help: "Set Start Date and End Date for the inclusive window. Equity Index can be left empty to ingest all three indexes.",
+        method: "POST",
+        path: "/markets/sector-analysis/ingest",
+        body: [
+          { name: "start_date", type: "date", required: true },
+          { name: "end_date", type: "date", required: true },
+          {
+            name: "equity_index",
+            type: "select",
+            options: ["SPX", "CAC40", "NIKKEI225"],
+            required: false,
+          },
+        ],
+        query: null,
+      },
+      {
+        name: "Get Assets Without Prices",
+        description: "List assets that are missing a price in the selected window.",
+        help: "Dates can be left empty for the default lookback, or either bound can be set to narrow the window. Include Holidays can be ticked to keep holiday rows.",
+        method: "GET",
+        path: "/markets/prices/get-assets-without-prices",
+        body: null,
+        query: [
+          { name: "start_date", type: "date", required: false },
+          { name: "end_date", type: "date", required: false },
+          { name: "include_holidays", type: "checkbox", required: false },
+        ],
+      },
+      {
+        name: "Ingest STIR Futures Prices",
+        description: "Ingest STIR futures prices for a date.",
+        method: "POST",
+        path: "/central-banks/stir-futures/ingest",
+        body: [
+          { name: "date", type: "date", required: true },
+        ],
+        query: null,
+      },
+      {
+        name: "Ingest ESTR Price via PDF",
+        description: "Ingest an ESTR futures print from an uploaded PDF.",
+        method: "POST",
+        path: "/central-banks/stir-futures/ingest-estr-pdf",
+        body: [
+          { name: "pdf_file", type: "file", required: true },
+          { name: "date", type: "date", required: true },
+        ],
+        query: null,
+      },
+      {
+        name: "Mark As Holiday",
+        description: "Mark market prices as holiday for the given assets and dates. Sets comment to Bank holiday and price to null.",
+        method: "POST",
+        path: "/markets/prices/mark-as-holiday",
+        bodyAsList: true,
+        body: [
+          { name: "data", type: "json", required: true, example: "[{\"short_name\": \"EURUSD\", \"date\": \"\"}]" },
+        ],
+        query: null,
+      },
+    ],
+  },
+  marketData: {
+    Asset: [
+      {
+        name: "Generate Base Assets Data",
+        description: "Generate base assets data from the catalog JSON.",
+        method: "POST",
+        path: "/markets/asset/generate-base-assets-data",
+        body: null,
+        query: null,
+      },
+      {
+        name: "Get Asset Names",
+        description: "List asset short names stored in the database.",
+        help: "Filters can be left empty to list all assets, or any dropdowns can be filled to narrow the list.",
+        method: "GET",
+        path: "/markets/asset/get-asset-names",
+        body: null,
+        query: [
+          { name: "asset_class", type: "select", options: ASSET_CLASS_OPTIONS, required: false },
+          { name: "asset_type", type: "select", options: ASSET_TYPE_OPTIONS, required: false },
+          { name: "location", type: "select", options: LOCATION_OPTIONS, required: false },
+          { name: "source", type: "select", options: PRICE_SOURCE_OPTIONS, required: false },
+        ],
+      },
+      {
+        name: "Get Asset Details",
+        description: "Fetch one asset by short name.",
+        method: "GET",
+        path: "/markets/asset",
+        body: null,
+        query: [
+          { name: "short_name", type: "select", optionsFrom: "assetShortNames", required: true },
+        ],
+      },
+      {
+        name: "Delete Asset",
+        description: "Delete one asset by short name.",
+        method: "DELETE",
+        path: "/markets/asset",
+        body: null,
+        query: [
+          { name: "short_name", type: "select", optionsFrom: "assetShortNames", required: true },
+        ],
+      },
+    ],
+    Prices: [
+      {
+        name: "Batch Ingest Market Prices",
+        description: "Ingest historical prices for specific assets over target periods.",
+        method: "POST",
+        path: "/markets/prices/batch-ingest",
+        bodyAsList: true,
+        body: [
+          { name: "data", type: "json", required: true, example: "[{\"short_name\": \"EURUSD\", \"start_date\": \"2024-01-01\", \"end_date\": \"2024-01-31\"}]" },
+        ],
+        query: null,
+      },
+      {
+        name: "Get Market Price",
+        description: "Get the market price for one asset on one date.",
+        method: "GET",
+        path: "/markets/prices",
+        body: null,
+        query: [
+          { name: "date", type: "date", required: true },
+          { name: "short_name", type: "select", optionsFrom: "assetShortNames", required: true },
+        ],
+      },
+      {
+        name: "List All Market Prices",
+        description: "List every stored market price for a date.",
+        method: "GET",
+        path: "/markets/prices/list-all",
+        body: null,
+        query: [
+          { name: "date", type: "date", required: true },
+        ],
+      },
+      {
+        name: "Bulk Update Assets Prices",
+        description: "Manually patch prices for one or more assets. Logs is optional free text on each row.",
+        method: "PATCH",
+        path: "/markets/prices/bulk-update",
+        bodyAsList: true,
+        body: [
+          { name: "data", type: "json", required: true, example: "[{\"short_name\": \"EURUSD\", \"date\": \"2024-01-01\", \"price\": 1.10, \"logs\": \"Manual update\"}]" },
+        ],
+        query: null,
+      },
+      {
+        name: "Bulk Update Assets Prices from CSV",
+        description: "Bulk update asset prices from an uploaded CSV file.",
+        method: "POST",
+        path: "/markets/prices/bulk-update-from-csv",
+        body: [
+          { name: "csv_file", type: "file", required: true },
+        ],
+        query: null,
+      },
+      {
+        name: "Get Price Update Logs",
+        description: "Inspect price update logs.",
+        help: "Filters can be left empty for all logs, or Price Date and/or Short Name can be set to narrow the search.",
+        method: "GET",
+        path: "/markets/prices/get-price-update-logs",
+        body: null,
+        query: [
+          { name: "price_date", type: "date", required: false },
+          { name: "short_name", type: "select", optionsFrom: "assetShortNames", required: false },
+        ],
+      },
+      {
+        name: "Delete Market Prices",
+        description: "Delete market prices by IDs.",
+        help: "A comma-separated Ids list can be used for the prices to delete.",
+        method: "DELETE",
+        path: "/markets/prices",
+        body: null,
+        query: [
+          { name: "ids", type: "text", required: false, placeholder: "Comma-separated IDs" },
+        ],
+      },
+    ],
+    Holiday: [
+      {
+        name: "Ingest Holidays",
+        description: "Ingest holidays from configured sources.",
+        help: "Filters can be left empty for the default ingest, or Date and/or Location can be set to restrict the scrape.",
+        method: "POST",
+        path: "/markets/holidays/ingest",
+        body: [
+          { name: "date", type: "date", required: false },
+          { name: "location", type: "select", options: ["US", "FR", "JP"], required: false },
+        ],
+        query: null,
+      },
+      {
+        name: "Get Holidays",
+        description: "List stored holidays.",
+        help: "Filters can be left empty to list all holidays, or Location, Year, and/or Months (comma-separated 1-12) can be set to narrow the list.",
+        method: "GET",
+        path: "/markets/holidays",
+        body: null,
+        query: [
+          { name: "location", type: "select", options: ["US", "FR", "JP"], required: false },
+          { name: "year", type: "number", required: false },
+          {
+            name: "months",
+            type: "text",
+            required: false,
+            placeholder: "Comma-separated months (1-12)",
+          },
+        ],
+      },
+      {
+        name: "Delete Holidays",
+        description: "Delete holidays before a given date.",
+        method: "DELETE",
+        path: "/markets/holidays",
+        body: null,
+        query: [{ name: "date", type: "date", required: true }],
+      },
+    ],
+    "Bond Auctions": [
+      {
+        name: "Get Bond Auctions",
+        description:
+          "Return stored US / FR / JP bond auctions. Filter by location and an optional inclusive auction-date window.",
+        method: "GET",
+        path: "/markets/bond-auctions",
+        body: null,
+        query: [
+          {
+            name: "location",
+            type: "select",
+            options: ["US", "FR", "JP"],
+            required: false,
+          },
+          { name: "start_date", type: "date", required: false },
+          { name: "end_date", type: "date", required: false },
+        ],
+      },
+      {
+        name: "Ingest Bond Auctions",
+        description:
+          "Scrape official US / FR / JP auction calendars and results, then upsert stored auctions.",
+        help: "Location can be left empty to ingest all three countries. Dates can be left empty for the short T+1 results lookback through the calendar forward window.",
+        method: "POST",
+        path: "/markets/bond-auctions/ingest",
+        body: [
+          {
+            name: "location",
+            type: "select",
+            options: ["US", "FR", "JP"],
+            required: false,
+          },
+          { name: "start_date", type: "date", required: false },
+          { name: "end_date", type: "date", required: false },
+        ],
+        query: null,
+      },
+    ],
+    "Sector Analysis": [
+      {
+        name: "Get Sector Analysis",
+        description:
+          "Return stored subsector weight, return, contribution, and top movers for one US / FR / JP region on a trading day.",
+        method: "GET",
+        path: "/markets/sector-analysis",
+        body: null,
+        query: [
+          { name: "date", type: "date", required: true },
+          {
+            name: "location",
+            type: "select",
+            options: ["US", "FR", "JP"],
+            required: true,
+          },
+        ],
+      },
+      {
+        name: "Generate Base Single-Name Catalog",
+        description:
+          "Seed the Postgres single-name catalog from single_names.json (run once, then own the catalog in the DB).",
+        method: "POST",
+        path: "/markets/sector-analysis/generate-base-catalog",
+        body: null,
+        query: null,
+      },
+      {
+        name: "Ingest Sector Analysis",
+        description:
+          "Scrape single-name closes and index weights, then store sector / subsector day moves for every trading day in the window (SPX, CAC 40, Nikkei 225).",
+        help: "Set Start Date and End Date for the inclusive window. Equity Index can be left empty to ingest all three indexes. Requires the single-name catalog to be seeded first.",
+        method: "POST",
+        path: "/markets/sector-analysis/ingest",
+        body: [
+          { name: "start_date", type: "date", required: true },
+          { name: "end_date", type: "date", required: true },
+          {
+            name: "equity_index",
+            type: "select",
+            options: ["SPX", "CAC40", "NIKKEI225"],
+            required: false,
+          },
+        ],
+        query: null,
+      },
+      {
+        name: "Get Earnings Watchlist",
+        description:
+          "Return stored upcoming, current, and previous earnings for watchlist companies in one region, sorted by weight.",
+        method: "GET",
+        path: "/markets/earnings",
+        body: null,
+        query: [
+          {
+            name: "location",
+            type: "select",
+            options: ["US", "FR", "JP"],
+            required: true,
+          },
+        ],
+      },
+      {
+        name: "Ingest Earnings Watchlist",
+        description:
+          "Update upcoming / current / previous with T+1 roll, then refresh index weights.",
+        help: "Equity Index can be left empty to ingest all three indexes.",
+        method: "POST",
+        path: "/markets/earnings/ingest",
+        body: [
+          {
+            name: "equity_index",
+            type: "select",
+            options: ["SPX", "CAC40", "NIKKEI225"],
+            required: false,
+          },
+        ],
+        query: null,
+      },
+      {
+        name: "Refresh Earnings Watchlist",
+        description:
+          "Update Yahoo upcoming estimates and index weights without rolling current/previous earnings.",
+        help: "As Of can be left empty for the market-watch as-of date. Equity Index can be left empty to refresh all three indexes.",
+        method: "POST",
+        path: "/markets/earnings/refresh",
+        body: [
+          { name: "as_of", type: "date", required: false },
+          {
+            name: "equity_index",
+            type: "select",
+            options: ["SPX", "CAC40", "NIKKEI225"],
+            required: false,
+          },
+        ],
+        query: null,
+      },
+    ],
+  },
+  economicData: {
+    Data: [
+      {
+        name: "Generate Base Economic Indicator Information",
+        description: "Generate base economic indicator information from the catalog JSON.",
+        method: "POST",
+        path: "/economics/indicator/generate-base-information",
+        body: null,
+        query: null,
+      },
+      {
+        name: "Ingest Latest Economic Data",
+        description: "Ingest the latest value for every seeded economic indicator.",
+        help: "Update Schedule can be left unchecked to skip schedule refresh, or ticked to also roll publication schedules after ingest.",
+        method: "POST",
+        path: "/economics/indicator/ingest",
+        body: [
+          { name: "update_schedule", type: "checkbox", required: false },
+        ],
+        query: null,
+      },
+      {
+        name: "Ingest Historical Economic Data",
+        description: "Ingest every available value whose period falls in the date window.",
+        help: "Indicators can be left empty to ingest all indicators, or one or more names can be selected to restrict the run.",
+        method: "POST",
+        path: "/economics/indicator/ingest-historical",
+        body: [
+          { name: "start_date", type: "date", required: true },
+          { name: "end_date", type: "date", required: true },
+          {
+            name: "indicators",
+            type: "multiselect",
+            optionsFrom: "indicatorNames",
+            serialize: "json",
+            required: false,
+          },
+        ],
+        query: null,
+      },
+      {
+        name: "Ingest Specific Economic Data",
+        description: "Ingest specific periods for chosen indicators. Each row needs an indicator_name plus a periods list (e.g. 2024-01).",
+        method: "POST",
+        path: "/economics/indicator/ingest-specific",
+        bodyAsList: true,
+        body: [
+          { name: "data", type: "json", required: true, example: "[{\"indicator_name\": \"France Consumer Confidence\", \"periods\": [\"2024-01\", \"2024-02\"]}]" },
+        ],
+        query: null,
+      },
+      {
+        name: "Get Economic Data",
+        description: "Fetch stored economic data points.",
+        help: "Indicator Names can be left empty to get all indicators. A Period (e.g. 2024-01) can optionally be added to filter further.",
+        method: "GET",
+        path: "/economics/indicator",
+        body: null,
+        query: [
+          {
+            name: "indicator_names",
+            type: "multiselect",
+            optionsFrom: "indicatorNames",
+            serialize: "repeat",
+            required: false,
+          },
+          { name: "period", type: "text", required: false },
+        ],
+      },
+      {
+        name: "Delete Economic Data",
+        description: "Delete economic data by IDs.",
+        method: "DELETE",
+        path: "/economics/indicator",
+        body: null,
+        query: [
+          { name: "ids", type: "text", required: true, placeholder: "Comma-separated IDs" },
+        ],
+      },
+    ],
+    Schedule: [
+      {
+        name: "Update Publication Schedule",
+        description: "Refresh publication schedules from source calendars.",
+        help: "Indicator Names can be left empty to update every indicator, or one or more names can be selected to refresh only those schedules.",
+        method: "POST",
+        path: "/economics/schedule/update",
+        body: [
+          {
+            name: "indicator_names",
+            type: "multiselect",
+            optionsFrom: "indicatorNames",
+            serialize: "json",
+            required: false,
+          },
+        ],
+        query: null,
+      },
+      {
+        name: "Run Monthly Publication Update",
+        description:
+          "Refresh indicators without an official release calendar (monthly update mode).",
+        method: "POST",
+        path: "/economics/indicator/monthly-publication-update",
+        body: null,
+        query: null,
+      },
+    ],
+    "Industry Profitability": [
+      {
+        name: "Ingest Industry Profitability",
+        description:
+          "Scrape and upsert annual industry profitability tables for US, FR, and JP.",
+        method: "POST",
+        path: "/economics/industry-profitability/ingest",
+        body: null,
+        query: null,
+      },
+    ],
+    "Trade Rankings": [
+      {
+        name: "Ingest Trade Rankings",
+        description:
+          "Scrape and upsert annual Top-N product and partner rankings plus product×partner cells for US, FR, and JP.",
+        help: "Trade Type can be left empty to ingest both merchandise and energy. Full History can be left unchecked to refresh only recent years, or ticked to scrape the full kept history window.",
+        method: "POST",
+        path: "/economics/trade-rankings/ingest",
+        body: [
+          {
+            name: "trade_type",
+            type: "select",
+            options: ["MERCHANDISE", "ENERGY"],
+            required: false,
+          },
+          { name: "full_history", type: "checkbox", required: false },
+        ],
+        query: null,
+      },
+    ],
+  },
+  centralBankData: {
+    Data: [
+      {
+        name: "List Central Bank Data",
+        description: "List key-rate prints for one or more central banks.",
+        help: "Central Banks can be left empty to list all central banks. A Date can optionally be set. Last Value can be ticked to keep only the latest print per series.",
+        method: "GET",
+        path: "/central-banks/data",
+        body: null,
+        query: [
+          {
+            name: "central_banks",
+            type: "multiselect",
+            optionsFrom: "centralBanks",
+            serialize: "csv",
+            required: false,
+          },
+          { name: "date", type: "date", required: false },
+          { name: "last_value", type: "checkbox", required: false },
+        ],
+      },
+      {
+        name: "Ingest Central Bank Data",
+        description: "Ingest key rates for chosen central banks and dates.",
+        method: "POST",
+        path: "/central-banks/data/ingest",
+        bodyAsList: true,
+        body: [
+          { name: "data", type: "json", required: true, example: "[{\"central_bank\": \"FRB\", \"date\": \"2024-01-01\"}]" },
+        ],
+        query: null,
+      },
+      {
+        name: "Delete Central Bank Data",
+        description: "Delete central bank data using optional filters.",
+        help: "At least one filter is required: date range, Central Banks, and/or Ids.",
+        method: "DELETE",
+        path: "/central-banks/data",
+        body: null,
+        query: [
+          { name: "start_date", type: "date", required: false },
+          { name: "end_date", type: "date", required: false },
+          {
+            name: "central_banks",
+            type: "multiselect",
+            optionsFrom: "centralBanks",
+            serialize: "csv",
+            required: false,
+          },
+          { name: "ids", type: "text", required: false, placeholder: "Comma-separated IDs" },
+        ],
+      },
+    ],
+    "STIR Futures Prices": [
+      {
+        name: "List STIR Futures Prices",
+        description: "List STIR futures prices.",
+        help: "Central Banks can be left empty to list all central banks. A Date can optionally be set.",
+        method: "GET",
+        path: "/central-banks/stir-futures",
+        body: null,
+        query: [
+          {
+            name: "central_banks",
+            type: "multiselect",
+            optionsFrom: "centralBanks",
+            serialize: "csv",
+            required: false,
+          },
+          { name: "date", type: "date", required: false },
+        ],
+      },
+      {
+        name: "Bulk Update STIR Futures Prices",
+        description: "Manually patch STIR futures prices. Logs is optional on each row.",
+        method: "PATCH",
+        path: "/central-banks/stir-futures/bulk-update",
+        bodyAsList: true,
+        body: [
+          {
+            name: "data",
+            type: "json",
+            required: true,
+            example: "[{\"date\": \"2024-01-01\", \"short_name\": \"ESTR3M\", \"maturity\": \"2024-03\", \"price\": 95.5, \"logs\": \"Manual update\"}]",
+            nestedSelectOptions: { short_name: "stirFuturesShortNames" },
+          },
+        ],
+        query: null,
+      },
+      {
+        name: "Bulk Update STIR Futures Prices from CSV",
+        description: "Bulk update STIR futures prices from an uploaded CSV.",
+        method: "POST",
+        path: "/central-banks/stir-futures/bulk-update-from-csv",
+        body: [
+          { name: "csv_file", type: "file", required: true },
+        ],
+        query: null,
+      },
+      {
+        name: "Get Central Bank Probability Matrix",
+        description: "Build the rate-path probability matrix for a date.",
+        help: "Central Banks can be left empty to get all central banks, or specific ones can be selected.",
+        method: "GET",
+        path: "/central-banks/probability-matrix",
+        body: null,
+        query: [
+          {
+            name: "central_banks",
+            type: "multiselect",
+            optionsFrom: "centralBanks",
+            serialize: "csv",
+            required: false,
+          },
+          { name: "date", type: "date", required: true },
+        ],
+      },
+      {
+        name: "Delete STIR Futures Prices",
+        description: "Delete STIR futures prices using optional filters.",
+        help: "At least one filter is required: date range, Central Banks, and/or Ids.",
+        method: "DELETE",
+        path: "/central-banks/stir-futures",
+        body: null,
+        query: [
+          { name: "start_date", type: "date", required: false },
+          { name: "end_date", type: "date", required: false },
+          {
+            name: "central_banks",
+            type: "multiselect",
+            optionsFrom: "centralBanks",
+            serialize: "csv",
+            required: false,
+          },
+          { name: "ids", type: "text", required: false, placeholder: "Comma-separated IDs" },
+        ],
+      },
+    ],
+    "Meeting Dates": [
+      {
+        name: "Get Central Bank Meeting Dates",
+        description: "List upcoming / retained meeting dates.",
+        help: "Central Banks can be left empty to get all central banks, or specific ones can be selected.",
+        method: "GET",
+        path: "/central-banks/meeting-dates",
+        body: null,
+        query: [
+          {
+            name: "central_banks",
+            type: "multiselect",
+            optionsFrom: "centralBanks",
+            serialize: "csv",
+            required: false,
+          },
+        ],
+      },
+      {
+        name: "Ingest Central Bank Meeting Dates",
+        description: "Ingest meeting dates for all central banks.",
+        method: "POST",
+        path: "/central-banks/meeting-dates/ingest",
+        body: null,
+        query: null,
+      },
+    ],
+  },
+  marketAnalysis: {
+    Recap: [
+      {
+        name: "Get Daily Recap",
+        description: "Fetch the AI-generated financial news recap.",
+        help: "Reporting Date can be left empty to load the latest saved recap, or a date can be set to fetch that reporting day.",
+        method: "GET",
+        path: "/analysis/recap",
+        body: null,
+        query: [
+          { name: "reporting_date", type: "date", required: false },
+        ],
+      },
+      {
+        name: "Generate Daily Recap",
+        description: "Run the pipeline in-process: collect → analyze → save recap (not queued).",
+        help: "Force can be left unchecked to skip when a recap already exists, or ticked to regenerate anyway.",
+        method: "POST",
+        path: "/analysis/recap/generate",
+        body: [
+          { name: "reporting_date", type: "date", required: true },
+          { name: "force", type: "checkbox", required: false },
+        ],
+        query: null,
+      },
+    ],
+    "Cache & Chat": [
+      {
+        name: "Extract Article",
+        description: "Scrape catalog news wraps for a reporting date.",
+        help: "Source and Region can be left empty to scrape everything. Source can be set to limit to that source (all its regions), Region to limit to that region across sources, or both together.",
+        method: "GET",
+        path: "/analysis/article",
+        body: null,
+        query: [
+          { name: "reporting_date", type: "date", required: true },
+          {
+            name: "source",
+            type: "select",
+            options: [
+              "SWISSINFO_MARKET_WRAP",
+              "THE_EDGE_GLOBAL_MARKETS",
+              "CNBC_STOCK_MARKET_DAILY_RECAP",
+              "NEWSQUAWK_US_MARKET_WRAP",
+              "TBS_US_MARKETS",
+              "BOURSIER_CLOTURE_PARIS",
+              "ZONEBOURSE",
+              "BOURSORAMA",
+              "TOKYO_CLOSING_BELL",
+              "TBS_JAPAN_MARKETS",
+            ],
+            required: false,
+          },
+          {
+            name: "region",
+            type: "select",
+            options: ["GLOBAL", "US", "EU", "FR", "JP"],
+            required: false,
+          },
+        ],
+      },
+      {
+        name: "Article Analysis Cache",
+        description: "Inspect same-day Redis-cached article digests (24h TTL).",
+        help: "Filters can be left empty for the default listing. Reporting Date can be set to scope by day, and/or Source URL to inspect one cached article.",
+        method: "GET",
+        path: "/analysis/article-cache",
+        body: null,
+        query: [
+          { name: "reporting_date", type: "date", required: false },
+          { name: "source_url", type: "text", required: false },
+        ],
+      },
+      {
+        name: "Market Analysis Chat",
+        description: "Q&A with the market-analysis agent. Prior turns are not collected in this form — send a standalone question.",
+        method: "POST",
+        path: "/analysis/chat",
+        body: [
+          { name: "question", type: "text", required: true },
+        ],
+        query: null,
+      },
+    ],
+  },
+};
+

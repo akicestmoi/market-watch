@@ -1,89 +1,115 @@
 """DRF request serializers for economic overview API inputs."""
 
+from datetime import date
+
 from rest_framework import serializers
+from rest_framework.fields import BooleanField, CharField, ChoiceField, DateField
 
 from core.open_api.fields import CommaSeparatedIntegerField
+from core.open_api.serializers import APIListSerializer, APISerializer
 from economic_overview.models.trade_ranking import TradeTypeChoices
 
 
-class LatestEconomicDataIngestionSerializer(serializers.Serializer):
+class LatestEconomicDataIngestionSerializer(APISerializer):
     """Latest Economic Data Ingestion Serializer."""
 
-    update_schedule = serializers.BooleanField(required=False, default=True)
+    update_schedule: BooleanField = serializers.BooleanField(
+        required=False,
+        default=True,
+    )
 
 
-class TradeRankingIngestionSerializer(serializers.Serializer):
+class TradeRankingIngestionSerializer(APISerializer):
     """Trigger trade ranking ingest for one or both trade types."""
 
-    trade_type = serializers.ChoiceField(
+    trade_type: ChoiceField = serializers.ChoiceField(
         choices=TradeTypeChoices.choices,
         required=False,
         help_text=(
-            "Which trade ranking family to ingest. " "Omit to ingest every trade type."
+            "Which trade ranking family to ingest. Omit to ingest every trade type."
         ),
     )
-    full_history = serializers.BooleanField(
+    full_history: BooleanField = serializers.BooleanField(
         required=False,
         default=False,
         help_text="Scrape the full kept history window instead of only recent years.",
     )
 
 
-class HistoricalEconomicDataIngestionSerializer(serializers.Serializer):
+class HistoricalEconomicDataIngestionSerializer(APISerializer):
     """Historical Economic Data Ingestion Serializer."""
 
-    start_date = serializers.DateField(required=True)
-    end_date = serializers.DateField(required=True)
-    indicators = serializers.ListField(
-        child=serializers.CharField(), required=False, default=[]
+    start_date: DateField = serializers.DateField(required=True)
+    end_date: DateField = serializers.DateField(required=True)
+    indicators: serializers.ListField = serializers.ListField(
+        child=serializers.CharField(),
+        required=False,
+        default=list,
     )
 
-    def validate(self, attrs):
+    # Usage of dict: keys are incoming serializer field names; values are coerced field values.
+    def validate(self, attrs: dict[str, object]) -> dict[str, object]:
         """Validate end_date is greater than or equal to start_date."""
-        start_date = attrs.get("start_date")
-        end_date = attrs.get("end_date")
-
-        if start_date and end_date and end_date < start_date:
+        start_date_raw: object | None = attrs.get("start_date")
+        end_date_raw: object | None = attrs.get("end_date")
+        start_date: date | None = (
+            start_date_raw if isinstance(start_date_raw, date) else None
+        )
+        end_date: date | None = end_date_raw if isinstance(end_date_raw, date) else None
+        if (
+            isinstance(start_date, date)
+            and isinstance(end_date, date)
+            and end_date < start_date
+        ):
             raise serializers.ValidationError(
-                "end_date must be greater than or equal to start_date."
+                detail="end_date must be greater than or equal to start_date.",
             )
         return attrs
 
 
-class UpdatePublicationScheduleSerializer(serializers.Serializer):
+class UpdatePublicationScheduleSerializer(APISerializer):
     """Update Publication Schedule Serializer."""
 
-    indicator_names = serializers.ListField(
+    indicator_names: serializers.ListField = serializers.ListField(
         child=serializers.CharField(),
         required=False,
-        default=[],
+        default=list,
         help_text="Indicator names to update. Omit or pass [] to update all.",
     )
 
 
-class SpecificEconomicDataIngestionSerializerItem(serializers.Serializer):
+class SpecificEconomicDataIngestionSerializerItem(APISerializer):
     """Specific Economic Data Ingestion Serializer Item."""
 
-    indicator_name = serializers.CharField(required=True)
-    periods = serializers.ListField(child=serializers.CharField(), required=True)
+    indicator_name: CharField = serializers.CharField(required=True)
+    periods: serializers.ListField = serializers.ListField(
+        child=serializers.CharField(),
+        required=True,
+    )
 
 
-class SpecificEconomicDataIngestionSerializer(serializers.ListSerializer):
+class SpecificEconomicDataIngestionSerializer(APIListSerializer):
     """Specific Economic Data Ingestion Serializer."""
 
-    child = SpecificEconomicDataIngestionSerializerItem()
+    # djangorestframework-stubs: ListSerializer.child is invariant Field|BaseSerializer;
+    # djangorestframework-stubs: ListSerializer.child is invariant; no stub types our concrete child without an override mismatch.
+    child: SpecificEconomicDataIngestionSerializerItem = (  # pyright: ignore[reportIncompatibleVariableOverride]
+        SpecificEconomicDataIngestionSerializerItem()
+    )
 
 
-class ListEconomicDataSerializer(serializers.Serializer):
+class ListEconomicDataSerializer(APISerializer):
     """List Economic Data Serializer."""
 
-    indicator_names = serializers.ListField(
-        child=serializers.CharField(), required=False, default=[]
+    indicator_names: serializers.ListField = serializers.ListField(
+        child=serializers.CharField(),
+        required=False,
+        default=list,
     )
-    period = serializers.CharField(required=False)
+    period: CharField = serializers.CharField(required=False)
 
 
-class DeleteEconomicDataSerializer(serializers.Serializer):
+class DeleteEconomicDataSerializer(APISerializer):
     """Delete Economic Data Serializer."""
 
-    ids = CommaSeparatedIntegerField(required=True)
+    ids: CommaSeparatedIntegerField = CommaSeparatedIntegerField(required=True)

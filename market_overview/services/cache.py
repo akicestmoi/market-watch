@@ -16,24 +16,26 @@ from core.services.cache import (
 )
 from market_overview.models.common import LocationChoices
 
-_KEY_PREFIX = "market_overview:earnings_watchlist_companies"
-_VERSION_KEY = f"{_KEY_PREFIX}:version"
-_TTL_SECONDS = UI_CACHE_TTL_SECONDS
-_LOG_LABEL = RedisCacheLogLabel.EARNINGS_WATCHLIST_COMPANIES
+_KEY_PREFIX: str = "market_overview:earnings_watchlist_companies"
+_VERSION_KEY: str = f"{_KEY_PREFIX}:version"
+_TTL_SECONDS: int = UI_CACHE_TTL_SECONDS
+_LOG_LABEL: RedisCacheLogLabel = RedisCacheLogLabel.EARNINGS_WATCHLIST_COMPANIES
 
-T = TypeVar("T")
+# TypeVars must stay unannotated — `name: TypeVar = TypeVar(...)` makes pyright
+# treat the name as the TypeVar class instead of a type variable.
+T = TypeVar(name="T")
 
 
 def get_cache_version_for_earnings_watchlist() -> str:
     """Return the Redis version stamp for earnings-watchlist company payloads."""
-    return get_redis_cache_version(_VERSION_KEY, log_label=_LOG_LABEL)
+    return get_redis_cache_version(version_key=_VERSION_KEY, log_label=_LOG_LABEL)
 
 
 def bump_earnings_watchlist_companies_cache() -> None:
     """Bump the earnings-watchlist version and delete cached payload keys."""
-    bump_redis_cache_version(_VERSION_KEY, log_label=_LOG_LABEL)
+    bump_redis_cache_version(version_key=_VERSION_KEY, log_label=_LOG_LABEL)
     delete_redis_keys_with_prefix(
-        _KEY_PREFIX,
+        key_prefix=_KEY_PREFIX,
         keep_keys=frozenset({_VERSION_KEY}),
         log_label=_LOG_LABEL,
     )
@@ -41,8 +43,10 @@ def bump_earnings_watchlist_companies_cache() -> None:
 
 def _format_earnings_watchlist_companies_cache_key(location: LocationChoices) -> str:
     """Build a Redis key for one region's earnings watchlist companies payload."""
-    fingerprint_digest = hashlib.sha256(location.value.encode("utf-8")).hexdigest()[:32]
-    version = get_cache_version_for_earnings_watchlist()
+    fingerprint_digest: str = hashlib.sha256(
+        data=location.value.encode(encoding="utf-8")
+    ).hexdigest()[:32]
+    version: str = get_cache_version_for_earnings_watchlist()
     return f"{_KEY_PREFIX}:{version}:{fingerprint_digest}"
 
 
@@ -52,20 +56,20 @@ def get_cached_earnings_watchlist_companies(
 ) -> T | None:
     """Fetch and validate cached earnings watchlist companies for one region."""
     return get_cached_json(
-        _format_earnings_watchlist_companies_cache_key(location),
-        adapter,
+        key=_format_earnings_watchlist_companies_cache_key(location=location),
+        adapter=adapter,
         log_label=_LOG_LABEL,
     )
 
 
 def set_cached_earnings_watchlist_companies(
     location: LocationChoices,
-    payload: T,
+    payload: object,
 ) -> None:
     """Store earnings watchlist companies for one region in Redis."""
     set_cached_json(
-        _format_earnings_watchlist_companies_cache_key(location),
-        payload,
-        _TTL_SECONDS,
+        key=_format_earnings_watchlist_companies_cache_key(location=location),
+        payload=payload,
+        ttl_seconds=_TTL_SECONDS,
         log_label=_LOG_LABEL,
     )

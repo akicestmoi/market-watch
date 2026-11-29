@@ -2,14 +2,15 @@
 
 import logging
 from datetime import date, timedelta
-from typing import Literal, TypedDict
+from typing import Literal, Protocol, TypedDict
 
 import core.services.orm as core_services
 from core.services.calendar import get_market_watch_as_of_date
+from core.services.concurrency import map_concurrently
 from market_overview.models.common import LocationChoices
+from market_overview.models.holidays import HolidayModel
 from market_overview.models.market_prices import (
     AssetModel,
-    HolidayModel,
     MarketPriceModel,
     PriceSourceChoices,
     PriceUpdateLogModel,
@@ -27,19 +28,29 @@ from market_overview.services.scrapers.nyfed import scrap_rate_from_nyfed_xml
 from market_overview.services.scrapers.webstat import get_webstat_rates
 from market_overview.services.scrapers.yahoo import get_yahoo_finance_closing_prices
 
-logger = logging.getLogger(__name__)
+logger: logging.Logger = logging.getLogger(name=__name__)
 
-SOURCE_SCRAP_MAP = {
-    PriceSourceChoices.GOV_TREASURY_DEPT: lambda d, t: get_treasury_yield_from_dep_treasury(
-        d, t
+
+class _PriceScraper(Protocol):
+    """Callable that scrapes one asset closing price for a target date."""
+
+    def __call__(self, target_date: date, ticker: str) -> ScrapingResult:
+        """Return the scraped closing price payload for 'ticker' on 'target_date'."""
+        ...
+
+
+SOURCE_SCRAP_MAP: dict[PriceSourceChoices, _PriceScraper] = {
+    PriceSourceChoices.GOV_TREASURY_DEPT: get_treasury_yield_from_dep_treasury,
+    PriceSourceChoices.NYFED: scrap_rate_from_nyfed_xml,
+    PriceSourceChoices.WEBSTAT: get_webstat_rates,
+    PriceSourceChoices.BUNDESBANK: get_bund_yield_from_bundesbank,
+    # BoJ mutan has a single series; the asset ticker is unused.
+    PriceSourceChoices.BOJ: (
+        lambda target_date, ticker: get_mutan_rate_from_boj(target_date=target_date)
     ),
-    PriceSourceChoices.NYFED: lambda d, t: scrap_rate_from_nyfed_xml(d, t),
-    PriceSourceChoices.WEBSTAT: lambda d, t: get_webstat_rates(d, t),
-    PriceSourceChoices.BUNDESBANK: lambda d, t: get_bund_yield_from_bundesbank(d, t),
-    PriceSourceChoices.BOJ: lambda d, _: get_mutan_rate_from_boj(d),
-    PriceSourceChoices.BB: lambda d, t: get_jgb_yield_from_bb(d, t),
-    PriceSourceChoices.GLOBAL_RATES: lambda d, t: scrap_from_global_rates(d, t),
-    PriceSourceChoices.YAHOO: lambda d, t: get_yahoo_finance_closing_prices(d, t),
+    PriceSourceChoices.BB: get_jgb_yield_from_bb,
+    PriceSourceChoices.GLOBAL_RATES: scrap_from_global_rates,
+    PriceSourceChoices.YAHOO: get_yahoo_finance_closing_prices,
 }
 
 
@@ -48,7 +59,7 @@ def get_lock_key_for_market_price_ingestion(price_date: date) -> str:
     return f"lock:market_price_ingestion:{price_date.isoformat()}"
 
 
-class _MarketData(TypedDict):
+class MarketData(TypedDict):
     """Scraped or holiday price payload for one asset on one date."""
 
     asset: AssetModel
@@ -65,32 +76,38 @@ def _is_holiday_at_location(target_date: date, location: LocationChoices) -> boo
 def _get_market_data(
     asset: AssetModel,
     target_date: date,
-) -> _MarketData:
+) -> MarketData:
     """Get price from scraping function."""
-    if _is_holiday_at_location(target_date, asset.location):
+    if asset.location is not None and _is_holiday_at_location(
+        target_date=target_date, location=LocationChoices(value=asset.location)
+    ):
         logger.info(
-            f"No price found for {asset.short_name} on {target_date} as it is a bank holiday."
+            msg=f"No price found for {asset.short_name} on {
+                target_date
+            } as it is a bank holiday.",
         )
-        return _MarketData(
+        return MarketData(
             asset=asset,
             price=None,
             date=target_date,
             comment=SpecialComment.BANK_HOLIDAY,
         )
-    scraping_function = SOURCE_SCRAP_MAP.get(asset.source)
+    scraping_function: _PriceScraper | None = SOURCE_SCRAP_MAP.get(
+        PriceSourceChoices(value=asset.source)
+    )
     try:
         scraping_result: ScrapingResult = (
             scraping_function(target_date, asset.ticker)
             if scraping_function
             else ScrapingResult(price=None, comment="No scraping function found.")
         )
-        if not scraping_result.get("price"):
-            logger.warning("No price found.")
+        if scraping_result.get("price") is None:
+            logger.warning(msg="No price found.")
     except Exception as e:
         scraping_result = ScrapingResult(
             price=None, comment=f"Error getting market data: {str(e)}"
         )
-    return _MarketData(
+    return MarketData(
         asset=asset,
         price=scraping_result.get("price"),
         date=target_date,
@@ -98,16 +115,18 @@ def _get_market_data(
     )
 
 
-def get_market_data(target_date: date) -> list[_MarketData]:
-    """Get market data."""
-    market_data = []
-    for asset in AssetModel.objects.all():
-        logger.info(f"Scraping asset: {asset.short_name}")
-        market_data.append(_get_market_data(asset, target_date))
-    return market_data
+def get_market_data(target_date: date) -> list[MarketData]:
+    """Get market data for every asset, scraping sources in parallel."""
+    assets: list[AssetModel] = list(AssetModel.objects.all())
+
+    def _scrape_asset(asset: AssetModel) -> MarketData:
+        logger.info(msg=f"Scraping asset: {asset.short_name}")
+        return _get_market_data(asset=asset, target_date=target_date)
+
+    return map_concurrently(function=_scrape_asset, items=assets)
 
 
-class _IngestionNotUpdatedResult(TypedDict):
+class IngestionNotUpdatedResult(TypedDict):
     """Assets skipped during price ingestion, split by holiday vs missing price."""
 
     asset_not_updated: list[str]
@@ -115,13 +134,13 @@ class _IngestionNotUpdatedResult(TypedDict):
 
 
 def ingest_market_data(
-    market_data: list[_MarketData],
-) -> _IngestionNotUpdatedResult:
+    market_data: list[MarketData],
+) -> IngestionNotUpdatedResult:
     """Ingest market data."""
-    asset_not_updated: list[_MarketData] = []
-    asset_not_updated_holiday: list[_MarketData] = []
+    asset_not_updated: list[MarketData] = []
+    asset_not_updated_holiday: list[MarketData] = []
     for data in market_data:
-        if not data["price"]:
+        if data["price"] is None:
             if data["comment"] == SpecialComment.BANK_HOLIDAY:
                 asset_not_updated_holiday.append(data)
             else:
@@ -138,7 +157,7 @@ def ingest_market_data(
             logging_on_fields=["price"],
             none_skip_fields=["price"],
         )
-    return _IngestionNotUpdatedResult(
+    return IngestionNotUpdatedResult(
         asset_not_updated=[data["asset"].short_name for data in asset_not_updated],
         asset_not_updated_holiday=[
             data["asset"].short_name for data in asset_not_updated_holiday
@@ -154,7 +173,7 @@ class BatchPriceIngestionItem(TypedDict):
     end_date: date | None
 
 
-class _BatchPriceIngestionResult(TypedDict):
+class BatchPriceIngestionResult(TypedDict):
     """Per-asset outcome of a batch price ingestion run."""
 
     short_name: str
@@ -168,31 +187,32 @@ def _get_specific_asset_market_data(
     short_name: str,
     start_date: date,
     end_date: date,
-) -> list[_MarketData]:
+) -> list[MarketData]:
     """Get specific asset market data."""
-    asset = AssetModel.objects.get(short_name=short_name)
-    delta_days = (end_date - start_date).days
-    date_range = [
+    asset: AssetModel = AssetModel.objects.get(short_name=short_name)
+    delta_days: int = (end_date - start_date).days
+    date_range: list[date] = [
         start_date + timedelta(days=i)
         for i in range(delta_days + 1)
         if (start_date + timedelta(days=i)).weekday() < 5
     ]
-    market_data = []
-    for target_date in date_range:
-        logger.info(f"Scraping asset: {asset.short_name} for date: {target_date}")
-        market_data.append(_get_market_data(asset, target_date))
-    return market_data
+
+    def _scrape_date(target_date: date) -> MarketData:
+        logger.info(msg=f"Scraping asset: {asset.short_name} for date: {target_date}")
+        return _get_market_data(asset=asset, target_date=target_date)
+
+    return map_concurrently(function=_scrape_date, items=date_range)
 
 
 def _ingest_specific_asset_market_prices(
     short_name: str,
     start_date: date,
     end_date: date | None = None,
-) -> _BatchPriceIngestionResult:
+) -> BatchPriceIngestionResult:
     """Ingest market prices for a specific asset over a date range."""
-    target_end_date = end_date if end_date else get_market_watch_as_of_date()
+    target_end_date: date = end_date if end_date else get_market_watch_as_of_date()
     if not AssetModel.objects.filter(short_name=short_name).exists():
-        return _BatchPriceIngestionResult(
+        return BatchPriceIngestionResult(
             short_name=short_name,
             status="error",
             error=f"Asset: {short_name} does not exist in database.",
@@ -200,12 +220,14 @@ def _ingest_specific_asset_market_prices(
             asset_not_updated_holiday=[],
         )
 
-    market_data = _get_specific_asset_market_data(
-        short_name, start_date, target_end_date
+    market_data: list[MarketData] = _get_specific_asset_market_data(
+        short_name=short_name, start_date=start_date, end_date=target_end_date
     )
-    ingestion_result = ingest_market_data(market_data)
+    ingestion_result: IngestionNotUpdatedResult = ingest_market_data(
+        market_data=market_data
+    )
 
-    return _BatchPriceIngestionResult(
+    return BatchPriceIngestionResult(
         short_name=short_name,
         status="success",
         error=None,
@@ -216,12 +238,14 @@ def _ingest_specific_asset_market_prices(
 
 def batch_ingest_specific_asset_market_prices(
     batch_ingestion_items: list[BatchPriceIngestionItem],
-) -> list[_BatchPriceIngestionResult]:
+) -> list[BatchPriceIngestionResult]:
     """Batch ingest market prices for multiple assets."""
-    results = []
+    results: list[BatchPriceIngestionResult] = []
     for item in batch_ingestion_items:
-        result = _ingest_specific_asset_market_prices(
-            item["short_name"], item["start_date"], item.get("end_date")
+        result: BatchPriceIngestionResult = _ingest_specific_asset_market_prices(
+            short_name=item["short_name"],
+            start_date=item["start_date"],
+            end_date=item.get("end_date"),
         )
         results.append(result)
 

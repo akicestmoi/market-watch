@@ -13,48 +13,51 @@ from market_overview.models.market_prices import AssetClassChoices
 class TestChoiceLabelHelpers(SimpleTestCase):
     """Tests for get_choice_from_label / get_choice_labels and Choices wrappers."""
 
-    def test_choice_from_label_resolves_members(self):
+    def test_choice_from_label_resolves_members(self) -> None:
         """
         GIVEN display labels for several Choices enums
         WHEN get_choice_from_label (or Choices.from_label) is called
         THEN the matching members are returned
         """
         assert (
-            get_choice_from_label(LocationChoices, "United States")
+            get_choice_from_label(choices=LocationChoices, label="United States")
             == LocationChoices.US
         )
-        assert LocationChoices.from_label("Germany") == LocationChoices.DE
+        assert LocationChoices.from_label(label="Germany") == LocationChoices.DE
         assert (
-            EconomicDataLocationChoices.from_label("France")
+            EconomicDataLocationChoices.from_label(label="France")
             == EconomicDataLocationChoices.FR
         )
-        assert AssetClassChoices.from_label("Stocks") == AssetClassChoices.STOCKS
-        assert AssetClassChoices.from_label("Interest Rates") == AssetClassChoices.RATES
+        assert AssetClassChoices.from_label(label="Stocks") == AssetClassChoices.STOCKS
         assert (
-            EconomicDataCategoryChoices.from_label("Household")
+            AssetClassChoices.from_label(label="Interest Rates")
+            == AssetClassChoices.RATES
+        )
+        assert (
+            EconomicDataCategoryChoices.from_label(label="Household")
             == EconomicDataCategoryChoices.HOUSEHOLD
         )
         assert (
-            CentralBankChoices.from_label("Federal Reserve (FRB)")
+            CentralBankChoices.from_label(label="Federal Reserve (FRB)")
             == CentralBankChoices.FRB
         )
 
-    def test_choice_from_label_unknown_raises(self):
+    def test_choice_from_label_unknown_raises(self) -> None:
         """
         GIVEN a label that is not a choice display label
         WHEN get_choice_from_label is called
         THEN ValueError is raised
         """
         with self.assertRaises(ValueError):
-            get_choice_from_label(LocationChoices, "Atlantis")
+            get_choice_from_label(choices=LocationChoices, label="Atlantis")
 
-    def test_choice_labels_respects_ordered(self):
+    def test_choice_labels_respects_ordered(self) -> None:
         """
         GIVEN Choices with an ordered() classmethod
         WHEN get_choice_labels / get_labels is called
         THEN labels follow that order
         """
-        assert get_choice_labels(EconomicDataLocationChoices) == [
+        assert get_choice_labels(choices=EconomicDataLocationChoices) == [
             "United States",
             "Europe",
             "France",

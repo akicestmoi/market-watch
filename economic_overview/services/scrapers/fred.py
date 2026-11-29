@@ -15,11 +15,13 @@ from core.services.calendar import convert_local_wall_time_to_utc
 from economic_overview.models.economic_indicators import (
     EconomicPublicationFrequencyChoices,
 )
-from economic_overview.services.config import (
+from economic_overview.services.config.pmi_sources import (
     BIS_CREDIT_CATEGORY_NAME,
     BIS_EER_CATEGORY_NAME,
     BIS_EER_MONTHLY_RELEASE_TYPE,
     BIS_RELEASE_CALENDAR_API_URL,
+)
+from economic_overview.services.config.us_economics import (
     BLS_ECI_EASTERN_RELEASE_DATES,
     BLS_ECI_EASTERN_RELEASE_HOUR,
     BLS_ECI_EASTERN_RELEASE_MINUTE,
@@ -46,6 +48,7 @@ from economic_overview.services.config import (
     FRED_RELEASE_EASTERN_TIME_BY_RELEASE_ID,
     FRED_RELEASE_ID_BY_TECHNICAL_NAME,
     FRED_VALUE_SCALE_BY_TICKER,
+    FredGovernmentBreakdownResidual,
 )
 from economic_overview.services.scrapers.common import (
     ScrapingResult,
@@ -56,7 +59,7 @@ from economic_overview.services.scrapers.common import (
     sum_scraping_results_by_period,
 )
 
-logger = logging.getLogger(__name__)
+logger: logging.Logger = logging.getLogger(name=__name__)
 
 # __________________________________________________________
 # Values (FRED series)
@@ -77,7 +80,9 @@ class _FredSeriesValuesPayload(TypedDict, total=False):
     observations: list[_FredSeriesValue]
 
 
-_FRED_SERIES_VALUES_ADAPTER = TypeAdapter(_FredSeriesValuesPayload)
+_FRED_SERIES_VALUES_ADAPTER: TypeAdapter[_FredSeriesValuesPayload] = TypeAdapter[
+    _FredSeriesValuesPayload
+](type=_FredSeriesValuesPayload)
 
 
 def _parse_fred_series_values(
@@ -85,14 +90,15 @@ def _parse_fred_series_values(
 ) -> list[ScrapingResult]:
     """Parse FRED series values into scraping results (newest first)."""
     economic_data: list[ScrapingResult] = []
+    series_value: _FredSeriesValue
     for series_value in payload.get("observations", []):
-        period_label = series_value.get("date")
-        raw_value = series_value.get("value")
+        period_label: str | None = series_value.get("date")
+        raw_value: str | None = series_value.get("value")
         if not period_label or raw_value is None or raw_value == ".":
             continue
         try:
-            period = datetime.strptime(period_label, "%Y-%m-%d").date()
-            data_value = float(raw_value)
+            period: date = datetime.strptime(period_label, "%Y-%m-%d").date()
+            data_value: float = float(raw_value)
         except ValueError:
             continue
         economic_data.append(
@@ -111,7 +117,9 @@ def _get_fred_government_breakdown_residual_data(
     frequency: EconomicPublicationFrequencyChoices,
 ) -> list[ScrapingResult]:
     """Build a residual by subtracting breakdown components from a total series."""
-    breakdown_residual = FRED_GOVERNMENT_BREAKDOWN_RESIDUAL_BY_TICKER[ticker]
+    breakdown_residual: FredGovernmentBreakdownResidual = (
+        FRED_GOVERNMENT_BREAKDOWN_RESIDUAL_BY_TICKER[ticker]
+    )
     if frequency != EconomicPublicationFrequencyChoices.QUARTERLY:
         return [
             ScrapingResult(
@@ -123,19 +131,20 @@ def _get_fred_government_breakdown_residual_data(
                 ),
             )
         ]
-    residual_series = get_data_from_fred(
+    residual_series: list[ScrapingResult] = get_data_from_fred(
         breakdown_residual.total_ticker,
         target_period,
         EconomicPublicationFrequencyChoices.QUARTERLY,
     )
     # Subtract one component at a time so only periods present in every input stay.
+    component_ticker: str
     for component_ticker in breakdown_residual.component_tickers:
         residual_series = subtract_scraping_results_by_period(
-            residual_series,
-            get_data_from_fred(
-                component_ticker,
-                target_period,
-                EconomicPublicationFrequencyChoices.QUARTERLY,
+            left_series=residual_series,
+            right_series=get_data_from_fred(
+                ticker=component_ticker,
+                target_period=target_period,
+                frequency=EconomicPublicationFrequencyChoices.QUARTERLY,
             ),
         )
     if not residual_series:
@@ -147,7 +156,7 @@ def _get_fred_government_breakdown_residual_data(
             )
         ]
     return filter_scraping_results_by_target_period(
-        residual_series, target_period, frequency
+        economic_data=residual_series, target_period=target_period, frequency=frequency
     )
 
 
@@ -167,18 +176,20 @@ def _get_fred_government_debt_data(
                 ),
             )
         ]
-    debt_securities_series = get_data_from_fred(
-        FRED_GOVERNMENT_DEBT_SECURITIES_TICKER,
-        target_period,
-        EconomicPublicationFrequencyChoices.QUARTERLY,
+    debt_securities_series: list[ScrapingResult] = get_data_from_fred(
+        ticker=FRED_GOVERNMENT_DEBT_SECURITIES_TICKER,
+        target_period=target_period,
+        frequency=EconomicPublicationFrequencyChoices.QUARTERLY,
     )
-    debt_loans_series = get_data_from_fred(
-        FRED_GOVERNMENT_DEBT_LOANS_TICKER,
-        target_period,
-        EconomicPublicationFrequencyChoices.QUARTERLY,
+    debt_loans_series: list[ScrapingResult] = get_data_from_fred(
+        ticker=FRED_GOVERNMENT_DEBT_LOANS_TICKER,
+        target_period=target_period,
+        frequency=EconomicPublicationFrequencyChoices.QUARTERLY,
     )
-    general_government_debt_series = sum_scraping_results_by_period(
-        [debt_securities_series, debt_loans_series]
+    general_government_debt_series: list[ScrapingResult] = (
+        sum_scraping_results_by_period(
+            series_list=[debt_securities_series, debt_loans_series]
+        )
     )
     if not general_government_debt_series:
         return [
@@ -189,7 +200,9 @@ def _get_fred_government_debt_data(
             )
         ]
     return filter_scraping_results_by_target_period(
-        general_government_debt_series, target_period, frequency
+        economic_data=general_government_debt_series,
+        target_period=target_period,
+        frequency=frequency,
     )
 
 
@@ -204,29 +217,32 @@ def _get_fred_gross_capital_share_data(
                 period=None,
                 data_value=None,
                 comment=(
-                    "Unsupported frequency for FRED gross capital share: "
-                    f"{frequency}"
+                    f"Unsupported frequency for FRED gross capital share: {frequency}"
                 ),
             )
         ]
-    nos_series = get_data_from_fred(
-        FRED_NFC_NOS_TICKER,
-        target_period,
-        EconomicPublicationFrequencyChoices.QUARTERLY,
+    nos_series: list[ScrapingResult] = get_data_from_fred(
+        ticker=FRED_NFC_NOS_TICKER,
+        target_period=target_period,
+        frequency=EconomicPublicationFrequencyChoices.QUARTERLY,
     )
-    cfc_series = get_data_from_fred(
-        FRED_NFC_CFC_TICKER,
-        target_period,
-        EconomicPublicationFrequencyChoices.QUARTERLY,
+    cfc_series: list[ScrapingResult] = get_data_from_fred(
+        ticker=FRED_NFC_CFC_TICKER,
+        target_period=target_period,
+        frequency=EconomicPublicationFrequencyChoices.QUARTERLY,
     )
-    gva_series = get_data_from_fred(
-        FRED_NFC_CAPITAL_SHARE_DENOMINATOR_TICKER,
-        target_period,
-        EconomicPublicationFrequencyChoices.QUARTERLY,
+    gva_series: list[ScrapingResult] = get_data_from_fred(
+        ticker=FRED_NFC_CAPITAL_SHARE_DENOMINATOR_TICKER,
+        target_period=target_period,
+        frequency=EconomicPublicationFrequencyChoices.QUARTERLY,
     )
-    gos_series = sum_scraping_results_by_period([nos_series, cfc_series])
-    capital_share_series = calculate_ratio_scraping_results_as_percent(
-        gos_series, gva_series
+    gos_series: list[ScrapingResult] = sum_scraping_results_by_period(
+        series_list=[nos_series, cfc_series]
+    )
+    capital_share_series: list[ScrapingResult] = (
+        calculate_ratio_scraping_results_as_percent(
+            numerator_series=gos_series, denominator_series=gva_series
+        )
     )
     if not capital_share_series:
         return [
@@ -237,7 +253,9 @@ def _get_fred_gross_capital_share_data(
             )
         ]
     return filter_scraping_results_by_target_period(
-        capital_share_series, target_period, frequency
+        economic_data=capital_share_series,
+        target_period=target_period,
+        frequency=frequency,
     )
 
 
@@ -246,18 +264,20 @@ def _get_fred_hh_saving_ratio_data(
     frequency: EconomicPublicationFrequencyChoices,
 ) -> list[ScrapingResult]:
     """Return the FRED household saving ratio as saving over disposable income."""
-    saving_series = get_data_from_fred(
-        FRED_HH_SAVING_AMOUNT_TICKER,
-        target_period,
-        EconomicPublicationFrequencyChoices.MONTHLY,
+    saving_series: list[ScrapingResult] = get_data_from_fred(
+        ticker=FRED_HH_SAVING_AMOUNT_TICKER,
+        target_period=target_period,
+        frequency=EconomicPublicationFrequencyChoices.MONTHLY,
     )
-    income_series = get_data_from_fred(
-        FRED_HH_SAVING_INCOME_TICKER,
-        target_period,
-        EconomicPublicationFrequencyChoices.MONTHLY,
+    income_series: list[ScrapingResult] = get_data_from_fred(
+        ticker=FRED_HH_SAVING_INCOME_TICKER,
+        target_period=target_period,
+        frequency=EconomicPublicationFrequencyChoices.MONTHLY,
     )
-    saving_ratio_series = calculate_ratio_scraping_results_as_percent(
-        saving_series, income_series
+    saving_ratio_series: list[ScrapingResult] = (
+        calculate_ratio_scraping_results_as_percent(
+            numerator_series=saving_series, denominator_series=income_series
+        )
     )
     if not saving_ratio_series:
         return [
@@ -268,7 +288,9 @@ def _get_fred_hh_saving_ratio_data(
             )
         ]
     return filter_scraping_results_by_target_period(
-        saving_ratio_series, target_period, frequency
+        economic_data=saving_ratio_series,
+        target_period=target_period,
+        frequency=frequency,
     )
 
 
@@ -277,18 +299,20 @@ def _get_fred_hh_consumption_ratio_data(
     frequency: EconomicPublicationFrequencyChoices,
 ) -> list[ScrapingResult]:
     """Return the FRED household consumption ratio as PCE over disposable income."""
-    consumption_series = get_data_from_fred(
-        FRED_HH_CONSUMPTION_AMOUNT_TICKER,
-        target_period,
-        EconomicPublicationFrequencyChoices.MONTHLY,
+    consumption_series: list[ScrapingResult] = get_data_from_fred(
+        ticker=FRED_HH_CONSUMPTION_AMOUNT_TICKER,
+        target_period=target_period,
+        frequency=EconomicPublicationFrequencyChoices.MONTHLY,
     )
-    income_series = get_data_from_fred(
-        FRED_HH_CONSUMPTION_INCOME_TICKER,
-        target_period,
-        EconomicPublicationFrequencyChoices.MONTHLY,
+    income_series: list[ScrapingResult] = get_data_from_fred(
+        ticker=FRED_HH_CONSUMPTION_INCOME_TICKER,
+        target_period=target_period,
+        frequency=EconomicPublicationFrequencyChoices.MONTHLY,
     )
-    consumption_ratio_series = calculate_ratio_scraping_results_as_percent(
-        consumption_series, income_series
+    consumption_ratio_series: list[ScrapingResult] = (
+        calculate_ratio_scraping_results_as_percent(
+            numerator_series=consumption_series, denominator_series=income_series
+        )
     )
     if not consumption_ratio_series:
         return [
@@ -299,7 +323,9 @@ def _get_fred_hh_consumption_ratio_data(
             )
         ]
     return filter_scraping_results_by_target_period(
-        consumption_ratio_series, target_period, frequency
+        economic_data=consumption_ratio_series,
+        target_period=target_period,
+        frequency=frequency,
     )
 
 
@@ -308,18 +334,20 @@ def _get_fred_hh_debt_ratio_data(
     frequency: EconomicPublicationFrequencyChoices,
 ) -> list[ScrapingResult]:
     """Return the FRED household debt ratio as liabilities over disposable income."""
-    debt_series = get_data_from_fred(
-        FRED_HH_DEBT_AMOUNT_TICKER,
-        target_period,
-        EconomicPublicationFrequencyChoices.QUARTERLY,
+    debt_series: list[ScrapingResult] = get_data_from_fred(
+        ticker=FRED_HH_DEBT_AMOUNT_TICKER,
+        target_period=target_period,
+        frequency=EconomicPublicationFrequencyChoices.QUARTERLY,
     )
-    income_series = get_data_from_fred(
-        FRED_HH_DEBT_INCOME_TICKER,
-        target_period,
-        EconomicPublicationFrequencyChoices.QUARTERLY,
+    income_series: list[ScrapingResult] = get_data_from_fred(
+        ticker=FRED_HH_DEBT_INCOME_TICKER,
+        target_period=target_period,
+        frequency=EconomicPublicationFrequencyChoices.QUARTERLY,
     )
-    debt_ratio_series = calculate_ratio_scraping_results_as_percent(
-        debt_series, income_series
+    debt_ratio_series: list[ScrapingResult] = (
+        calculate_ratio_scraping_results_as_percent(
+            numerator_series=debt_series, denominator_series=income_series
+        )
     )
     if not debt_ratio_series:
         return [
@@ -330,7 +358,9 @@ def _get_fred_hh_debt_ratio_data(
             )
         ]
     return filter_scraping_results_by_target_period(
-        debt_ratio_series, target_period, frequency
+        economic_data=debt_ratio_series,
+        target_period=target_period,
+        frequency=frequency,
     )
 
 
@@ -339,7 +369,7 @@ def _scale_fred_scraping_results_by_ticker(
     economic_data: list[ScrapingResult],
 ) -> list[ScrapingResult]:
     """Apply configured unit scaling (e.g. billions) to FRED scraping results."""
-    value_scale = FRED_VALUE_SCALE_BY_TICKER.get(ticker)
+    value_scale: float | None = FRED_VALUE_SCALE_BY_TICKER.get(ticker)
     if value_scale is None:
         return economic_data
     return [
@@ -362,7 +392,7 @@ def _fetch_fred_direct_series_data(
     frequency: EconomicPublicationFrequencyChoices,
 ) -> list[ScrapingResult]:
     """Fetch one FRED series from the observations API."""
-    api_key = (getattr(settings, "FRED_API_KEY", None) or "").strip()
+    api_key: str = (getattr(settings, "FRED_API_KEY", None) or "").strip()
     if not api_key:
         return [
             ScrapingResult(
@@ -372,8 +402,8 @@ def _fetch_fred_direct_series_data(
             )
         ]
 
-    response = requests.get(
-        FRED_OBSERVATIONS_URL,
+    response: requests.Response = requests.get(
+        url=FRED_OBSERVATIONS_URL,
         params={
             "series_id": ticker,
             "api_key": api_key,
@@ -388,7 +418,9 @@ def _fetch_fred_direct_series_data(
         return [ScrapingResult(period=None, data_value=None, comment=response.text)]
 
     try:
-        payload = _FRED_SERIES_VALUES_ADAPTER.validate_python(response.json())
+        payload: _FredSeriesValuesPayload = _FRED_SERIES_VALUES_ADAPTER.validate_python(
+            response.json()
+        )
     except (ValueError, ValidationError) as exc:
         return [
             ScrapingResult(
@@ -398,16 +430,18 @@ def _fetch_fred_direct_series_data(
             )
         ]
 
-    economic_data = _parse_fred_series_values(payload)
+    economic_data: list[ScrapingResult] = _parse_fred_series_values(payload=payload)
     if not economic_data:
         return [
             ScrapingResult(
                 period=None, data_value=None, comment="No FRED series values found."
             )
         ]
-    economic_data = _scale_fred_scraping_results_by_ticker(ticker, economic_data)
+    economic_data = _scale_fred_scraping_results_by_ticker(
+        ticker=ticker, economic_data=economic_data
+    )
     return filter_scraping_results_by_target_period(
-        economic_data, target_period, frequency
+        economic_data=economic_data, target_period=target_period, frequency=frequency
     )
 
 
@@ -437,19 +471,31 @@ def get_data_from_fred(
     """
     if ticker in FRED_GOVERNMENT_BREAKDOWN_RESIDUAL_BY_TICKER:
         return _get_fred_government_breakdown_residual_data(
-            ticker, target_period, frequency
+            ticker=ticker, target_period=target_period, frequency=frequency
         )
     if ticker == FRED_GOVERNMENT_DEBT_TICKER:
-        return _get_fred_government_debt_data(target_period, frequency)
+        return _get_fred_government_debt_data(
+            target_period=target_period, frequency=frequency
+        )
     if ticker == FRED_GROSS_CAPITAL_SHARE_TICKER:
-        return _get_fred_gross_capital_share_data(target_period, frequency)
+        return _get_fred_gross_capital_share_data(
+            target_period=target_period, frequency=frequency
+        )
     if ticker == FRED_HH_SAVING_RATIO_TICKER:
-        return _get_fred_hh_saving_ratio_data(target_period, frequency)
+        return _get_fred_hh_saving_ratio_data(
+            target_period=target_period, frequency=frequency
+        )
     if ticker == FRED_HH_CONSUMPTION_RATIO_TICKER:
-        return _get_fred_hh_consumption_ratio_data(target_period, frequency)
+        return _get_fred_hh_consumption_ratio_data(
+            target_period=target_period, frequency=frequency
+        )
     if ticker == FRED_HH_DEBT_RATIO_TICKER:
-        return _get_fred_hh_debt_ratio_data(target_period, frequency)
-    return _fetch_fred_direct_series_data(ticker, target_period, frequency)
+        return _get_fred_hh_debt_ratio_data(
+            target_period=target_period, frequency=frequency
+        )
+    return _fetch_fred_direct_series_data(
+        ticker=ticker, target_period=target_period, frequency=frequency
+    )
 
 
 # __________________________________________________________
@@ -469,7 +515,9 @@ class _FredReleaseDatesPayload(TypedDict, total=False):
     release_dates: list[_FredReleaseDate]
 
 
-_FRED_RELEASE_DATES_ADAPTER = TypeAdapter(_FredReleaseDatesPayload)
+_FRED_RELEASE_DATES_ADAPTER: TypeAdapter[_FredReleaseDatesPayload] = TypeAdapter[
+    _FredReleaseDatesPayload
+](type=_FredReleaseDatesPayload)
 
 
 class _BisReleaseCalendarEntry(TypedDict, total=False):
@@ -480,7 +528,9 @@ class _BisReleaseCalendarEntry(TypedDict, total=False):
     release_date: str
 
 
-_BIS_RELEASE_CALENDAR_ADAPTER = TypeAdapter(list[_BisReleaseCalendarEntry])
+_BIS_RELEASE_CALENDAR_ADAPTER: TypeAdapter[list[_BisReleaseCalendarEntry]] = (
+    TypeAdapter[list[_BisReleaseCalendarEntry]](type=list[_BisReleaseCalendarEntry])
+)
 
 
 def _get_publication_dates_from_bis_calendar(
@@ -489,8 +539,8 @@ def _get_publication_dates_from_bis_calendar(
     release_type: str | None = None,
 ) -> list[datetime]:
     """Read upcoming BIS statistics calendar dates (date-only, Europe/Zurich)."""
-    response = requests.get(
-        BIS_RELEASE_CALENDAR_API_URL,
+    response: requests.Response = requests.get(
+        url=BIS_RELEASE_CALENDAR_API_URL,
         headers={"Accept": "application/json"},
         timeout=60,
     )
@@ -498,14 +548,15 @@ def _get_publication_dates_from_bis_calendar(
         logger.warning(f"Error scraping BIS release calendar: {response.text}")
         return []
     try:
-        calendar_entries = _BIS_RELEASE_CALENDAR_ADAPTER.validate_python(
-            response.json()
+        calendar_entries: list[_BisReleaseCalendarEntry] = (
+            _BIS_RELEASE_CALENDAR_ADAPTER.validate_python(response.json())
         )
     except (ValueError, ValidationError) as exc:
         logger.warning(f"Invalid BIS release calendar JSON: {exc}")
         return []
 
     publication_datetimes: list[datetime] = []
+    calendar_entry: _BisReleaseCalendarEntry
     for calendar_entry in calendar_entries:
         if calendar_entry.get("category_name") != category_name:
             continue
@@ -514,42 +565,48 @@ def _get_publication_dates_from_bis_calendar(
             and calendar_entry.get("release_type") != release_type
         ):
             continue
-        release_date_label = calendar_entry.get("release_date")
+        release_date_label: str | None = calendar_entry.get("release_date")
         if not release_date_label:
             continue
         try:
-            release_date = datetime.strptime(release_date_label, "%Y/%m/%d").date()
+            release_date: date = datetime.strptime(
+                release_date_label, "%Y/%m/%d"
+            ).date()
         except ValueError:
             continue
         # BIS publishes a calendar day only (no intraday clock) — Zurich midnight.
         publication_datetimes.append(
             convert_local_wall_time_to_utc(
-                release_date.year,
-                release_date.month,
-                release_date.day,
-                0,
-                0,
+                year=release_date.year,
+                month=release_date.month,
+                day=release_date.day,
+                hour=0,
+                minute=0,
                 source_timezone="Europe/Zurich",
             )
         )
     publication_datetimes.sort()
-    return filter_upcoming_publication_dates(publication_datetimes)
+    return filter_upcoming_publication_dates(
+        publication_datetimes=publication_datetimes
+    )
 
 
 def _get_publication_dates_from_bls_eci_schedule() -> list[datetime]:
     """Return upcoming BLS Employment Cost Index slots at the official 08:30 ET."""
-    publication_datetimes = [
+    publication_datetimes: list[datetime] = [
         convert_local_wall_time_to_utc(
-            year,
-            month,
-            day,
-            BLS_ECI_EASTERN_RELEASE_HOUR,
-            BLS_ECI_EASTERN_RELEASE_MINUTE,
+            year=year,
+            month=month,
+            day=day,
+            hour=BLS_ECI_EASTERN_RELEASE_HOUR,
+            minute=BLS_ECI_EASTERN_RELEASE_MINUTE,
             source_timezone="America/New_York",
         )
         for year, month, day in BLS_ECI_EASTERN_RELEASE_DATES
     ]
-    return filter_upcoming_publication_dates(publication_datetimes)
+    return filter_upcoming_publication_dates(
+        publication_datetimes=publication_datetimes
+    )
 
 
 def _get_fred_schedule_fallback_dates(name: str) -> list[datetime]:
@@ -577,8 +634,8 @@ def _get_fred_release_dates_payload_from_api(
     # 'realtime_start=today' is required: without it, 'sort_order=asc' +
     # 'limit' returns the oldest historical dates and long-history releases
     # (e.g. G.17 / release 13) never reach upcoming schedule dates.
-    response = requests.get(
-        FRED_RELEASE_DATES_URL,
+    response: requests.Response = requests.get(
+        url=FRED_RELEASE_DATES_URL,
         params={
             "release_id": release_id,
             "api_key": api_key,
@@ -595,7 +652,10 @@ def _get_fred_release_dates_payload_from_api(
         return None
 
     try:
-        return _FRED_RELEASE_DATES_ADAPTER.validate_python(response.json())
+        release_dates_payload: _FredReleaseDatesPayload = (
+            _FRED_RELEASE_DATES_ADAPTER.validate_python(response.json())
+        )
+        return release_dates_payload
     except (ValueError, ValidationError) as exc:
         logger.warning(f"Invalid FRED release dates JSON: {exc}")
         return None
@@ -607,14 +667,19 @@ def _list_upcoming_fred_release_datetimes_from_payload(
     today: date,
 ) -> list[datetime]:
     """Turn validated FRED release-date schedules into up to two UTC datetimes."""
-    eastern_clock = FRED_RELEASE_EASTERN_TIME_BY_RELEASE_ID.get(release_id)
+    eastern_clock: tuple[int, int] | None = FRED_RELEASE_EASTERN_TIME_BY_RELEASE_ID.get(
+        release_id
+    )
     upcoming: list[datetime] = []
+    release_date_entry: _FredReleaseDate
+    hour: int
+    minute: int
     for release_date_entry in payload.get("release_dates", []):
-        date_label = release_date_entry.get("date")
+        date_label: str | None = release_date_entry.get("date")
         if not date_label:
             continue
         try:
-            release_date = datetime.strptime(date_label, "%Y-%m-%d").date()
+            release_date: date = datetime.strptime(date_label, "%Y-%m-%d").date()
         except ValueError:
             continue
         if release_date < today:
@@ -623,11 +688,11 @@ def _list_upcoming_fred_release_datetimes_from_payload(
             hour, minute = eastern_clock
             upcoming.append(
                 convert_local_wall_time_to_utc(
-                    release_date.year,
-                    release_date.month,
-                    release_date.day,
-                    hour,
-                    minute,
+                    year=release_date.year,
+                    month=release_date.month,
+                    day=release_date.day,
+                    hour=hour,
+                    minute=minute,
                     source_timezone="America/New_York",
                 )
             )
@@ -635,11 +700,11 @@ def _list_upcoming_fred_release_datetimes_from_payload(
             # Date-only FRED calendars: start of US Eastern day (no invented clock).
             upcoming.append(
                 convert_local_wall_time_to_utc(
-                    release_date.year,
-                    release_date.month,
-                    release_date.day,
-                    0,
-                    0,
+                    year=release_date.year,
+                    month=release_date.month,
+                    day=release_date.day,
+                    hour=0,
+                    minute=0,
                     source_timezone="America/New_York",
                 )
             )
@@ -653,12 +718,14 @@ def _list_upcoming_fred_release_datetimes_from_api(
     api_key: str,
 ) -> list[datetime]:
     """Return up to two upcoming FRED release datetimes with Eastern-wall clocks."""
-    today = timezone.now().date()
-    payload = _get_fred_release_dates_payload_from_api(release_id, api_key, today)
+    today: date = timezone.now().date()
+    payload: _FredReleaseDatesPayload | None = _get_fred_release_dates_payload_from_api(
+        release_id=release_id, api_key=api_key, today=today
+    )
     if payload is None:
         return []
     return _list_upcoming_fred_release_datetimes_from_payload(
-        payload, release_id, today
+        payload=payload, release_id=release_id, today=today
     )
 
 
@@ -670,17 +737,19 @@ def get_publication_dates_from_fred(name: str) -> list[datetime]:
     When FRED has no future schedules (BIS / Credit / ECI), fall back to the
     publisher calendar so we still feed a real date and clock.
     """
-    release_id = FRED_RELEASE_ID_BY_TECHNICAL_NAME.get(name)
+    release_id: int | None = FRED_RELEASE_ID_BY_TECHNICAL_NAME.get(name)
     if release_id is None:
         logger.warning(f"No FRED release_id mapping for technical_name: {name}")
         return []
 
-    api_key = (getattr(settings, "FRED_API_KEY", None) or "").strip()
+    api_key: str = (getattr(settings, "FRED_API_KEY", None) or "").strip()
     if not api_key:
         logger.warning("FRED_API_KEY is not configured; skipping FRED schedule.")
-        return _get_fred_schedule_fallback_dates(name)
+        return _get_fred_schedule_fallback_dates(name=name)
 
-    upcoming = _list_upcoming_fred_release_datetimes_from_api(release_id, api_key)
+    upcoming: list[datetime] = _list_upcoming_fred_release_datetimes_from_api(
+        release_id=release_id, api_key=api_key
+    )
     if upcoming:
         return upcoming
-    return _get_fred_schedule_fallback_dates(name)
+    return _get_fred_schedule_fallback_dates(name=name)

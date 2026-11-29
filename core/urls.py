@@ -1,35 +1,21 @@
-"""core URL Configuration
-
-The `urlpatterns` list routes URLs to views. For more information please see:
-    https://docs.djangoproject.com/en/4.1/topics/http/urls/
-Examples:
-Function views
-    1. Add an import:  from my_app import views
-    2. Add a URL to urlpatterns:  path('', views.home, name='home')
-Class-based views
-    1. Add an import:  from other_app.views import Home
-    2. Add a URL to urlpatterns:  path('', Home.as_view(), name='home')
-Including another URLconf
-    1. Import the include() function: from django.urls import include, path
-    2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
-"""
+"""Project URL configuration for admin, domain apps, and API docs."""
 
 from django.contrib import admin
-from django.urls import include, path
+from django.urls import URLPattern, URLResolver, include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
-urlpatterns = [
-    path("admin/", admin.site.urls),
-    path("markets/", include("market_overview.urls")),
-    path("economics/", include("economic_overview.urls")),
-    path("central-banks/", include("central_banks_overview.urls")),
-    path("analysis/", include("market_analysis.urls")),
-    path("", include("data_visualization.urls")),
+urlpatterns: list[URLPattern | URLResolver] = [
+    path(route="admin/", view=admin.site.urls),
+    path(route="markets/", view=include(arg="market_overview.urls")),
+    path(route="economics/", view=include(arg="economic_overview.urls")),
+    path(route="central-banks/", view=include(arg="central_banks_overview.urls")),
+    path(route="analysis/", view=include(arg="market_analysis.urls")),
+    path(route="", view=include(arg="data_visualization.urls")),
     # API Documentation
-    path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
+    path(route="api/schema/", view=SpectacularAPIView.as_view(), name="schema"),
     path(
-        "api/docs/",
-        SpectacularSwaggerView.as_view(url_name="schema"),
+        route="api/docs/",
+        view=SpectacularSwaggerView.as_view(url_name="schema"),
         name="swagger-ui",
     ),
 ]

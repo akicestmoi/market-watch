@@ -1,16 +1,16 @@
 """Shared day-event card types and change formatting for market recap."""
 
-from enum import Enum
+from enum import StrEnum
 from typing import NamedTuple, TypedDict
 
-from data_visualization.services.economic_recap.table_content import (
+from data_visualization.services.economic_recap.table_content.display_values import (
     format_indicator_value,
 )
 from economic_overview.models.common import IndicatorAmountMagnitudeChoices
 from economic_overview.models.economic_indicators import IndicatorDisplayModeChoices
 
 
-class DayEventChangeClass(str, Enum):
+class DayEventChangeClass(StrEnum):
     """CSS modifier for day-event change direction."""
 
     POSITIVE = "is-positive"
@@ -39,7 +39,7 @@ class DayEventsLocationGroup(TypedDict):
     events: list[DayEvent]
 
 
-class _DayEventFormattedChange(NamedTuple):
+class DayEventFormattedChange(NamedTuple):
     """Signed change text and CSS class for a day-event card cell."""
 
     change: str
@@ -53,15 +53,15 @@ def format_day_event_change(
     base_currency: str = "",
     mode: IndicatorDisplayModeChoices | str = IndicatorDisplayModeChoices.RAW,
     amount_magnitude: IndicatorAmountMagnitudeChoices | None = None,
-) -> _DayEventFormattedChange:
+) -> DayEventFormattedChange:
     """Build signed change text and CSS class for a day-event card cell."""
     if change is None:
-        return _DayEventFormattedChange(
+        return DayEventFormattedChange(
             change="",
             change_class=DayEventChangeClass.NONE,
         )
-    formatted_magnitude = format_indicator_value(
-        abs(change),
+    formatted_magnitude: str = format_indicator_value(
+        value=abs(change),
         base_unit=base_unit,
         base_currency=base_currency,
         mode=mode,
@@ -70,16 +70,16 @@ def format_day_event_change(
         amount_magnitude=amount_magnitude,
     )
     if change > 0:
-        return _DayEventFormattedChange(
+        return DayEventFormattedChange(
             change=f"+{formatted_magnitude}",
             change_class=DayEventChangeClass.POSITIVE,
         )
     if change < 0:
-        return _DayEventFormattedChange(
+        return DayEventFormattedChange(
             change=f"-{formatted_magnitude}",
             change_class=DayEventChangeClass.NEGATIVE,
         )
-    return _DayEventFormattedChange(
+    return DayEventFormattedChange(
         change="(unch)",
         change_class=DayEventChangeClass.UNCHANGED,
     )

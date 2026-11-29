@@ -15,7 +15,7 @@ from core.services.calendar import convert_local_wall_time_to_utc
 from economic_overview.models.economic_indicators import (
     EconomicPublicationFrequencyChoices,
 )
-from economic_overview.services.config import (
+from economic_overview.services.config.publication_schedules import (
     BANQUE_DE_FRANCE_EMC_PARIS_RELEASE_HOUR,
     BANQUE_DE_FRANCE_EMC_PARIS_RELEASE_MINUTE,
     BANQUE_DE_FRANCE_EMC_PUBLICATIONS_URL,
@@ -36,17 +36,18 @@ from economic_overview.services.scrapers.common import (
     subtract_scraping_results_by_period,
 )
 
-logger = logging.getLogger(__name__)
+logger: logging.Logger = logging.getLogger(name=__name__)
 
 # __________________________________________________________
 # Values (Banque de France Webstat series)
 # __________________________________________________________
 
-_BANQUE_DE_FRANCE_EMC_DATE_PATTERN = re.compile(
-    r"(\d{1,2})\s+([A-Za-zàâäéèêëïîôùûüç]+)\s+(20\d{2})\s*-\s*Mensuel",
+_BANQUE_DE_FRANCE_EMC_DATE_PATTERN: re.Pattern[str] = re.compile(
+    pattern=r"(\d{1,2})\s+([A-Za-zàâäéèêëïîôùûüç]+)\s+(20\d{2})\s*-\s*Mensuel",
     flags=re.IGNORECASE,
 )
 
+# Usage of dict: keys are Banque de France ticker strings; values are API path segments.
 _BANQUE_DE_FRANCE_SERIES_PATH_BY_TICKER: dict[str, str] = {
     BANQUE_DE_FRANCE_MFG_CAPACITY_UTILISATION_TICKER: (
         f"{BANQUE_DE_FRANCE_MFG_CAPACITY_UTILISATION_DATASET}/"
@@ -66,6 +67,7 @@ _BANQUE_DE_FRANCE_SERIES_PATH_BY_TICKER: dict[str, str] = {
     ),
 }
 
+# Usage of dict: keys are Banque de France ticker strings; values are API frequency codes.
 _BANQUE_DE_FRANCE_FREQUENCY_BY_TICKER: dict[
     str, EconomicPublicationFrequencyChoices
 ] = {
@@ -93,7 +95,7 @@ def _parse_banque_de_france_decimal(
     """Parse French or English decimal strings from Webstat CSV cells."""
     if raw_value is None or (isinstance(raw_value, float) and pd.isna(raw_value)):
         return None
-    text = str(raw_value).strip().replace(",", ".")
+    text: str = str(raw_value).strip().replace(",", ".")
     if not text:
         return None
     try:
@@ -113,30 +115,40 @@ def _parse_banque_de_france_period(
         isinstance(period_label, float) and pd.isna(period_label)
     ):
         return None
-    text = str(period_label).strip()
-    quarterly_match = re.fullmatch(r"(\d{4})-Q([1-4])", text, flags=re.IGNORECASE)
+    text: str = str(period_label).strip()
+    quarterly_match: re.Match[str] | None = re.fullmatch(
+        pattern=r"(\d{4})-Q([1-4])",
+        string=text,
+        flags=re.IGNORECASE,
+    )
     if quarterly_match:
-        year = int(quarterly_match.group(1))
-        quarter = int(quarterly_match.group(2))
-        return date(year, (quarter - 1) * 3 + 1, 1)
+        year: int = int(quarterly_match.group(1))
+        quarter: int = int(quarterly_match.group(2))
+        return date(year=year, month=(quarter - 1) * 3 + 1, day=1)
     for date_format in ("%Y-%m-%d", "%Y-%m"):
         try:
-            parsed = datetime.strptime(text, date_format).date()
+            parsed: date = datetime.strptime(text, date_format).date()
         except ValueError:
             continue
-        return date(parsed.year, parsed.month, 1)
+        return date(year=parsed.year, month=parsed.month, day=1)
     return None
 
 
 def _parse_banque_de_france_webstat_csv(csv_text: str) -> list[ScrapingResult]:
     """Parse a Webstat catalog CSV into newest-first observations."""
-    dataframe = pd.read_csv(StringIO(csv_text), sep=";")
+    dataframe: pd.DataFrame = pd.read_csv(
+        filepath_or_buffer=StringIO(initial_value=csv_text), sep=";"
+    )
     if "time_period" not in dataframe.columns or "obs_value" not in dataframe.columns:
         return []
     economic_data: list[ScrapingResult] = []
     for _, csv_row in dataframe.iterrows():
-        period = _parse_banque_de_france_period(csv_row.get("time_period"))
-        data_value = _parse_banque_de_france_decimal(csv_row.get("obs_value"))
+        period: date | None = _parse_banque_de_france_period(
+            period_label=csv_row.get("time_period")
+        )
+        data_value: float | None = _parse_banque_de_france_decimal(
+            raw_value=csv_row.get("obs_value")
+        )
         if period is None or data_value is None:
             continue
         economic_data.append(
@@ -154,17 +166,19 @@ def _get_banque_de_france_gg_debt_securities_redemptions_data(
     frequency: EconomicPublicationFrequencyChoices,
 ) -> list[ScrapingResult]:
     """Derive principal repayments as gross minus net debt-security issuance."""
-    gross_series = get_data_from_banque_de_france(
-        BANQUE_DE_FRANCE_GG_DEBT_SECURITIES_GROSS_TICKER,
-        target_period,
-        EconomicPublicationFrequencyChoices.QUARTERLY,
+    gross_series: list[ScrapingResult] = get_data_from_banque_de_france(
+        ticker=BANQUE_DE_FRANCE_GG_DEBT_SECURITIES_GROSS_TICKER,
+        target_period=target_period,
+        frequency=EconomicPublicationFrequencyChoices.QUARTERLY,
     )
-    net_series = get_data_from_banque_de_france(
-        BANQUE_DE_FRANCE_GG_DEBT_SECURITIES_NET_TICKER,
-        target_period,
-        EconomicPublicationFrequencyChoices.QUARTERLY,
+    net_series: list[ScrapingResult] = get_data_from_banque_de_france(
+        ticker=BANQUE_DE_FRANCE_GG_DEBT_SECURITIES_NET_TICKER,
+        target_period=target_period,
+        frequency=EconomicPublicationFrequencyChoices.QUARTERLY,
     )
-    redemptions_series = subtract_scraping_results_by_period(gross_series, net_series)
+    redemptions_series: list[ScrapingResult] = subtract_scraping_results_by_period(
+        left_series=gross_series, right_series=net_series
+    )
     if not redemptions_series:
         return [
             ScrapingResult(
@@ -174,7 +188,9 @@ def _get_banque_de_france_gg_debt_securities_redemptions_data(
             )
         ]
     return filter_scraping_results_by_target_period(
-        redemptions_series, target_period, frequency
+        economic_data=redemptions_series,
+        target_period=target_period,
+        frequency=frequency,
     )
 
 
@@ -185,18 +201,20 @@ def _download_banque_de_france_webstat_series(
     frequency: EconomicPublicationFrequencyChoices,
 ) -> list[ScrapingResult]:
     """Download and parse one Banque de France Webstat CSV series."""
-    response = requests.get(
-        f"{BANQUE_DE_FRANCE_WEBSTAT_CSV_URL}/{series_path}",
+    response: requests.Response = requests.get(
+        url=f"{BANQUE_DE_FRANCE_WEBSTAT_CSV_URL}/{series_path}",
         timeout=90,
     )
     if response.status_code >= 400:
         logger.warning(
-            f"Error scraping Banque de France Webstat: {response.text[:500]}"
+            msg=f"Error scraping Banque de France Webstat: {response.text[:500]}",
         )
         return [ScrapingResult(period=None, data_value=None, comment=response.text)]
 
     try:
-        economic_data = _parse_banque_de_france_webstat_csv(response.text)
+        economic_data: list[ScrapingResult] = _parse_banque_de_france_webstat_csv(
+            csv_text=response.text
+        )
     except Exception as exc:
         return [
             ScrapingResult(
@@ -214,7 +232,7 @@ def _download_banque_de_france_webstat_series(
             )
         ]
     return filter_scraping_results_by_target_period(
-        economic_data, target_period, frequency
+        economic_data=economic_data, target_period=target_period, frequency=frequency
     )
 
 
@@ -222,7 +240,9 @@ def _download_banque_de_france_webstat_series(
 def get_data_from_banque_de_france(
     ticker: str,
     target_period: str | None = None,
-    frequency: EconomicPublicationFrequencyChoices = EconomicPublicationFrequencyChoices.MONTHLY,
+    frequency: EconomicPublicationFrequencyChoices = (
+        EconomicPublicationFrequencyChoices.MONTHLY
+    ),
 ) -> list[ScrapingResult]:
     """Get a Banque de France Webstat series by seed ticker.
 
@@ -233,7 +253,9 @@ def get_data_from_banque_de_france(
     - 'SC1.Q.FR.1300.F33000.N.4.Z01.E.Z' general-government debt-security net issuance
     - 'gg_debt_securities_redemptions' gross minus net (principal repayments)
     """
-    expected_frequency = _BANQUE_DE_FRANCE_FREQUENCY_BY_TICKER.get(ticker)
+    expected_frequency: EconomicPublicationFrequencyChoices | None = (
+        _BANQUE_DE_FRANCE_FREQUENCY_BY_TICKER.get(ticker)
+    )
     if expected_frequency is None:
         return [
             ScrapingResult(
@@ -247,16 +269,18 @@ def get_data_from_banque_de_france(
             ScrapingResult(
                 period=None,
                 data_value=None,
-                comment=f"Unsupported frequency for Banque de France scrape: {frequency}",
+                comment=(
+                    f"Unsupported frequency for Banque de France scrape: {frequency}"
+                ),
             )
         ]
 
     if ticker == BANQUE_DE_FRANCE_GG_DEBT_SECURITIES_REDEMPTIONS_TICKER:
         return _get_banque_de_france_gg_debt_securities_redemptions_data(
-            target_period, frequency
+            target_period=target_period, frequency=frequency
         )
 
-    series_path = _BANQUE_DE_FRANCE_SERIES_PATH_BY_TICKER.get(ticker)
+    series_path: str | None = _BANQUE_DE_FRANCE_SERIES_PATH_BY_TICKER.get(ticker)
     if series_path is None:
         return [
             ScrapingResult(
@@ -267,7 +291,10 @@ def get_data_from_banque_de_france(
         ]
 
     return _download_banque_de_france_webstat_series(
-        ticker, series_path, target_period, frequency
+        ticker=ticker,
+        series_path=series_path,
+        target_period=target_period,
+        frequency=frequency,
     )
 
 
@@ -284,45 +311,54 @@ def get_publication_dates_from_banque_de_france(name: str) -> list[datetime]:
     Europe/Paris. General-government debt-security (SC1) series have no dated
     public calendar entry on the stats agenda, so those names return empty.
     """
-    is_emc_survey = name in {
+    is_emc_survey: bool = name in {
         "Monthly Business Survey in Industry",
         "Manufacturing new orders opinion balance",
     }
     if not is_emc_survey:
         logger.warning(
-            "Banque de France publication schedule has no dated calendar for "
-            f"technical_name={name}."
+            msg="Banque de France publication schedule has no dated calendar for "
+            f"technical_name={name}.",
         )
         return []
 
-    response = requests.get(
-        BANQUE_DE_FRANCE_EMC_PUBLICATIONS_URL,
+    response: requests.Response = requests.get(
+        url=BANQUE_DE_FRANCE_EMC_PUBLICATIONS_URL,
         timeout=60,
     )
     if response.status_code >= 400:
         logger.warning(
-            f"Error scraping Banque de France EMC publications: {response.text}"
+            msg=f"Error scraping Banque de France EMC publications: {response.text}",
         )
         return []
 
-    page_text = BeautifulSoup(response.text, "html.parser").get_text(" ", strip=True)
+    page_text: str = BeautifulSoup(
+        markup=response.text, features="html.parser"
+    ).get_text(
+        separator=" ",
+        strip=True,
+    )
     publication_datetimes: list[datetime] = []
-    for match in _BANQUE_DE_FRANCE_EMC_DATE_PATTERN.finditer(page_text):
-        day = int(match.group(1))
-        month_label = match.group(2).lower()
-        year = int(match.group(3))
-        month = BANQUE_DE_FRANCE_FRENCH_MONTH_NUMBER_BY_NAME.get(month_label)
+    for match in _BANQUE_DE_FRANCE_EMC_DATE_PATTERN.finditer(string=page_text):
+        day: int = int(match.group(1))
+        month_label: str = match.group(2).lower()
+        year: int = int(match.group(3))
+        month: int | None = BANQUE_DE_FRANCE_FRENCH_MONTH_NUMBER_BY_NAME.get(
+            month_label
+        )
         if month is None:
             continue
         publication_datetimes.append(
             convert_local_wall_time_to_utc(
-                year,
-                month,
-                day,
-                BANQUE_DE_FRANCE_EMC_PARIS_RELEASE_HOUR,
-                BANQUE_DE_FRANCE_EMC_PARIS_RELEASE_MINUTE,
+                year=year,
+                month=month,
+                day=day,
+                hour=BANQUE_DE_FRANCE_EMC_PARIS_RELEASE_HOUR,
+                minute=BANQUE_DE_FRANCE_EMC_PARIS_RELEASE_MINUTE,
                 source_timezone="Europe/Paris",
             )
         )
     publication_datetimes = sorted(set(publication_datetimes))
-    return filter_upcoming_publication_dates(publication_datetimes)
+    return filter_upcoming_publication_dates(
+        publication_datetimes=publication_datetimes
+    )

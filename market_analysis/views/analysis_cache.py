@@ -11,10 +11,14 @@ from core.open_api.schema import (
     OkOpenApiResponse,
     open_api,
 )
+from core.open_api.serializers import get_serializer_payload
 from core.views import BaseAPIView
 from market_analysis.open_api.request_serializers import GetArticleCacheSerializer
 from market_analysis.open_api.response_serializers import ArticleCacheResponseSerializer
-from market_analysis.services.cache import list_cached_analyses
+from market_analysis.services.cache import (
+    CachedAnalysesListResult,
+    list_cached_analyses,
+)
 
 
 class _GetArticleCacheValidatedData(TypedDict):
@@ -33,18 +37,25 @@ class GetArticleAnalysisCacheView(BaseAPIView):
         description=(
             "Return ArticleAnalysis digests cached in Redis for a reporting date. "
             "Optional source_url fetches a single entry. "
-            "Entries expire after 24 hours and are keyed by article URL + prompt version."
+            "Entries expire after 24 hours and are keyed by article URL "
+            "+ prompt version."
         ),
         request_serializer=GetArticleCacheSerializer,
-        response=OkOpenApiResponse(ArticleCacheResponseSerializer),
-        error_responses=[BadRequestOpenApiResponse("reporting_date is required")],
+        response=OkOpenApiResponse(response_serializer=ArticleCacheResponseSerializer),
+        error_responses=[
+            BadRequestOpenApiResponse(message="reporting_date is required")
+        ],
     )
     def get(self, validated_data: _GetArticleCacheValidatedData) -> Response:
         """List Redis-cached article analyses for a reporting date."""
         reporting_date: date = validated_data["reporting_date"]
         source_url: str | None = validated_data.get("source_url") or None
-        result = list_cached_analyses(
-            reporting_date,
+        result: CachedAnalysesListResult = list_cached_analyses(
+            reporting_date=reporting_date,
             source_url=source_url or None,
         )
-        return Response(ArticleCacheResponseSerializer(result).data)
+        return Response(
+            data=get_serializer_payload(
+                serializer=ArticleCacheResponseSerializer(instance=result)
+            ),
+        )

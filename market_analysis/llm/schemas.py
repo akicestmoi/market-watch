@@ -1,11 +1,11 @@
 """Pydantic schemas for LLM structured outputs (article analysis, recap, chat)."""
 
-from enum import Enum
+from enum import StrEnum
 
 from pydantic import BaseModel, Field
 
 
-class EventType(str, Enum):
+class EventType(StrEnum):
     """High-level category of a news event."""
 
     EARNINGS = "EARNINGS"
@@ -24,7 +24,7 @@ class EventType(str, Enum):
     OTHER = "OTHER"
 
 
-class Sentiment(str, Enum):
+class Sentiment(StrEnum):
     """Coarse sentiment of the article toward markets and events."""
 
     BULLISH = "BULLISH"
@@ -48,7 +48,7 @@ class ArticleAnalysisOutput(BaseModel):
 
     title: str = Field(..., max_length=500)
     summary: str = Field(..., max_length=2000)
-    event_types: list[EventType] = Field(default_factory=list, max_length=10)
+    event_types: list[EventType] = Field(default_factory=list[EventType], max_length=10)
     companies: list[str] = Field(
         default_factory=list,
         max_length=20,
@@ -73,7 +73,8 @@ class DailyRecapOutput(BaseModel):
         max_length=300,
         description=(
             "Format: 'Day Month Year: one-liner', e.g. "
-            "'23 October 2026: Oil-led risk-off as higher energy costs weigh on equities'."
+            "'23 October 2026: Oil-led risk-off as higher energy costs "
+            "'weigh on equities'."
         ),
     )
     main_summary: str = Field(
@@ -124,7 +125,9 @@ class ChatAnswerOutput(BaseModel):
     """LLM shape for a chat reply."""
 
     answer: str = Field(..., max_length=8000)
-    citations: list[_EvidenceItem] = Field(default_factory=list, max_length=15)
+    citations: list[_EvidenceItem] = Field(
+        default_factory=list[_EvidenceItem], max_length=15
+    )
     missing_information: list[str] = Field(default_factory=list, max_length=10)
     uncertainties: list[str] = Field(default_factory=list, max_length=10)
     proposed_recap_title: str | None = Field(
@@ -168,7 +171,8 @@ class ChatAnswerOutput(BaseModel):
         default=None,
         max_length=8000,
         description=(
-            "Prompt for the user to paste into Cursor Agent to edit market-analysis.md. "
+            "Prompt for the user to paste into Cursor Agent to edit "
+            "market-analysis.md. "
             "Only after a recap update was agreed or ordered."
         ),
     )

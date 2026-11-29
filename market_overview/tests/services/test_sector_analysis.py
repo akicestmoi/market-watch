@@ -1,7 +1,7 @@
 """Tests for sector-analysis catalog aggregation and ingestion."""
 
 from datetime import date
-from unittest.mock import Mock, mock_open, patch
+from unittest.mock import MagicMock, Mock, mock_open, patch
 
 from django.test import TestCase
 
@@ -11,9 +11,12 @@ from market_overview.models.sector_analysis import (
     SingleNameModel,
 )
 from market_overview.services.sector_analysis import (
+    SectorAnalysisIngestionResult,
     SingleNameCatalogEntry,
+    SubsectorTopMover,
     _aggregate_subsector_day_moves,
     _SingleNameDayInput,
+    _SubsectorDayAggregate,
     ingest_equity_index_subsector_daily_moves,
     ingest_equity_index_subsector_daily_moves_for_date_range,
     list_single_name_catalog_entries,
@@ -24,13 +27,13 @@ from market_overview.services.sector_analysis import (
 class TestAggregateSubsectorDayMoves(TestCase):
     """Test cases for '_aggregate_subsector_day_moves'."""
 
-    def test_aggregate_subsector_day_moves(self):
+    def test_aggregate_subsector_day_moves(self) -> None:
         """
         GIVEN two names in one subsector and one name in another
         WHEN '_aggregate_subsector_day_moves' is called
         THEN weight, return, contribution, and top movers match the formulas
         """
-        day_inputs = [
+        day_inputs: list[_SingleNameDayInput] = [
             _SingleNameDayInput(
                 company="Soft A",
                 ticker="SA",
@@ -57,67 +60,69 @@ class TestAggregateSubsectorDayMoves(TestCase):
             ),
         ]
 
-        result = _aggregate_subsector_day_moves(day_inputs)
+        result: list[_SubsectorDayAggregate] = _aggregate_subsector_day_moves(
+            day_inputs=day_inputs
+        )
 
         assert [
-            {
-                "sector": item.sector,
-                "subsector": item.subsector,
-                "weight": round(item.weight, 6),
-                "daily_return": round(item.daily_return, 6),
-                "contribution": round(item.contribution, 6),
-                "top_movers": [
-                    {
-                        "company": mover["company"],
-                        "ticker": mover["ticker"],
-                        "weight": round(mover["weight"], 6),
-                        "daily_return": round(mover["daily_return"], 6),
-                        "contribution": round(mover["contribution"], 6),
-                    }
+            _SubsectorDayAggregate(
+                sector=item.sector,
+                subsector=item.subsector,
+                weight=round(number=item.weight, ndigits=6),
+                daily_return=round(number=item.daily_return, ndigits=6),
+                contribution=round(number=item.contribution, ndigits=6),
+                top_movers=[
+                    SubsectorTopMover(
+                        company=mover["company"],
+                        ticker=mover["ticker"],
+                        weight=round(number=mover["weight"], ndigits=6),
+                        daily_return=round(number=mover["daily_return"], ndigits=6),
+                        contribution=round(number=mover["contribution"], ndigits=6),
+                    )
                     for mover in item.top_movers
                 ],
-            }
+            )
             for item in result
         ] == [
-            {
-                "sector": "Financials",
-                "subsector": "Banks",
-                "weight": 20.0,
-                "daily_return": 1.5,
-                "contribution": 0.3,
-                "top_movers": [
-                    {
-                        "company": "Bank A",
-                        "ticker": "BA",
-                        "weight": 20.0,
-                        "daily_return": 1.5,
-                        "contribution": 0.3,
-                    }
+            _SubsectorDayAggregate(
+                sector="Financials",
+                subsector="Banks",
+                weight=20.0,
+                daily_return=1.5,
+                contribution=0.3,
+                top_movers=[
+                    SubsectorTopMover(
+                        company="Bank A",
+                        ticker="BA",
+                        weight=20.0,
+                        daily_return=1.5,
+                        contribution=0.3,
+                    )
                 ],
-            },
-            {
-                "sector": "Technology",
-                "subsector": "Software",
-                "weight": 40.0,
-                "daily_return": -0.25,
-                "contribution": -0.1,
-                "top_movers": [
-                    {
-                        "company": "Soft B",
-                        "ticker": "SB",
-                        "weight": 30.0,
-                        "daily_return": -1.0,
-                        "contribution": -0.3,
-                    },
-                    {
-                        "company": "Soft A",
-                        "ticker": "SA",
-                        "weight": 10.0,
-                        "daily_return": 2.0,
-                        "contribution": 0.2,
-                    },
+            ),
+            _SubsectorDayAggregate(
+                sector="Technology",
+                subsector="Software",
+                weight=40.0,
+                daily_return=-0.25,
+                contribution=-0.1,
+                top_movers=[
+                    SubsectorTopMover(
+                        company="Soft B",
+                        ticker="SB",
+                        weight=30.0,
+                        daily_return=-1.0,
+                        contribution=-0.3,
+                    ),
+                    SubsectorTopMover(
+                        company="Soft A",
+                        ticker="SA",
+                        weight=10.0,
+                        daily_return=2.0,
+                        contribution=0.2,
+                    ),
                 ],
-            },
+            ),
         ]
 
 
@@ -125,18 +130,21 @@ class TestIngestEquityIndexSubsectorDailyMoves(TestCase):
     """Test cases for 'ingest_equity_index_subsector_daily_moves'."""
 
     @patch(
-        "market_overview.services.sector_analysis.get_yahoo_finance_daily_returns_for_date_range"
+        target="market_overview.services.sector_analysis.get_yahoo_finance_daily_returns_for_date_range"
     )
     @patch(
-        "market_overview.services.sector_analysis.WEIGHT_SCRAP_MAP", new_callable=dict
+        target="market_overview.services.sector_analysis.WEIGHT_SCRAP_MAP",
+        new_callable=dict,
     )
-    @patch("market_overview.services.sector_analysis.list_single_name_catalog_entries")
+    @patch(
+        target="market_overview.services.sector_analysis.list_single_name_catalog_entries"
+    )
     def test_ingest_equity_index_subsector_daily_moves(
         self,
-        mock_list_catalog,
-        mock_weight_scrap_map,
-        mock_returns,
-    ):
+        mock_list_catalog: MagicMock,
+        mock_weight_scrap_map: MagicMock,
+        mock_returns: MagicMock,
+    ) -> None:
         """
         GIVEN catalog names with weights and Yahoo returns
         WHEN ingest_equity_index_subsector_daily_moves runs for SPX
@@ -165,24 +173,28 @@ class TestIngestEquityIndexSubsectorDailyMoves(TestCase):
                 equity_index=EquityIndexChoices.SPX,
             ),
         ]
-        weight_scraper = Mock()
+        weight_scraper: Mock = Mock()
         weight_scraper.return_value = {"AAPL": 8.0, "NR": 1.0}
         mock_weight_scrap_map[EquityIndexChoices.SPX] = weight_scraper
-        mock_returns.return_value = {date(2026, 11, 18): {"AAPL": 1.25}}
+        mock_returns.return_value = {date(year=2026, month=11, day=18): {"AAPL": 1.25}}
 
-        result = ingest_equity_index_subsector_daily_moves(
-            EquityIndexChoices.SPX,
-            date(2026, 11, 18),
+        result: SectorAnalysisIngestionResult = (
+            ingest_equity_index_subsector_daily_moves(
+                equity_index=EquityIndexChoices.SPX,
+                target_date=date(year=2026, month=11, day=18),
+            )
         )
 
-        assert result == {
-            "date": "2026-11-18",
-            "equity_index": "SPX",
-            "subsectors_upserted": 1,
-            "names_missing_weight": ["MISS"],
-            "names_missing_return": ["NR"],
-        }
-        stored = list(IndexSubsectorDailyMoveModel.objects.all())
+        assert result == SectorAnalysisIngestionResult(
+            date="2026-11-18",
+            equity_index=EquityIndexChoices.SPX,
+            subsectors_upserted=1,
+            names_missing_weight=["MISS"],
+            names_missing_return=["NR"],
+        )
+        stored: list[IndexSubsectorDailyMoveModel] = list(
+            IndexSubsectorDailyMoveModel.objects.all()
+        )
         assert [
             (
                 row.equity_index,
@@ -205,30 +217,33 @@ class TestIngestEquityIndexSubsectorDailyMoves(TestCase):
                 1.25,
                 0.1,
                 [
-                    {
-                        "company": "Apple",
-                        "ticker": "AAPL",
-                        "weight": 8.0,
-                        "daily_return": 1.25,
-                        "contribution": 0.1,
-                    }
+                    SubsectorTopMover(
+                        company="Apple",
+                        ticker="AAPL",
+                        weight=8.0,
+                        daily_return=1.25,
+                        contribution=0.1,
+                    )
                 ],
             )
         ]
 
     @patch(
-        "market_overview.services.sector_analysis.get_yahoo_finance_daily_returns_for_date_range"
+        target="market_overview.services.sector_analysis.get_yahoo_finance_daily_returns_for_date_range"
     )
     @patch(
-        "market_overview.services.sector_analysis.WEIGHT_SCRAP_MAP", new_callable=dict
+        target="market_overview.services.sector_analysis.WEIGHT_SCRAP_MAP",
+        new_callable=dict,
     )
-    @patch("market_overview.services.sector_analysis.list_single_name_catalog_entries")
+    @patch(
+        target="market_overview.services.sector_analysis.list_single_name_catalog_entries"
+    )
     def test_ingest_equity_index_subsector_daily_moves_for_date_range(
         self,
-        mock_list_catalog,
-        mock_weight_scrap_map,
-        mock_returns,
-    ):
+        mock_list_catalog: MagicMock,
+        mock_weight_scrap_map: MagicMock,
+        mock_returns: MagicMock,
+    ) -> None:
         """
         GIVEN Yahoo returns for two trading days
         WHEN ingest_equity_index_subsector_daily_moves_for_date_range runs
@@ -243,35 +258,37 @@ class TestIngestEquityIndexSubsectorDailyMoves(TestCase):
                 equity_index=EquityIndexChoices.SPX,
             ),
         ]
-        weight_scraper = Mock()
+        weight_scraper: Mock = Mock()
         weight_scraper.return_value = {"AAPL": 8.0}
         mock_weight_scrap_map[EquityIndexChoices.SPX] = weight_scraper
         mock_returns.return_value = {
-            date(2026, 11, 17): {"AAPL": 1.0},
-            date(2026, 11, 18): {"AAPL": 2.0},
+            date(year=2026, month=11, day=17): {"AAPL": 1.0},
+            date(year=2026, month=11, day=18): {"AAPL": 2.0},
         }
 
-        result = ingest_equity_index_subsector_daily_moves_for_date_range(
-            EquityIndexChoices.SPX,
-            date(2026, 11, 17),
-            date(2026, 11, 18),
+        result: list[SectorAnalysisIngestionResult] = (
+            ingest_equity_index_subsector_daily_moves_for_date_range(
+                equity_index=EquityIndexChoices.SPX,
+                start_date=date(year=2026, month=11, day=17),
+                end_date=date(year=2026, month=11, day=18),
+            )
         )
 
         assert result == [
-            {
-                "date": "2026-11-17",
-                "equity_index": "SPX",
-                "subsectors_upserted": 1,
-                "names_missing_weight": [],
-                "names_missing_return": [],
-            },
-            {
-                "date": "2026-11-18",
-                "equity_index": "SPX",
-                "subsectors_upserted": 1,
-                "names_missing_weight": [],
-                "names_missing_return": [],
-            },
+            SectorAnalysisIngestionResult(
+                date="2026-11-17",
+                equity_index=EquityIndexChoices.SPX,
+                subsectors_upserted=1,
+                names_missing_weight=[],
+                names_missing_return=[],
+            ),
+            SectorAnalysisIngestionResult(
+                date="2026-11-18",
+                equity_index=EquityIndexChoices.SPX,
+                subsectors_upserted=1,
+                names_missing_weight=[],
+                names_missing_return=[],
+            ),
         ]
         assert IndexSubsectorDailyMoveModel.objects.count() == 2
 
@@ -279,9 +296,14 @@ class TestIngestEquityIndexSubsectorDailyMoves(TestCase):
 class TestSingleNameCatalog(TestCase):
     """Test cases for the Postgres single-name catalog."""
 
-    @patch("market_overview.services.sector_analysis.open", new_callable=mock_open)
-    @patch("market_overview.services.sector_analysis.json.load")
-    def test_seed_single_name_catalog_from_json(self, mock_json_load, _mock_open):
+    @patch(
+        target="market_overview.services.sector_analysis.open",
+        new_callable=mock_open,
+    )
+    @patch(target="market_overview.services.sector_analysis.json.load")
+    def test_seed_single_name_catalog_from_json(
+        self, mock_json_load: MagicMock, _mock_open: MagicMock
+    ) -> None:
         """
         GIVEN a valid single_names.json payload
         WHEN seed_single_name_catalog_from_json runs
@@ -304,7 +326,7 @@ class TestSingleNameCatalog(TestCase):
             },
         ]
 
-        catalog_entry_count = seed_single_name_catalog_from_json()
+        catalog_entry_count: int = seed_single_name_catalog_from_json()
 
         assert catalog_entry_count == 2
         assert list(
@@ -312,23 +334,23 @@ class TestSingleNameCatalog(TestCase):
                 "company", "ticker", "sector", "subsector", "equity_index"
             )
         ) == [
-            {
-                "company": "Accor SA",
-                "ticker": "AC.PA",
-                "sector": "Consumer Discretionary",
-                "subsector": "Hotels",
-                "equity_index": "CAC40",
-            },
-            {
-                "company": "Apple",
-                "ticker": "AAPL",
-                "sector": "Information Technology",
-                "subsector": "Technology Hardware",
-                "equity_index": "SPX",
-            },
+            SingleNameCatalogEntry(
+                company="Accor SA",
+                ticker="AC.PA",
+                sector="Consumer Discretionary",
+                subsector="Hotels",
+                equity_index=EquityIndexChoices.CAC40,
+            ),
+            SingleNameCatalogEntry(
+                company="Apple",
+                ticker="AAPL",
+                sector="Information Technology",
+                subsector="Technology Hardware",
+                equity_index=EquityIndexChoices.SPX,
+            ),
         ]
 
-    def test_list_single_name_catalog_entries_from_database(self):
+    def test_list_single_name_catalog_entries_from_database(self) -> None:
         """
         GIVEN catalog rows stored in Postgres
         WHEN list_single_name_catalog_entries is filtered to SPX
@@ -349,7 +371,9 @@ class TestSingleNameCatalog(TestCase):
             equity_index=EquityIndexChoices.CAC40,
         )
 
-        catalog_entries = list_single_name_catalog_entries(EquityIndexChoices.SPX)
+        catalog_entries: list[SingleNameCatalogEntry] = (
+            list_single_name_catalog_entries(equity_index=EquityIndexChoices.SPX)
+        )
 
         assert catalog_entries == [
             SingleNameCatalogEntry(
@@ -361,12 +385,12 @@ class TestSingleNameCatalog(TestCase):
             )
         ]
 
-    def test_list_single_name_catalog_entries_empty_raises(self):
+    def test_list_single_name_catalog_entries_empty_raises(self) -> None:
         """
         GIVEN an empty single-name catalog table
         WHEN list_single_name_catalog_entries is called
         THEN a ValueError asks to seed the catalog first
         """
-        with self.assertRaises(ValueError) as raised:
+        with self.assertRaises(expected_exception=ValueError) as raised:
             list_single_name_catalog_entries()
         assert "generate-base-catalog" in str(raised.exception)

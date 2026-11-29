@@ -1,15 +1,14 @@
 """Shared TypedDicts and helpers for news article scrapers."""
 
 import logging
-from collections.abc import Callable
-from datetime import date
-from typing import TypedDict
+from datetime import date, datetime
+from typing import Protocol, TypedDict
 
 import requests
-from bs4 import BeautifulSoup, Tag
-from curl_cffi import requests as curl_requests
+from bs4 import BeautifulSoup, NavigableString, Tag
+lazy from curl_cffi import requests as curl_requests
 
-from core.services.scraping import parse_datetime
+from core.services.scraping import parse_datetime, select_one_tag, select_tags
 from market_analysis.models import ArticleRegionChoices, NewsSourceChoices
 from market_analysis.services.config import (
     HTTP_REQUEST_TIMEOUT_SECONDS,
@@ -17,10 +16,9 @@ from market_analysis.services.config import (
     MARKET_WRAP_TITLE_EXCLUDE_CUES,
 )
 
-logger = logging.getLogger(__name__)
-
-_STRIP_TAGS = ("script", "style", "noscript", "svg", "iframe")
-_STRIP_SELECTORS = (
+logger: logging.Logger = logging.getLogger(name=__name__)
+_STRIP_TAGS: tuple[str, ...] = ("script", "style", "noscript", "svg", "iframe")
+_STRIP_SELECTORS: tuple[str, ...] = (
     "nav",
     "header",
     "footer",
@@ -32,7 +30,7 @@ _STRIP_SELECTORS = (
 
 # Prefer explicit article-body containers before a generic '<article>' (TBS and
 # similar pages put related-story cards in '<article>' ahead of the main body).
-_MAIN_TEXT_SELECTORS = (
+_MAIN_TEXT_SELECTORS: tuple[str, ...] = (
     ".article-body",
     ".article-main",
     "[itemprop='articleBody']",
@@ -56,6 +54,41 @@ class ScrapingResult(TypedDict):
     title: str | None
     content: str | None
     comment: str | None
+
+
+class _ScrapRegionCloseCallable(Protocol):
+    """Listing close scraper invoked with keyword arguments."""
+
+    def __call__(
+        self,
+        *,
+        reporting_date: date,
+        close_cues: list[str],
+        region_label: str,
+    ) -> ScrapingResult:
+        """Scrape one regional market close for 'reporting_date'."""
+        ...
+
+
+class _ParseListingCardCallable(Protocol):
+    """Listing-page parser invoked with keyword arguments."""
+
+    def __call__(
+        self,
+        *,
+        html: str,
+        reporting_date: date,
+    ) -> ArticleLink | None:
+        """Return the first matching article link from listing HTML."""
+        ...
+
+
+class _ExtractArticleText(Protocol):
+    """Article HTML body extractor invoked with one HTML string."""
+
+    def __call__(self, html: str) -> str:
+        """Return readable article text from article HTML."""
+        ...
 
 
 class TaggedScrapingResult(TypedDict):
@@ -85,41 +118,38 @@ def tag_scraping_result(
 def _does_title_match_any_cue(title: str, cues: list[str]) -> bool:
     """Return True when normalized 'title' contains any cue substring."""
     # Collapse whitespace and lowercase a title for cue matching.
-    normalized_title = " ".join(title.lower().split())
+    normalized_title: str = " ".join(title.lower().split())
     return any(cue in normalized_title for cue in cues)
 
 
 def does_title_look_like_market_wrap(title: str, close_cues: list[str]) -> bool:
     """Return True when title matches close cues and is not an open/preview."""
-    if _does_title_match_any_cue(title, MARKET_WRAP_TITLE_EXCLUDE_CUES):
+    if _does_title_match_any_cue(title=title, cues=MARKET_WRAP_TITLE_EXCLUDE_CUES):
         return False
-    return _does_title_match_any_cue(title, close_cues)
+    return _does_title_match_any_cue(title=title, cues=close_cues)
 
 
 def parse_article_published_date(html: str) -> date | None:
     """Parse 'article:published_time' (or 'time[datetime]') from article HTML."""
-    soup = BeautifulSoup(html, "lxml")
-    for meta in soup.select(
-        'meta[property="article:published_time"], '
+    soup: BeautifulSoup = BeautifulSoup(markup=html, features="lxml")
+    for meta in select_tags(
+        root=soup,
+        selector='meta[property="article:published_time"], '
         'meta[property="og:article:published_time"], '
         'meta[name="date"], '
-        'meta[name="pubdate"]'
+        'meta[name="pubdate"]',
     ):
-        if not isinstance(meta, Tag):
-            continue
-        content = meta.get("content")
+        content: str | list[str] | None = meta.get("content")
         if not isinstance(content, str):
             continue
-        published_datetime = parse_datetime(content)
+        published_datetime: datetime | None = parse_datetime(value=content)
         if published_datetime is not None:
             return published_datetime.date()
-    for time_el in soup.select("time[datetime]"):
-        if not isinstance(time_el, Tag):
-            continue
-        datetime_attr = time_el.get("datetime")
+    for time_el in select_tags(root=soup, selector="time[datetime]"):
+        datetime_attr: str | list[str] | None = time_el.get("datetime")
         if not isinstance(datetime_attr, str):
             continue
-        published_datetime = parse_datetime(datetime_attr)
+        published_datetime = parse_datetime(value=datetime_attr)
         if published_datetime is not None:
             return published_datetime.date()
     return None
@@ -132,32 +162,29 @@ def _does_class_name_contain_article(
     if class_name is None:
         return False
     if isinstance(class_name, list):
-        return any(
-            isinstance(token, str) and "article" in token.lower()
-            for token in class_name
-        )
+        return any("article" in token.lower() for token in class_name)
     return "article" in class_name.lower()
 
 
 def extract_main_text(html: str) -> str:
     """Extract readable article text with BeautifulSoup."""
-    soup = BeautifulSoup(html, "lxml")
-    for tag in soup(_STRIP_TAGS):
-        if isinstance(tag, Tag):
-            tag.decompose()
+    soup: BeautifulSoup = BeautifulSoup(markup=html, features="lxml")
+    for tag in soup(name=_STRIP_TAGS):
+        tag.decompose()
     for selector in _STRIP_SELECTORS:
-        for tag in soup.select(selector):
-            if isinstance(tag, Tag):
-                tag.decompose()
+        for tag in select_tags(root=soup, selector=selector):
+            tag.decompose()
 
     root_candidate: Tag | None = None
     for selector in _MAIN_TEXT_SELECTORS:
-        found = soup.select_one(selector)
-        if isinstance(found, Tag):
+        found: Tag | None = select_one_tag(root=soup, selector=selector)
+        if found is not None:
             root_candidate = found
             break
     if root_candidate is None:
-        found_by_class = soup.find(class_=_does_class_name_contain_article)
+        found_by_class: Tag | NavigableString | None = soup.find(
+            class_=_does_class_name_contain_article
+        )
         if isinstance(found_by_class, Tag):
             root_candidate = found_by_class
         elif isinstance(soup.body, Tag):
@@ -165,8 +192,8 @@ def extract_main_text(html: str) -> str:
         else:
             root_candidate = soup
 
-    text = root_candidate.get_text("\n", strip=True)
-    lines = [ln for ln in (line.strip() for line in text.splitlines()) if ln]
+    text: str = root_candidate.get_text(separator="\n", strip=True)
+    lines: list[str] = [ln for ln in (line.strip() for line in text.splitlines()) if ln]
     return "\n".join(lines).strip()
 
 
@@ -177,21 +204,23 @@ def get_article_matching_published_date(
     """Fetch candidate pages (curl/chrome) until published date matches."""
     for candidate in candidates:
         try:
-            article_response = curl_requests.get(
-                candidate["url"],
+            article_response: curl_requests.Response = curl_requests.get(
+                url=candidate["url"],
                 impersonate="chrome",
                 timeout=HTTP_REQUEST_TIMEOUT_SECONDS,
             )
             article_response.raise_for_status()
         except Exception:
             continue
-        published_date = parse_article_published_date(article_response.text)
+        published_date: date | None = parse_article_published_date(
+            html=article_response.text
+        )
         if published_date != reporting_date:
             continue
         return ScrapingResult(
             url=candidate["url"],
             title=(candidate.get("title") or "")[:500],
-            content=extract_main_text(article_response.text),
+            content=extract_main_text(html=article_response.text),
             comment=None,
         )
     return None
@@ -201,13 +230,13 @@ def scrap_tagged_region_closes(
     source: NewsSourceChoices,
     reporting_date: date,
     region: ArticleRegionChoices | None,
-    scrap_region_close: Callable[[date, list[str], str], ScrapingResult],
+    scrap_region_close: _ScrapRegionCloseCallable,
 ) -> list[TaggedScrapingResult]:
     """Scrape close wraps for 'source' regions and tag each result.
 
     When 'region' is set, only that region's close wrap is scraped.
     """
-    targets = [
+    targets: list[tuple[ArticleRegionChoices, list[str]]] = [
         (article_region, close_cues)
         for (cue_source, article_region), close_cues in (
             MARKET_CLOSE_TITLE_CUES_BY_SOURCE_REGION.items()
@@ -216,13 +245,15 @@ def scrap_tagged_region_closes(
     ]
     tagged_results: list[TaggedScrapingResult] = []
     for article_region, close_cues in targets:
-        scraping_result = scrap_region_close(
-            reporting_date,
-            close_cues,
-            article_region.value,
+        scraping_result: ScrapingResult = scrap_region_close(
+            reporting_date=reporting_date,
+            close_cues=close_cues,
+            region_label=article_region.value,
         )
         tagged_results.append(
-            tag_scraping_result(scraping_result, regions=[article_region])
+            tag_scraping_result(
+                scraping_result=scraping_result, regions=[article_region]
+            )
         )
     return tagged_results
 
@@ -230,25 +261,27 @@ def scrap_tagged_region_closes(
 def scrap_article_from_listing(
     listing_url: str,
     reporting_date: date,
-    parse_listing_card: Callable[[str, date], ArticleLink | None],
+    parse_listing_card: _ParseListingCardCallable,
     source_label: str,
     *,
-    extract_article_text: Callable[[str], str] | None = None,
+    extract_article_text: _ExtractArticleText | None = None,
 ) -> ScrapingResult:
     """Scrape one article discovered from a listing page for 'reporting_date'.
 
     Uses 'requests' (not curl_cffi). Pass 'extract_article_text' when the source
     needs a custom body extractor; defaults to 'extract_main_text'.
     """
-    extract_body = (
+    extract_body: _ExtractArticleText = (
         extract_article_text if extract_article_text is not None else extract_main_text
     )
     try:
-        article_listing_response = requests.get(
-            listing_url, timeout=HTTP_REQUEST_TIMEOUT_SECONDS
+        article_listing_response: requests.Response = requests.get(
+            url=listing_url, timeout=HTTP_REQUEST_TIMEOUT_SECONDS
         )
         article_listing_response.raise_for_status()
-        article_link = parse_listing_card(article_listing_response.text, reporting_date)
+        article_link: ArticleLink | None = parse_listing_card(
+            html=article_listing_response.text, reporting_date=reporting_date
+        )
         if article_link is None:
             return ScrapingResult(
                 url=None,
@@ -259,8 +292,8 @@ def scrap_article_from_listing(
                     f"{reporting_date.isoformat()} on {listing_url}"
                 ),
             )
-        article_response = requests.get(
-            article_link["url"], timeout=HTTP_REQUEST_TIMEOUT_SECONDS
+        article_response: requests.Response = requests.get(
+            url=article_link["url"], timeout=HTTP_REQUEST_TIMEOUT_SECONDS
         )
         article_response.raise_for_status()
         return ScrapingResult(

@@ -5,11 +5,12 @@ from datetime import date
 from central_banks_overview.services.central_banks_data import (
     get_decision_day_key_rates,
 )
-from data_visualization.services.economic_recap.table_content import (
+from data_visualization.services.economic_recap.table_content.display_values import (
     format_indicator_value,
 )
 from data_visualization.services.market_recap.common import (
     DayEvent,
+    DayEventFormattedChange,
     format_day_event_change,
 )
 from economic_overview.models.common import IndicatorBaseUnitChoices
@@ -23,12 +24,14 @@ def get_day_central_bank_events(event_date: date) -> list[DayEvent]:
     instead of a generic 'Rates Decision' label.
     """
     day_events: list[DayEvent] = []
-    for decision_day_key_rate in get_decision_day_key_rates(event_date):
-        location_label = str(
-            LocationChoices(decision_day_key_rate["central_bank"].get_location()).label
+    for decision_day_key_rate in get_decision_day_key_rates(event_date=event_date):
+        location_label: str = str(
+            LocationChoices(
+                value=decision_day_key_rate["central_bank"].get_location()
+            ).label
         )
-        formatted_value_change = format_day_event_change(
-            decision_day_key_rate["change_value"],
+        formatted_value_change: DayEventFormattedChange = format_day_event_change(
+            change=decision_day_key_rate["change_value"],
             base_unit=IndicatorBaseUnitChoices.PERCENT,
         )
         day_events.append(
@@ -37,13 +40,13 @@ def get_day_central_bank_events(event_date: date) -> list[DayEvent]:
                 location=location_label,
                 mode="",
                 value=format_indicator_value(
-                    decision_day_key_rate["current_value"],
+                    value=decision_day_key_rate["current_value"],
                     base_unit=IndicatorBaseUnitChoices.PERCENT,
                     include_unit_label=True,
                     digits=2,
                 ),
                 previous=format_indicator_value(
-                    decision_day_key_rate["previous_value"],
+                    value=decision_day_key_rate["previous_value"],
                     base_unit=IndicatorBaseUnitChoices.PERCENT,
                     include_unit_label=True,
                     digits=2,

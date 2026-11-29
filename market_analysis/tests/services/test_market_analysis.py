@@ -1,7 +1,7 @@
 """Tests for market_analysis (pipeline skip / run)."""
 
 from datetime import date
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
 
@@ -33,17 +33,21 @@ class RunDailyAnalysisPipelineTests(TestCase):
     """Tests for run_daily_analysis_pipeline skip and lock behavior."""
 
     @patch(
-        "market_analysis.services.market_analysis.article_extraction.extract_all_articles"
+        target="market_analysis.services.market_analysis.article_extraction.extract_all_articles"
     )
-    def test_skips_without_extracting_when_recap_exists(self, mock_extract):
+    def test_skips_without_extracting_when_recap_exists(
+        self, mock_extract: MagicMock
+    ) -> None:
         """
         GIVEN a DailyRecap already exists for the reporting date
         WHEN run_daily_analysis_pipeline is called without force
         THEN the pipeline is skipped and extraction is not called
         """
-        day = date(2025, 12, 12)
-        _make_recap(day)
-        result = run_daily_analysis_pipeline(day, force=False)
+        day: date = date(year=2025, month=12, day=12)
+        _make_recap(day=day)
+        result: MarketAnalysisResult = run_daily_analysis_pipeline(
+            reporting_date=day, force=False
+        )
         assert result == MarketAnalysisResult(
             status="skipped",
             reason="Daily recap already exists",
@@ -52,24 +56,24 @@ class RunDailyAnalysisPipelineTests(TestCase):
         mock_extract.assert_not_called()
 
     @patch(
-        "market_analysis.services.market_analysis.llm_market_recap.generate_daily_recap"
+        target="market_analysis.services.market_analysis.daily_recap.generate_daily_recap"
     )
     @patch(
-        "market_analysis.services.market_analysis.llm_market_recap.analyze_extracted_articles"
+        target="market_analysis.services.market_analysis.article_analysis.analyze_extracted_articles"
     )
     @patch(
-        "market_analysis.services.market_analysis.article_extraction.extract_all_articles"
+        target="market_analysis.services.market_analysis.article_extraction.extract_all_articles"
     )
     def test_force_runs_when_recap_exists(
-        self, mock_extract, mock_analyze, mock_generate
-    ):
+        self, mock_extract: MagicMock, mock_analyze: MagicMock, mock_generate: MagicMock
+    ) -> None:
         """
         GIVEN a DailyRecap already exists for the reporting date
         WHEN run_daily_analysis_pipeline is called with force=True
         THEN the pipeline runs and extraction is called
         """
-        day = date(2025, 12, 12)
-        _make_recap(day)
+        day: date = date(year=2025, month=12, day=12)
+        _make_recap(day=day)
         mock_extract.return_value = {
             "articles": [],
             "sources": [],
@@ -82,9 +86,11 @@ class RunDailyAnalysisPipelineTests(TestCase):
             "cache_hits": 0,
             "cache_misses": 0,
         }
-        daily_recap = DailyRecapModel.objects.get(reporting_date=day)
+        daily_recap: DailyRecapModel = DailyRecapModel.objects.get(reporting_date=day)
         mock_generate.return_value = daily_recap
-        result = run_daily_analysis_pipeline(day, force=True)
+        result: MarketAnalysisResult = run_daily_analysis_pipeline(
+            reporting_date=day, force=True
+        )
         assert result == MarketAnalysisResult(
             status="success",
             reporting_date=day.isoformat(),
@@ -98,17 +104,23 @@ class RunDailyAnalysisPipelineTests(TestCase):
         )
         mock_extract.assert_called_once()
 
-    @patch("market_analysis.services.market_analysis.try_acquire_redis_lock")
-    @patch("market_analysis.services.market_analysis.run_daily_analysis_pipeline")
-    def test_with_lock_skips_when_lock_held(self, mock_pipeline, mock_lock):
+    @patch(target="market_analysis.services.market_analysis.try_acquire_redis_lock")
+    @patch(
+        target="market_analysis.services.market_analysis.run_daily_analysis_pipeline"
+    )
+    def test_with_lock_skips_when_lock_held(
+        self, mock_pipeline: MagicMock, mock_lock: MagicMock
+    ) -> None:
         """
         GIVEN the per-date Redis pipeline lock is already held
         WHEN run_daily_analysis_pipeline_with_lock is called
         THEN the pipeline is not run and status is skipped
         """
         mock_lock.return_value = None
-        day = date(2025, 12, 12)
-        result = run_daily_analysis_pipeline_with_lock(day, force=True)
+        day: date = date(year=2025, month=12, day=12)
+        result: MarketAnalysisResult = run_daily_analysis_pipeline_with_lock(
+            reporting_date=day, force=True
+        )
         assert result == MarketAnalysisResult(
             status="skipped",
             reason="Market analysis pipeline already in progress",

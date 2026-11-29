@@ -6,17 +6,17 @@ A Django-based market monitoring platform that ingests market, economic, and cen
 
 | Layer | Choice |
 |---|---|
-| **Backend** | Python, Django 4.2, Django REST Framework |
+| **Backend** | Python 3.15, Django 6.1, Django REST Framework |
 | **API docs** | OpenAPI via `drf-spectacular` (Swagger UI at `/api/docs/`) |
-| **Database** | PostgreSQL (`psycopg2`) |
+| **Database** | PostgreSQL 16+ (`psycopg` 3 with connection pool) |
 | **Cache / broker** | Redis (Celery broker/result backend, distributed locks, LLM article digests) |
-| **Async jobs** | Celery + Celery Beat (Europe/Paris schedules); Flower for monitoring |
+| **Async jobs** | Celery 5.7 + Celery Beat (Europe/Paris schedules); Flower for monitoring |
 | **Dates / timezones** | Store UTC-aware; display and Beat schedules use Europe/Paris (see below) |
 | **LLM** | PydanticAI + OpenAI (`OPENAI_API_KEY`, `LLM_MODEL_NAME`) |
 | **Data / scraping** | pandas, yfinance, BeautifulSoup, requests, curl-cffi, pdfplumber |
 | **Frontend (ops UI)** | Server-rendered Django templates + static CSS/JS (`data_visualization`) |
-| **Tooling** | Docker Compose, Makefile, pytest, Black / Flake8 / isort / Pyright, ESLint / Stylelint |
-| **Config** | `django-environ` (`.env`) |
+| **Tooling** | Docker Compose, Makefile, uv, pytest, Ruff, Pyright (≥1.1.410), Pylance (≥2026.2.104 for `lazy import`), ESLint 9 / Stylelint |
+| **Config** | `django-environ` (`.env`); deps in `pyproject.toml` + `uv.lock` |
 
 **Runtime shape:** Django web app → Celery Beat → Redis → Celery workers. Domain logic lives in Django apps; visualization and analysis compose those domains rather than owning their own primary datasets.
 
@@ -72,22 +72,22 @@ Collection sync is **on demand** only (not automatic when endpoints change). Age
 
 ### For Local Development
 
-1. **Create and activate a virtual environment**:
+1. **Install Python deps with uv** (Python **3.15.2+** — `lazy` is not in 3.15.0a1):
 
    ```bash
-   python -m venv venv
-   # Windows
-   venv\Scripts\activate
-   # Unix/MacOS
-   source venv/bin/activate
+   uv python install 3.15.2
+   uv sync --frozen --all-groups   # runtime + dev (ruff, pyright, pytest)
+   npm install                     # JS/CSS linters
    ```
 
-2. **Install dependencies**:
+   Prefer Docker Compose for day-to-day work (`make start`); it brings up Redis, Postgres 17, webapp, Celery, and Flower.
 
-   ```bash
-   pip install -r requirements.txt
-   npm install  # For linters
-   ```
+   For Cursor / VS Code on PEP 810 `lazy import`:
+
+   - Install **basedpyright ≥ 1.40** (`detachhead.basedpyright`).
+   - Use **Python 3.15.2** in `.venv` (status bar must not say 3.12/3.13).
+   - Config lives in **`[tool.pyright]`** in `pyproject.toml` (`pythonVersion = "3.15"`). Do not also add `[tool.basedpyright]` — basedpyright refuses both and then drops `pythonVersion`, so `lazy` looks undefined.
+   - Disable / uninstall **Cursor Pyright** and **ms-pyright** so they do not override basedpyright. Reload the window after changing language servers.
 
 3. **Set up environment variables**:
    Create a `.env` file in the project root:
@@ -97,13 +97,15 @@ Collection sync is **on demand** only (not automatic when endpoints change). Age
    POSTGRES_DB
    POSTGRES_USER
    POSTGRES_PASSWORD
-   DB_HOST
-   DB_PORT
-   CELERY_BROKER_URL
-   CELERY_RESULT_BACKEND
+   DB_HOST=localhost
+   DB_PORT=5432
+   CELERY_BROKER_URL=redis://localhost:6379/0
+   CELERY_RESULT_BACKEND=redis://localhost:6379/0
    OPENAI_API_KEY
    FRED_API_KEY
    ```
+
+   Use `localhost` for host-side `pytest` / `manage.py`. Do **not** use `host.docker.internal` in `.env` — that hostname only resolves inside Docker Desktop containers, so host pytest fails with `OperationalError: couldn't get a connection`. Compose already overrides `DB_HOST=postgres` and Celery Redis to the `redis` service for containers.
 
 4. **Set up database and start server**:
 
@@ -149,12 +151,11 @@ Collection sync is **on demand** only (not automatic when endpoints change). Age
 
    ```bash
    make help            # Show all available commands
-   make install         # Install dependencies
-   make lint            # Lint the code
-   make flake8          # Run Flake8
+   make install         # Install dependencies (uv sync --all-groups + npm)
+   make audit           # Ruff + format check + pyright + npm lint + tests
    make pyright         # Run Pyright
    make build           # Build the Docker image
-   make start           # Start the application
+   make start           # Start the application (Redis + Postgres 17 + web/Celery/Flower)
    make stop            # Stop all containers
    make restart         # Restart all containers
    make logs            # Show logs from all containers
@@ -174,6 +175,13 @@ Collection sync is **on demand** only (not automatic when endpoints change). Age
    make db-import       # Import database from SQL file (requires SQL_FILE=path)
    make trigger-task    # Manually trigger a scheduled Celery task (requires TASK=name)
    ```
+
+   Format Python in-place (no dedicated make target):
+
+   ```bash
+   docker compose -f scripts/docker/docker-compose.yml exec webapp ruff format .
+   ```
+
 
 ## API Documentation
 
@@ -381,7 +389,7 @@ Stores meeting dates, CB data series, and STIR futures prices, then derives meet
 
 - **Models:** `CentralBankMeetingModel`; `CentralBankDataModel`; `StirFuturesModel` (e.g. Fed funds / ESTR / mutan futures); `StirFuturesPriceUpdateLogModel`. Reuses `market_overview` location enums via a CB location map.
 - **Scrapers (`central_banks_overview/services/scrapers/`):** `fomc_meetings`, `ecb_meetings`, `boj_meetings` — meeting calendars; `fedfunds_futures` — Yahoo Fed Funds futures; `tfx_mutan_futures` — TFX mutan futures; `estr_futures` — ESTR PDF parse; `common` — shared `StirFutures` record.
-- **Services:** `central_banks_data` — ingest/query CB series; `central_banks_meetings` — meeting dispatch map, ingest/query; `stir_prices_ingestion` — futures dispatch map, ingest/query, bulk/CSV; `central_banks_inference` — probability matrices from STIR (Fed vs 3M futures methodologies).
+- **Services:** `central_banks_data` — ingest/query CB series; `central_banks_meetings` — meeting dispatch map, ingest/query; `stir_prices_ingestion` — futures dispatch map, ingest/query, bulk/CSV; `probability_inference/` — probability matrices from STIR (Fed vs 3M futures methodologies).
 - **Data sources:** `data_sources/central_banks_data.json`; Fed/ECB/BoJ sites; Yahoo; TFX; ESTR PDF; some rate scrapers shared with market overview.
 - **HTTP (`/central-banks/`):** `data`, `data/ingest`; `meeting-dates`, `meeting-dates/ingest`; `stir-futures` (+ ingest, ESTR PDF, bulk/CSV); `probability-matrix`.
 - **Tasks:** `scheduled_stir_prices_ingestion`; `scheduled_stir_futures_price_update_logs_cleanup`; `scheduled_update_cb_info_and_stir_futures_prices_cleanup_after_meetings`.

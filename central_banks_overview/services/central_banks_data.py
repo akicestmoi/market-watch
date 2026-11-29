@@ -2,9 +2,9 @@
 
 import json
 import logging
-from collections.abc import Callable
 from datetime import date
-from typing import TypedDict
+from logging import Logger
+from typing import Protocol, TypedDict
 
 from django.db.models import F, Max, OuterRef, QuerySet, Subquery
 from pydantic import TypeAdapter, ValidationError
@@ -26,13 +26,28 @@ from market_overview.services.scrapers.common import ScrapingResult
 from market_overview.services.scrapers.global_rates import scrap_from_global_rates
 from market_overview.services.scrapers.webstat import get_webstat_rates
 
-logger = logging.getLogger(__name__)
+logger: Logger = logging.getLogger(name=__name__)
 
-CENTRAL_BANK_DATA_MAP: dict[
-    PriceSourceChoices, Callable[[date, str], ScrapingResult]
-] = {
-    PriceSourceChoices.WEBSTAT: lambda d, t: get_webstat_rates(d, t),
-    PriceSourceChoices.GLOBAL_RATES: lambda d, t: scrap_from_global_rates(d, t),
+
+class _CentralBankDataScraper(Protocol):
+    """Callable that scrapes one key-rate series from a price source."""
+
+    def __call__(self, target_date: date, ticker: str) -> ScrapingResult:
+        """Return the scraped price payload for 'ticker' on 'target_date'."""
+        ...
+
+
+CENTRAL_BANK_DATA_MAP: dict[PriceSourceChoices, _CentralBankDataScraper] = {
+    PriceSourceChoices.WEBSTAT: (
+        lambda target_date, ticker: get_webstat_rates(
+            target_date=target_date, ticker=ticker
+        )
+    ),
+    PriceSourceChoices.GLOBAL_RATES: (
+        lambda target_date, ticker: scrap_from_global_rates(
+            target_date=target_date, ticker=ticker
+        )
+    ),
 }
 
 
@@ -73,20 +88,22 @@ class _CentralBankDataUpsertDefaults(TypedDict):
     comment: str | None
 
 
-class _CentralBankDataIngestionResponseItem(TypedDict):
+class CentralBankDataIngestionResponseItem(TypedDict):
     """One series that was upserted during a key-rate ingest run."""
 
     data_name: str
     date: date
 
 
-_CENTRAL_BANK_BASE_INFO_ADAPTER = TypeAdapter(list[_CentralBankDataBaseInfo])
+_CENTRAL_BANK_BASE_INFO_ADAPTER: TypeAdapter[list[_CentralBankDataBaseInfo]] = (
+    TypeAdapter[list[_CentralBankDataBaseInfo]](type=list[_CentralBankDataBaseInfo])
+)
 
 
 def _get_central_bank_base_info() -> list[_CentralBankDataBaseInfo]:
     """Load and validate series metadata from 'central_banks_data.json'."""
-    with open(CENTRAL_BANKS_DATA_JSON) as f:
-        raw_payload = json.load(f)
+    with open(file=CENTRAL_BANKS_DATA_JSON) as file_handle:
+        raw_payload: list[_CentralBankDataBaseInfo] = json.load(file_handle)
     try:
         return _CENTRAL_BANK_BASE_INFO_ADAPTER.validate_python(raw_payload)
     except ValidationError as exc:
@@ -101,14 +118,20 @@ def _get_specific_central_bank_data(
         f"Ingesting central bank data for {central_bank_series['short_name']} "
         f"on {target_date}"
     )
-    scraping_function = CENTRAL_BANK_DATA_MAP.get(central_bank_series["source"])
-    scraping_result: ScrapingResult = (
-        scraping_function(target_date, central_bank_series["ticker"])
-        if scraping_function
-        else ScrapingResult(price=None, comment="No scraping function found.")
+    scraping_function: _CentralBankDataScraper | None = CENTRAL_BANK_DATA_MAP.get(
+        central_bank_series["source"]
+    )
+    if scraping_function is None:
+        raise ValueError(
+            f"No scraping function found for source "
+            f"{central_bank_series['source']!r} "
+            f"(series={central_bank_series['short_name']!r})."
+        )
+    scraping_result: ScrapingResult = scraping_function(
+        target_date=target_date, ticker=central_bank_series["ticker"]
     )
 
-    if not scraping_result.get("price"):
+    if scraping_result.get("price") is None:
         logger.warning("No price found.")
 
     return _CentralBankData(
@@ -126,22 +149,26 @@ def ingest_central_bank_data(
     central_bank: CentralBankChoices,
     date_to_ingest: date,
     all_series_info: list[_CentralBankDataBaseInfo] | None = None,
-) -> list[_CentralBankDataIngestionResponseItem]:
+) -> list[CentralBankDataIngestionResponseItem]:
     """Upsert key-rate series for one central bank on 'date_to_ingest'.
 
     Pass 'all_series_info' when calling from a multi-bank loop so the JSON file is
     loaded once; otherwise the catalog is loaded here.
     """
-    central_bank_data_updated: list[_CentralBankDataIngestionResponseItem] = []
+    central_bank_data_updated: list[CentralBankDataIngestionResponseItem] = []
     if all_series_info is None:
         all_series_info = _get_central_bank_base_info()
     for series_info in all_series_info:
         if series_info["central_bank"] != central_bank:
             continue
-        scraped_key_rate = _get_specific_central_bank_data(date_to_ingest, series_info)
-        upsert_defaults = _CentralBankDataUpsertDefaults(
-            value=scraped_key_rate["value"],
-            comment=scraped_key_rate["comment"],
+        scraped_key_rate: _CentralBankData = _get_specific_central_bank_data(
+            target_date=date_to_ingest, central_bank_series=series_info
+        )
+        upsert_defaults: _CentralBankDataUpsertDefaults = (
+            _CentralBankDataUpsertDefaults(
+                value=scraped_key_rate["value"],
+                comment=scraped_key_rate["comment"],
+            )
         )
         CentralBankDataModel.objects.update_or_create(
             central_bank=scraped_key_rate["central_bank"],
@@ -152,7 +179,7 @@ def ingest_central_bank_data(
             defaults=upsert_defaults,
         )
         central_bank_data_updated.append(
-            _CentralBankDataIngestionResponseItem(
+            CentralBankDataIngestionResponseItem(
                 data_name=series_info["full_name"], date=date_to_ingest
             )
         )
@@ -169,17 +196,21 @@ class CentralBankDataDate(TypedDict):
 
 def ingest_requested_central_bank_data(
     dates_to_ingest_by_central_bank: list[CentralBankDataDate],
-) -> list[_CentralBankDataIngestionResponseItem]:
+) -> list[CentralBankDataIngestionResponseItem]:
     """Upsert key rates for each requested central-bank / date pair."""
-    central_bank_data_updated: list[_CentralBankDataIngestionResponseItem] = []
-    central_bank_base_info = _get_central_bank_base_info()
+    central_bank_data_updated: list[CentralBankDataIngestionResponseItem] = []
+    central_bank_base_info: list[_CentralBankDataBaseInfo] = (
+        _get_central_bank_base_info()
+    )
 
     for central_bank_data_date in dates_to_ingest_by_central_bank:
-        central_bank = central_bank_data_date["central_bank"]
-        date_to_ingest = central_bank_data_date["date"]
+        central_bank: CentralBankChoices = central_bank_data_date["central_bank"]
+        date_to_ingest: date = central_bank_data_date["date"]
         central_bank_data_updated.extend(
             ingest_central_bank_data(
-                central_bank, date_to_ingest, central_bank_base_info
+                central_bank=central_bank,
+                date_to_ingest=date_to_ingest,
+                all_series_info=central_bank_base_info,
             )
         )
     return central_bank_data_updated
@@ -191,7 +222,9 @@ def get_central_bank_data(
     last_value: bool = False,
 ) -> QuerySet[CentralBankDataModel]:
     """Return stored key-rate series, optionally filtered by date or bank."""
-    central_bank_data = CentralBankDataModel.objects.all()
+    central_bank_data: QuerySet[CentralBankDataModel] = (
+        CentralBankDataModel.objects.all()
+    )
 
     if central_banks:
         central_bank_data = central_bank_data.filter(central_bank__in=central_banks)
@@ -201,16 +234,19 @@ def get_central_bank_data(
 
     if last_value:
         # This subquery finds the max date for each short_name.
-        max_date_subquery = (
-            CentralBankDataModel.objects.filter(short_name=OuterRef("short_name"))
+        # Usage of dict: Django values/annotate row with the aggregated max date.
+        max_date_subquery: QuerySet[CentralBankDataModel, dict[str, date]] = (
+            CentralBankDataModel.objects.filter(short_name=OuterRef(name="short_name"))
             .values("short_name")
             .annotate(max_date=Max("date"))
             .values("max_date")
         )
         # Subquery.values returns one aggregated max date; [:1] keeps that single cell.
         central_bank_data = (
-            central_bank_data.annotate(max_date=Subquery(max_date_subquery[:1]))
-            .filter(date=F("max_date"))
+            central_bank_data.annotate(
+                max_date=Subquery(queryset=max_date_subquery[:1])
+            )
+            .filter(date=F(name="max_date"))
             .distinct("short_name")
             .order_by("short_name", "-date")
         )
@@ -221,9 +257,14 @@ def get_central_bank_data(
 
 
 def delete_central_bank_data(ids: list[int]) -> int:
-    """Delete central-bank key-rate series by primary key and return how many matched."""
-    queryset = CentralBankDataModel.objects.filter(pk__in=ids)
-    deleted_count = queryset.count()
+    """
+    Delete central-bank key-rate series by primary key and return how many
+    matched.
+    """
+    queryset: QuerySet[CentralBankDataModel] = CentralBankDataModel.objects.filter(
+        pk__in=ids
+    )
+    deleted_count: int = queryset.count()
     queryset.delete()
     return deleted_count
 
@@ -251,9 +292,9 @@ def list_central_banks_with_meetings_at_date(
     for meeting in CentralBankMeetingModel.objects.all().order_by(
         "central_bank", "date"
     ):
-        if convert_to_display_timezone(meeting.date).date() != event_date:
+        if convert_to_display_timezone(value=meeting.date).date() != event_date:
             continue
-        central_bank = CentralBankChoices(meeting.central_bank)
+        central_bank: CentralBankChoices = CentralBankChoices(meeting.central_bank)
         if central_bank in seen_central_banks:
             continue
         seen_central_banks.add(central_bank)
@@ -280,18 +321,22 @@ def get_decision_day_key_rates(event_date: date) -> list[_DecisionDayKeyRate]:
     rates are not ingested yet.
     """
     decision_day_key_rates: list[_DecisionDayKeyRate] = []
-    for central_bank in list_central_banks_with_meetings_at_date(event_date):
-        key_rates = list(
+    for central_bank in list_central_banks_with_meetings_at_date(event_date=event_date):
+        key_rates: list[CentralBankDataModel] = list(
             get_central_bank_data(
                 target_date=event_date,
                 central_banks=[central_bank],
             ).order_by("cb_data_id", "short_name")
         )
         for key_rate in key_rates:
-            previous_key_rate = _get_previous_central_bank_rate(
-                key_rate.short_name, event_date
+            previous_key_rate: CentralBankDataModel | None = (
+                _get_previous_central_bank_rate(
+                    short_name=key_rate.short_name, event_date=event_date
+                )
             )
-            previous_value = previous_key_rate.value if previous_key_rate else None
+            previous_value: float | None = (
+                previous_key_rate.value if previous_key_rate else None
+            )
             decision_day_key_rates.append(
                 _DecisionDayKeyRate(
                     central_bank=central_bank,
@@ -300,9 +345,9 @@ def get_decision_day_key_rates(event_date: date) -> list[_DecisionDayKeyRate]:
                     current_value=key_rate.value,
                     previous_value=previous_value,
                     change_value=calculate_value_change(
-                        key_rate.value,
-                        previous_value,
-                        ValueChangeType.ABSOLUTE,
+                        current=key_rate.value,
+                        previous=previous_value,
+                        value_change_type=ValueChangeType.ABSOLUTE,
                     ),
                 )
             )

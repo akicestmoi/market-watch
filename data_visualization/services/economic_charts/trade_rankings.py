@@ -3,12 +3,15 @@
 from dataclasses import dataclass
 from typing import NamedTuple, TypedDict
 
-from data_visualization.services.economic_recap.table_content import (
+from django.db.models import QuerySet
+
+from data_visualization.services.economic_recap.table_content.display_values import (
     format_amount_unit_label,
 )
 from economic_overview.models.common import (
     EconomicDataLocationChoices,
     IndicatorAmountMagnitudeChoices,
+    IndicatorBaseCurrencyChoices,
 )
 from economic_overview.models.economic_indicators import EconomicDataCategoryChoices
 from economic_overview.models.trade_ranking import (
@@ -17,15 +20,16 @@ from economic_overview.models.trade_ranking import (
     TradeRankingModel,
     TradeTypeChoices,
 )
-from economic_overview.services.config import (
+from economic_overview.services.config.trade_ranking import (
     EUROSTAT_COMEXT_EXCLUDED_PARTNER_CODES,
     TRADE_RANKING_CURRENCY_BY_LOCATION,
     TRADE_RANKING_LINE_TOP_N,
     TRADE_RANKING_LOCATIONS,
     TRADE_RANKING_PROFILE_BY_TYPE,
+    TradeRankingProfile,
 )
 
-_UNSPECIFIED_PARTNER_LABEL_PREFIX = "Countries and territories not specified"
+_UNSPECIFIED_PARTNER_LABEL_PREFIX: str = "Countries and territories not specified"
 
 
 @dataclass(frozen=True)
@@ -171,21 +175,25 @@ def _get_trade_display_scale(
     max_abs_trade_value: float,
 ) -> TradeDisplayScale:
     """Pick a K/M/B/T divisor so chart values stay roughly within 1–999."""
-    currency = TRADE_RANKING_CURRENCY_BY_LOCATION[location]
-    magnitude_order = IndicatorAmountMagnitudeChoices.ordered()
+    currency: IndicatorBaseCurrencyChoices = TRADE_RANKING_CURRENCY_BY_LOCATION[
+        location
+    ]
+    magnitude_order: list[IndicatorAmountMagnitudeChoices] = (
+        IndicatorAmountMagnitudeChoices.ordered()
+    )
     if max_abs_trade_value <= 0:
-        magnitude = IndicatorAmountMagnitudeChoices.B
-        divisor = 1000.0 ** (1 + magnitude_order.index(magnitude))
+        magnitude: IndicatorAmountMagnitudeChoices = IndicatorAmountMagnitudeChoices.B
+        divisor: float = 1000.0 ** (1 + magnitude_order.index(magnitude))
         return TradeDisplayScale(
             divisor=divisor,
-            axis_label=format_amount_unit_label(magnitude, currency),
+            axis_label=format_amount_unit_label(magnitude=magnitude, currency=currency),
         )
 
     # Raw currency units enter the ladder at thousands (K).
-    scaled_value = float(max_abs_trade_value) / 1000.0
+    scaled_value: float = float(max_abs_trade_value) / 1000.0
     magnitude = IndicatorAmountMagnitudeChoices.K
     while abs(scaled_value) > 999:
-        next_magnitude_index = magnitude_order.index(magnitude) + 1
+        next_magnitude_index: int = magnitude_order.index(magnitude) + 1
         if next_magnitude_index >= len(magnitude_order):
             break
         scaled_value /= 1000.0
@@ -193,7 +201,7 @@ def _get_trade_display_scale(
     divisor = 1000.0 ** (1 + magnitude_order.index(magnitude))
     return TradeDisplayScale(
         divisor=divisor,
-        axis_label=format_amount_unit_label(magnitude, currency),
+        axis_label=format_amount_unit_label(magnitude=magnitude, currency=currency),
     )
 
 
@@ -204,7 +212,13 @@ def _scale_trade_value(trade_value: float, *, divisor: float) -> float:
     return trade_value / divisor
 
 
-# Usage of tuple: active product and partner cross-filter codes for the breakdown.
+class _SelectedCrossCodes(NamedTuple):
+    """Active product and partner cross-filter codes for one breakdown."""
+
+    product_code: str
+    partner_code: str
+
+
 def _get_selected_cross_codes(
     *,
     breakdown: TradeBreakdownChoices,
@@ -212,19 +226,29 @@ def _get_selected_cross_codes(
     partner_code: str | None,
     product_options: list[TradeSelectOption],
     partner_options: list[TradeSelectOption],
-) -> tuple[str, str]:
+) -> _SelectedCrossCodes:
     """Keep only the cross filter that matches the active breakdown."""
-    selected_product_code = product_code or ""
-    selected_partner_code = partner_code or ""
     if breakdown == TradeBreakdownChoices.PARTNER:
-        if selected_product_code not in {option["value"] for option in product_options}:
+        if product_code is None:
             selected_product_code = ""
-        return selected_product_code, ""
+        else:
+            selected_product_code = product_code
+            if selected_product_code not in {
+                option["value"] for option in product_options
+            }:
+                selected_product_code = ""
+        return _SelectedCrossCodes(product_code=selected_product_code, partner_code="")
     if breakdown == TradeBreakdownChoices.PRODUCT:
-        if selected_partner_code not in {option["value"] for option in partner_options}:
+        if partner_code is None:
             selected_partner_code = ""
-        return "", selected_partner_code
-    return "", ""
+        else:
+            selected_partner_code = partner_code
+            if selected_partner_code not in {
+                option["value"] for option in partner_options
+            }:
+                selected_partner_code = ""
+        return _SelectedCrossCodes(product_code="", partner_code=selected_partner_code)
+    return _SelectedCrossCodes(product_code="", partner_code="")
 
 
 class _TradeCrossSelection(NamedTuple):
@@ -253,9 +277,9 @@ def _list_trade_locations(
 
 def _format_trade_partner_label(partner_label: str) -> str:
     """Drop trailing notes such as '(incl. Hong Kong)' from partner names."""
-    cleaned_label = partner_label.strip()
+    cleaned_label: str = partner_label.strip()
     if cleaned_label.endswith(")"):
-        open_paren = cleaned_label.rfind(" (")
+        open_paren: int = cleaned_label.rfind(" (")
         if open_paren > 0:
             return cleaned_label[:open_paren].strip()
     return cleaned_label
@@ -265,19 +289,31 @@ def _is_excluded_trade_partner(*, partner_code: str, partner_label: str) -> bool
     """Return True for aggregate / unspecified partners that should not chart."""
     if partner_code in EUROSTAT_COMEXT_EXCLUDED_PARTNER_CODES:
         return True
-    return _format_trade_partner_label(partner_label).startswith(
+    return _format_trade_partner_label(partner_label=partner_label).startswith(
         _UNSPECIFIED_PARTNER_LABEL_PREFIX
     )
 
 
-# Usage of tuple: ranked item code and display label for product or partner Top-N.
+class _TopnItemCodeAndLabel(NamedTuple):
+    """Ranked item code and display label for product or partner Top-N."""
+
+    item_code: str
+    item_label: str
+
+
 def _get_topn_item_code_and_label(
     ranking: TradeRankingModel,
-) -> tuple[str, str]:
+) -> _TopnItemCodeAndLabel:
     """Return the ranked item code/label for a product or partner Top-N ranking."""
     if ranking.breakdown == TradeBreakdownChoices.PRODUCT.value:
-        return ranking.product_code, ranking.product_label
-    return ranking.partner_code, _format_trade_partner_label(ranking.partner_label)
+        return _TopnItemCodeAndLabel(
+            item_code=ranking.product_code,
+            item_label=ranking.product_label,
+        )
+    return _TopnItemCodeAndLabel(
+        item_code=ranking.partner_code,
+        item_label=_format_trade_partner_label(partner_label=ranking.partner_label),
+    )
 
 
 def _list_trade_available_years(
@@ -304,7 +340,7 @@ def _list_trade_observations(
     trade_type: TradeTypeChoices,
 ) -> list[TradeRankingObservation]:
     """Load every stored Top-N ranking record for one location and type."""
-    rankings = TradeRankingModel.objects.filter(
+    rankings: QuerySet[TradeRankingModel] = TradeRankingModel.objects.filter(
         trade_type=trade_type.value,
         location=location.value,
         breakdown__in=[
@@ -314,10 +350,13 @@ def _list_trade_observations(
     ).order_by("period", "flow", "breakdown", "rank")
     observations: list[TradeRankingObservation] = []
     for ranking in rankings:
-        item_code, item_label = _get_topn_item_code_and_label(ranking)
+        topn_item: _TopnItemCodeAndLabel = _get_topn_item_code_and_label(
+            ranking=ranking
+        )
         if ranking.breakdown == TradeBreakdownChoices.PARTNER.value and (
             _is_excluded_trade_partner(
-                partner_code=item_code, partner_label=ranking.partner_label
+                partner_code=topn_item.item_code,
+                partner_label=ranking.partner_label,
             )
         ):
             continue
@@ -326,8 +365,8 @@ def _list_trade_observations(
                 year=ranking.period.year,
                 flow=ranking.flow,
                 breakdown=ranking.breakdown,
-                item_code=item_code,
-                item_label=item_label,
+                item_code=topn_item.item_code,
+                item_label=topn_item.item_label,
                 rank=ranking.rank,
                 trade_value=float(ranking.trade_value),
             )
@@ -344,7 +383,7 @@ def _list_trade_product_partner_observations(
     """Load product×partner cells for the charts product filter."""
     if not product_codes:
         return []
-    rankings = TradeRankingModel.objects.filter(
+    rankings: QuerySet[TradeRankingModel] = TradeRankingModel.objects.filter(
         trade_type=trade_type.value,
         location=location.value,
         breakdown=TradeBreakdownChoices.PRODUCT_PARTNER.value,
@@ -364,7 +403,9 @@ def _list_trade_product_partner_observations(
                 product_code=ranking.product_code,
                 product_label=ranking.product_label,
                 partner_code=ranking.partner_code,
-                partner_label=_format_trade_partner_label(ranking.partner_label),
+                partner_label=_format_trade_partner_label(
+                    partner_label=ranking.partner_label
+                ),
                 rank=ranking.rank,
                 trade_value=float(ranking.trade_value),
             )
@@ -433,7 +474,7 @@ def _list_trade_cross_bars(
 ) -> list[TradeBarPoint]:
     """Build Top-N bars for a product×partner cross selection."""
     if product_code:
-        matching_cells = [
+        matching_cells: list[TradeCellObservation] = [
             observation
             for observation in cell_observations
             if observation["year"] == year
@@ -473,7 +514,7 @@ def _list_trade_cross_bars(
     ]
 
 
-def list_trade_bars_from_observations(
+def _list_trade_bars_from_observations(
     observations: list[TradeRankingObservation],
     cell_observations: list[TradeCellObservation],
     *,
@@ -489,7 +530,7 @@ def list_trade_bars_from_observations(
         breakdown == TradeBreakdownChoices.PRODUCT.value and partner_code
     ):
         return _list_trade_cross_bars(
-            cell_observations,
+            cell_observations=cell_observations,
             year=year,
             flow=flow,
             product_code=product_code,
@@ -497,7 +538,7 @@ def list_trade_bars_from_observations(
             top_n=top_n,
         )
 
-    matching_observations = [
+    matching_observations: list[TradeRankingObservation] = [
         observation
         for observation in observations
         if observation["year"] == year
@@ -531,7 +572,9 @@ def _scale_trade_observations(
             item_code=observation["item_code"],
             item_label=observation["item_label"],
             rank=observation["rank"],
-            trade_value=_scale_trade_value(observation["trade_value"], divisor=divisor),
+            trade_value=_scale_trade_value(
+                trade_value=observation["trade_value"], divisor=divisor
+            ),
         )
         for observation in observations
     ]
@@ -552,7 +595,9 @@ def _scale_trade_cell_observations(
             partner_code=observation["partner_code"],
             partner_label=observation["partner_label"],
             rank=observation["rank"],
-            trade_value=_scale_trade_value(observation["trade_value"], divisor=divisor),
+            trade_value=_scale_trade_value(
+                trade_value=observation["trade_value"], divisor=divisor
+            ),
         )
         for observation in observations
     ]
@@ -573,30 +618,34 @@ def _get_scaled_trade_observations(
     trade_type: TradeTypeChoices,
 ) -> _ScaledTradeObservations:
     """Scale ranking and product×partner cells to one chart unit."""
-    all_product_codes = sorted(
+    all_product_codes: list[str] = sorted(
         {
             observation["item_code"]
             for observation in raw_observations
             if observation["breakdown"] == TradeBreakdownChoices.PRODUCT.value
         }
     )
-    raw_cell_observations = _list_trade_product_partner_observations(
-        location,
-        all_product_codes,
-        trade_type=trade_type,
+    raw_cell_observations: list[TradeCellObservation] = (
+        _list_trade_product_partner_observations(
+            location=location,
+            product_codes=all_product_codes,
+            trade_type=trade_type,
+        )
     )
-    max_abs_trade_value = max(
+    max_abs_trade_value: float = max(
         [abs(observation["trade_value"]) for observation in raw_observations]
         + [abs(observation["trade_value"]) for observation in raw_cell_observations],
         default=0.0,
     )
-    display_scale = _get_trade_display_scale(location, max_abs_trade_value)
+    display_scale: TradeDisplayScale = _get_trade_display_scale(
+        location=location, max_abs_trade_value=max_abs_trade_value
+    )
     return _ScaledTradeObservations(
         observations=_scale_trade_observations(
-            raw_observations, divisor=display_scale.divisor
+            observations=raw_observations, divisor=display_scale.divisor
         ),
         cell_observations=_scale_trade_cell_observations(
-            raw_cell_observations, divisor=display_scale.divisor
+            observations=raw_cell_observations, divisor=display_scale.divisor
         ),
         axis_label=display_scale.axis_label,
     )
@@ -612,13 +661,17 @@ def _get_trade_cross_selection(
     partner_code: str | None,
 ) -> _TradeCrossSelection:
     """Build cross-filter options and the active breakdown's code."""
-    product_options = _list_trade_product_options_from_observations(
-        raw_observations, year=year, flow=flow
+    product_options: list[TradeSelectOption] = (
+        _list_trade_product_options_from_observations(
+            observations=raw_observations, year=year, flow=flow
+        )
     )
-    partner_options = _list_trade_partner_options_from_observations(
-        raw_observations, year=year, flow=flow
+    partner_options: list[TradeSelectOption] = (
+        _list_trade_partner_options_from_observations(
+            observations=raw_observations, year=year, flow=flow
+        )
     )
-    selected_product_code, selected_partner_code = _get_selected_cross_codes(
+    selected_cross_codes: _SelectedCrossCodes = _get_selected_cross_codes(
         breakdown=breakdown,
         product_code=product_code,
         partner_code=partner_code,
@@ -628,8 +681,8 @@ def _get_trade_cross_selection(
     return _TradeCrossSelection(
         product_options=product_options,
         partner_options=partner_options,
-        product_code=selected_product_code,
-        partner_code=selected_partner_code,
+        product_code=selected_cross_codes.product_code,
+        partner_code=selected_cross_codes.partner_code,
     )
 
 
@@ -677,7 +730,54 @@ def _get_trade_ranking_charts_panel(
     )
 
 
-def get_trade_ranking_panel(
+class _ScaledTradePanelData(NamedTuple):
+    """Cross filters, scaled observations, and Top-N bars for one trade panel."""
+
+    cross: _TradeCrossSelection
+    scaled: _ScaledTradeObservations
+    bars: list[TradeBarPoint]
+
+
+def _list_scaled_bars_for_trade_panel(
+    *,
+    location: EconomicDataLocationChoices,
+    trade_type: TradeTypeChoices,
+    as_of_year: int,
+    flow: TradeFlowChoices,
+    breakdown: TradeBreakdownChoices,
+    product_code: str | None,
+    partner_code: str | None,
+    capped_top_n: int,
+) -> _ScaledTradePanelData:
+    """Return cross-selection, scaled observations, and Top-N bars for one panel."""
+    raw_observations: list[TradeRankingObservation] = _list_trade_observations(
+        location=location, trade_type=trade_type
+    )
+    cross: _TradeCrossSelection = _get_trade_cross_selection(
+        raw_observations=raw_observations,
+        year=as_of_year,
+        flow=flow.value,
+        breakdown=breakdown,
+        product_code=product_code,
+        partner_code=partner_code,
+    )
+    scaled: _ScaledTradeObservations = _get_scaled_trade_observations(
+        location=location, raw_observations=raw_observations, trade_type=trade_type
+    )
+    bars: list[TradeBarPoint] = _list_trade_bars_from_observations(
+        observations=scaled.observations,
+        cell_observations=scaled.cell_observations,
+        year=as_of_year,
+        flow=flow.value,
+        breakdown=breakdown.value,
+        product_code=cross.product_code,
+        partner_code=cross.partner_code,
+        top_n=capped_top_n,
+    )
+    return _ScaledTradePanelData(cross=cross, scaled=scaled, bars=bars)
+
+
+def _get_trade_ranking_panel(
     location: EconomicDataLocationChoices,
     *,
     trade_type: TradeTypeChoices,
@@ -689,47 +789,39 @@ def get_trade_ranking_panel(
     top_n: int | None = None,
 ) -> TradeRankingChartsPanel | None:
     """Build one trade ranking panel for a location and trade type."""
-    panel = _TRADE_RANKING_PANEL_BY_TYPE[trade_type]
-    profile = TRADE_RANKING_PROFILE_BY_TYPE[trade_type]
-    available_years = _list_trade_available_years(location, trade_type=trade_type)
+    panel: _TradeRankingPanel = _TRADE_RANKING_PANEL_BY_TYPE[trade_type]
+    profile: TradeRankingProfile = TRADE_RANKING_PROFILE_BY_TYPE[trade_type]
+    available_years: list[int] = _list_trade_available_years(
+        location=location, trade_type=trade_type
+    )
     if not available_years:
         return None
     # Newest year first in available_years.
-    as_of_year = year if year in available_years else available_years[0]
-    capped_top_n = min(max(top_n or profile.display_top_n, 1), profile.display_top_n)
-    raw_observations = _list_trade_observations(location, trade_type=trade_type)
-    cross = _get_trade_cross_selection(
-        raw_observations,
-        year=as_of_year,
-        flow=flow.value,
+    as_of_year: int = year if year in available_years else available_years[0]
+    capped_top_n: int = min(
+        max(top_n or profile.display_top_n, 1), profile.display_top_n
+    )
+    panel_data: _ScaledTradePanelData = _list_scaled_bars_for_trade_panel(
+        location=location,
+        trade_type=trade_type,
+        as_of_year=as_of_year,
+        flow=flow,
         breakdown=breakdown,
         product_code=product_code,
         partner_code=partner_code,
-    )
-    scaled = _get_scaled_trade_observations(
-        location, raw_observations, trade_type=trade_type
-    )
-    bars = list_trade_bars_from_observations(
-        scaled.observations,
-        scaled.cell_observations,
-        year=as_of_year,
-        flow=flow.value,
-        breakdown=breakdown.value,
-        product_code=cross.product_code,
-        partner_code=cross.partner_code,
-        top_n=capped_top_n,
+        capped_top_n=capped_top_n,
     )
     return _get_trade_ranking_charts_panel(
-        location,
+        location=location,
         trade_type=trade_type,
         panel=panel,
         available_years=available_years,
         as_of_year=as_of_year,
         flow=flow,
         breakdown=breakdown,
-        cross=cross,
-        scaled=scaled,
-        bars=bars,
+        cross=panel_data.cross,
+        scaled=panel_data.scaled,
+        bars=panel_data.bars,
         capped_top_n=capped_top_n,
         display_top_n=profile.display_top_n,
     )
@@ -742,9 +834,13 @@ def get_trade_ranking_panels(
 ) -> list[TradeRankingChartsPanel]:
     """Return trade ranking panels for every trade type at the charts locations."""
     panels: list[TradeRankingChartsPanel] = []
-    for panel_location in _list_trade_locations(location, cross_region=cross_region):
+    for panel_location in _list_trade_locations(
+        location=location, cross_region=cross_region
+    ):
         for trade_type in TradeTypeChoices:
-            panel = get_trade_ranking_panel(panel_location, trade_type=trade_type)
+            panel: TradeRankingChartsPanel | None = _get_trade_ranking_panel(
+                location=panel_location, trade_type=trade_type
+            )
             if panel is not None:
                 panels.append(panel)
     return panels

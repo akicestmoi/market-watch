@@ -1,6 +1,6 @@
 """HTTP routes for assets, prices, holidays, sector analysis, and ingestion logs."""
 
-from django.urls import path
+from django.urls import URLPattern, path
 
 from market_overview.views.assets import (
     AssetDetailsView,
@@ -34,33 +34,42 @@ from market_overview.views.sector_analysis import (
     IngestSectorAnalysisView,
 )
 
-urlpatterns = [
-    path("asset/generate-base-assets-data", GenerateBaseAssetsDataView.as_view()),
-    path("asset/get-asset-names", GetAssetNamesView.as_view()),
-    path("asset", AssetDetailsView.as_view()),
-    path("prices/ingest", IngestMarketPricesView.as_view()),
+urlpatterns: list[URLPattern] = [
     path(
-        "prices/batch-ingest",
-        BatchIngestMarketPricesView.as_view(),
+        route="asset/generate-base-assets-data",
+        view=GenerateBaseAssetsDataView.as_view(),
     ),
-    path("prices", GetMarketPriceView.as_view()),
-    path("prices/list-all", ListMarketPricesView.as_view()),
-    path("prices/get-assets-without-prices", GetAssetsWithoutPricesView.as_view()),
-    path("prices/bulk-update", BulkUpdateAssetsPricesView.as_view()),
-    path("prices/bulk-update-from-csv", CsvBulkUpdateAssetsPricesView.as_view()),
-    path("prices/get-price-update-logs", GetPriceUpdateLogsView.as_view()),
-    path("prices/mark-as-holiday", MarkAsHolidayView.as_view()),
-    path("holidays/ingest", IngestHolidaysView.as_view()),
-    path("holidays", HolidaysDetailsView.as_view()),
+    path(route="asset/get-asset-names", view=GetAssetNamesView.as_view()),
+    path(route="asset", view=AssetDetailsView.as_view()),
+    path(route="prices/ingest", view=IngestMarketPricesView.as_view()),
     path(
-        "sector-analysis/generate-base-catalog",
-        GenerateBaseSingleNameCatalogView.as_view(),
+        route="prices/batch-ingest",
+        view=BatchIngestMarketPricesView.as_view(),
     ),
-    path("sector-analysis/ingest", IngestSectorAnalysisView.as_view()),
-    path("sector-analysis", GetSectorAnalysisView.as_view()),
-    path("earnings/ingest", IngestEarningsWatchlistView.as_view()),
-    path("earnings/refresh", RefreshEarningsWatchlistView.as_view()),
-    path("earnings", GetEarningsWatchlistView.as_view()),
-    path("bond-auctions/ingest", IngestBondAuctionsView.as_view()),
-    path("bond-auctions", GetBondAuctionsView.as_view()),
+    path(route="prices", view=GetMarketPriceView.as_view()),
+    path(route="prices/list-all", view=ListMarketPricesView.as_view()),
+    path(
+        route="prices/get-assets-without-prices",
+        view=GetAssetsWithoutPricesView.as_view(),
+    ),
+    path(route="prices/bulk-update", view=BulkUpdateAssetsPricesView.as_view()),
+    path(
+        route="prices/bulk-update-from-csv",
+        view=CsvBulkUpdateAssetsPricesView.as_view(),
+    ),
+    path(route="prices/get-price-update-logs", view=GetPriceUpdateLogsView.as_view()),
+    path(route="prices/mark-as-holiday", view=MarkAsHolidayView.as_view()),
+    path(route="holidays/ingest", view=IngestHolidaysView.as_view()),
+    path(route="holidays", view=HolidaysDetailsView.as_view()),
+    path(
+        route="sector-analysis/generate-base-catalog",
+        view=GenerateBaseSingleNameCatalogView.as_view(),
+    ),
+    path(route="sector-analysis/ingest", view=IngestSectorAnalysisView.as_view()),
+    path(route="sector-analysis", view=GetSectorAnalysisView.as_view()),
+    path(route="earnings/ingest", view=IngestEarningsWatchlistView.as_view()),
+    path(route="earnings/refresh", view=RefreshEarningsWatchlistView.as_view()),
+    path(route="earnings", view=GetEarningsWatchlistView.as_view()),
+    path(route="bond-auctions/ingest", view=IngestBondAuctionsView.as_view()),
+    path(route="bond-auctions", view=GetBondAuctionsView.as_view()),
 ]

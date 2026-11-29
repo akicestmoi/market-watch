@@ -3,33 +3,47 @@
 import json
 import logging
 from datetime import date
-from typing import TYPE_CHECKING, NotRequired, TypedDict
+from typing import NamedTuple, NotRequired, TypedDict
 from urllib.parse import quote
 
+import redis
 from django.utils import timezone as dj_timezone
 from pydantic import TypeAdapter
+from redis.client import Pipeline
 
 from core.services.cache import RedisCacheLogLabel, get_cached_json, get_redis_client
 from market_analysis.llm.config import PROMPT_VERSION
 from market_analysis.llm.schemas import EventType, Sentiment
 from market_analysis.models import ArticleRegionChoices
+lazy from market_analysis.services.llm_market_recap.article_analysis import (
+    AnalyzedArticle,
+)
 
-if TYPE_CHECKING:
-    from market_analysis.services.llm_market_recap import AnalyzedArticle
-
-logger = logging.getLogger(__name__)
-
-ARTICLE_CACHE_TTL_SECONDS = 24 * 60 * 60
-_KEY_PREFIX = "market_analysis:article_analysis"
+logger: logging.Logger = logging.getLogger(name=__name__)
+ARTICLE_CACHE_TTL_SECONDS: int = 24 * 60 * 60
+_KEY_PREFIX: str = "market_analysis:article_analysis"
 
 
-class _CachedAnalysisPayload(TypedDict):
+def _format_analysis_cache_entry_key(reporting_date: date, source_url: str) -> str:
+    """Build the Redis key for one article analysis entry."""
+    return (
+        f"{_KEY_PREFIX}:{reporting_date.isoformat()}:"
+        f"{PROMPT_VERSION}:{quote(string=source_url.strip(), safe='')}"
+    )
+
+
+def _format_analysis_cache_index_key(reporting_date: date) -> str:
+    """Build the Redis set key listing cached URLs for a reporting date."""
+    return f"{_KEY_PREFIX}:index:{reporting_date.isoformat()}:{PROMPT_VERSION}"
+
+
+class CachedAnalysisPayload(TypedDict):
     """Redis-cached article analysis with cache metadata."""
 
     source_url: str
     cached_at: str
     prompt_version: str
-    analysis: "AnalyzedArticle"
+    analysis: AnalyzedArticle
 
 
 class _CachedAnalysisWireAnalysis(TypedDict, total=False):
@@ -57,92 +71,125 @@ class _CachedAnalysisWirePayload(TypedDict, total=False):
     analysis: _CachedAnalysisWireAnalysis
 
 
-_CACHED_ANALYSIS_WIRE_ADAPTER = TypeAdapter(_CachedAnalysisWirePayload)
+_CACHED_ANALYSIS_WIRE_ADAPTER: TypeAdapter[_CachedAnalysisWirePayload] = TypeAdapter[
+    _CachedAnalysisWirePayload
+](type=_CachedAnalysisWirePayload)
 
 
-def _format_analysis_cache_entry_key(reporting_date: date, source_url: str) -> str:
-    """Build the Redis key for one article analysis entry."""
-    return (
-        f"{_KEY_PREFIX}:{reporting_date.isoformat()}:"
-        f"{PROMPT_VERSION}:{quote(source_url.strip(), safe="")}"
-    )
-
-
-def _format_analysis_cache_index_key(reporting_date: date) -> str:
-    """Build the Redis set key listing cached URLs for a reporting date."""
-    return f"{_KEY_PREFIX}:index:{reporting_date.isoformat()}:{PROMPT_VERSION}"
+def _get_required_cached_wire_string(
+    payload: _CachedAnalysisWirePayload | _CachedAnalysisWireAnalysis,
+    field_name: str,
+) -> str:
+    """Return a non-empty string field from cached wire JSON or raise ValueError."""
+    value: object | None = payload.get(field_name)
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(
+            f"Cached article analysis payload is missing required field {field_name!r}."
+        )
+    return value
 
 
 def _map_wire_payload_to_cached(
     data: _CachedAnalysisWirePayload,
-) -> _CachedAnalysisPayload | None:
-    """Map validated Redis wire JSON into an inward _CachedAnalysisPayload."""
-    # Circular: cache ↔ llm_market_recap
-    from market_analysis.services.llm_market_recap import AnalyzedArticle
+) -> CachedAnalysisPayload:
+    """Map validated Redis wire JSON into an inward CachedAnalysisPayload."""
+    raw_analysis: _CachedAnalysisWireAnalysis | None = data.get("analysis")
+    if raw_analysis is None:
+        raise ValueError(
+            "Cached article analysis payload is missing required field 'analysis'."
+        )
+    source_url: str = _get_required_cached_wire_string(
+        payload=data, field_name="source_url"
+    )
+    cached_at: str = _get_required_cached_wire_string(
+        payload=data, field_name="cached_at"
+    )
+    prompt_version: str = _get_required_cached_wire_string(
+        payload=data, field_name="prompt_version"
+    )
 
-    raw_analysis = data.get("analysis") or {}
-    if not raw_analysis and "analysis" not in data:
-        return None
-    source_url = data.get("source_url") or ""
-
-    event_types_raw = raw_analysis.get("event_types")
+    event_types_raw: list[str] | None = raw_analysis.get("event_types")
     event_types: list[EventType] = []
     if event_types_raw:
         for event_type in event_types_raw:
             try:
-                event_types.append(EventType(str(event_type)))
+                event_types.append(EventType(value=str(event_type)))
             except ValueError:
                 continue
     try:
-        sentiment = Sentiment(str(raw_analysis.get("sentiment") or "NEUTRAL"))
+        sentiment: Sentiment = Sentiment(
+            value=str(raw_analysis.get("sentiment") or "NEUTRAL")
+        )
     except ValueError:
         sentiment = Sentiment.NEUTRAL
     regions: list[ArticleRegionChoices] = []
     for region_value in raw_analysis.get("regions") or []:
         try:
-            regions.append(ArticleRegionChoices(str(region_value)))
+            regions.append(ArticleRegionChoices(value=str(region_value)))
         except ValueError:
             continue
     if not regions:
         regions = [ArticleRegionChoices.GLOBAL]
-    analysis = AnalyzedArticle(
-        title=raw_analysis.get("title") or "",
-        summary=raw_analysis.get("summary") or "",
+    title: str = _get_required_cached_wire_string(
+        payload=raw_analysis, field_name="title"
+    )
+    summary: str = _get_required_cached_wire_string(
+        payload=raw_analysis, field_name="summary"
+    )
+    analysis_source_url: str | None = raw_analysis.get("source_url")
+    if not isinstance(analysis_source_url, str) or not analysis_source_url.strip():
+        analysis_source_url = source_url
+    source_name: str = _get_required_cached_wire_string(
+        payload=raw_analysis, field_name="source_name"
+    )
+    analysis: AnalyzedArticle = AnalyzedArticle(
+        title=title,
+        summary=summary,
         event_types=event_types,
         companies=list(raw_analysis.get("companies") or []),
         sectors=list(raw_analysis.get("sectors") or []),
         sentiment=sentiment,
         key_facts=list(raw_analysis.get("key_facts") or []),
         uncertainties=list(raw_analysis.get("uncertainties") or []),
-        source_url=raw_analysis.get("source_url") or source_url or "",
-        source_name=raw_analysis.get("source_name") or "",
+        source_url=analysis_source_url,
+        source_name=source_name,
         regions=regions,
     )
-    return _CachedAnalysisPayload(
+    return CachedAnalysisPayload(
         source_url=source_url,
-        cached_at=data.get("cached_at") or "",
-        prompt_version=data.get("prompt_version") or "",
+        cached_at=cached_at,
+        prompt_version=prompt_version,
         analysis=analysis,
     )
 
 
 def get_cached_analysis(
     reporting_date: date, source_url: str
-) -> _CachedAnalysisPayload | None:
+) -> CachedAnalysisPayload | None:
     """Fetch one cached analysis by reporting date and article URL."""
-    wire = get_cached_json(
-        _format_analysis_cache_entry_key(reporting_date, source_url),
-        _CACHED_ANALYSIS_WIRE_ADAPTER,
+    wire: _CachedAnalysisWirePayload | None = get_cached_json(
+        key=_format_analysis_cache_entry_key(
+            reporting_date=reporting_date, source_url=source_url
+        ),
+        adapter=_CACHED_ANALYSIS_WIRE_ADAPTER,
         log_label=RedisCacheLogLabel.ARTICLE_ANALYSIS,
     )
     if wire is None:
         return None
-    return _map_wire_payload_to_cached(wire)
+    try:
+        return _map_wire_payload_to_cached(data=wire)
+    except ValueError as exc:
+        logger.warning(
+            "Skipping invalid article analysis cache entry for %s: %s",
+            source_url,
+            exc,
+        )
+        return None
 
 
 def set_cached_analysis(
     reporting_date: date,
-    article: "AnalyzedArticle",
+    article: AnalyzedArticle,
     source_url: str,
 ) -> None:
     """Store an analysis digest keyed by reporting date and article URL.
@@ -151,95 +198,128 @@ def set_cached_analysis(
     plain 'set_cached_json' helper).
     """
     try:
-        client = get_redis_client(decode_responses=True)
-        key = _format_analysis_cache_entry_key(reporting_date, source_url)
-        index = _format_analysis_cache_index_key(reporting_date)
-        payload = _CachedAnalysisPayload(
+        client: redis.Redis = get_redis_client(decode_responses=True)
+        key: str = _format_analysis_cache_entry_key(
+            reporting_date=reporting_date, source_url=source_url
+        )
+        index: str = _format_analysis_cache_index_key(reporting_date=reporting_date)
+        payload: CachedAnalysisPayload = CachedAnalysisPayload(
             source_url=source_url,
             cached_at=dj_timezone.now().isoformat(),
             prompt_version=PROMPT_VERSION,
             analysis=article,
         )
-        pipe = client.pipeline()
+        # redis-py: pipeline() return type is loosely typed in published stubs.
+        pipe: Pipeline = client.pipeline()  # pyright: ignore[reportUnknownMemberType]
         pipe.setex(
-            key,
-            ARTICLE_CACHE_TTL_SECONDS,
-            json.dumps(payload, ensure_ascii=False),
+            name=key,
+            time=ARTICLE_CACHE_TTL_SECONDS,
+            value=json.dumps(obj=payload, ensure_ascii=False),
         )
         pipe.sadd(index, source_url)
-        pipe.expire(index, ARTICLE_CACHE_TTL_SECONDS)
+        pipe.expire(name=index, time=ARTICLE_CACHE_TTL_SECONDS)
         pipe.execute()
     except Exception as exc:
         logger.warning("Article analysis cache set failed: %s", exc)
 
 
-class _CachedAnalysesListResult(TypedDict):
+class CachedAnalysesListResult(TypedDict):
     """Listed Redis-cached article analyses for one reporting date."""
 
     reporting_date: str
     prompt_version: str
     ttl_seconds: int
     count: int
-    items: list[_CachedAnalysisPayload]
+    items: list[CachedAnalysisPayload]
     error: NotRequired[str]
 
 
-def list_cached_analyses(
+def _format_cached_analyses_list_result(
+    *,
     reporting_date: date,
-    source_url: str | None = None,
-) -> _CachedAnalysesListResult:
-    """List or fetch cached article analyses for a reporting day."""
-    try:
-        client = get_redis_client(decode_responses=True)
-    except Exception as exc:
-        logger.warning("Article analysis cache list failed: %s", exc)
-        return _CachedAnalysesListResult(
-            reporting_date=reporting_date.isoformat(),
-            prompt_version=PROMPT_VERSION,
-            ttl_seconds=ARTICLE_CACHE_TTL_SECONDS,
-            count=0,
-            items=[],
-            error=str(exc),
-        )
-
-    if source_url:
-        payload = get_cached_analysis(reporting_date, source_url)
-        items = [payload] if payload else []
-        return _CachedAnalysesListResult(
-            reporting_date=reporting_date.isoformat(),
-            prompt_version=PROMPT_VERSION,
-            ttl_seconds=ARTICLE_CACHE_TTL_SECONDS,
-            count=len(items),
-            items=items,
-        )
-
-    urls: list[str] = []
-    try:
-        members = client.smembers(_format_analysis_cache_index_key(reporting_date))
-        assert isinstance(
-            members, (set, list)
-        ), f"Expected Redis set members, got {type(members).__name__}"
-        urls.extend(str(member) for member in members)
-    except Exception as exc:
-        return _CachedAnalysesListResult(
-            reporting_date=reporting_date.isoformat(),
-            prompt_version=PROMPT_VERSION,
-            ttl_seconds=ARTICLE_CACHE_TTL_SECONDS,
-            count=0,
-            items=[],
-            error=str(exc),
-        )
-
-    items: list[_CachedAnalysisPayload] = []
-    for url in sorted(urls):
-        payload = get_cached_analysis(reporting_date, url)
-        if payload:
-            items.append(payload)
-
-    return _CachedAnalysesListResult(
+    items: list[CachedAnalysisPayload],
+    error: str | None = None,
+) -> CachedAnalysesListResult:
+    """Build the list response for cached article analyses on one reporting day."""
+    result: CachedAnalysesListResult = CachedAnalysesListResult(
         reporting_date=reporting_date.isoformat(),
         prompt_version=PROMPT_VERSION,
         ttl_seconds=ARTICLE_CACHE_TTL_SECONDS,
         count=len(items),
         items=items,
+    )
+    if error is not None:
+        result["error"] = error
+    return result
+
+
+class _CachedAnalysisSourceUrls(NamedTuple):
+    """Source URLs indexed for one reporting day, or an error message."""
+
+    urls: list[str]
+    error: str | None
+
+
+def _list_cached_analysis_source_urls(
+    *,
+    client: redis.Redis,
+    reporting_date: date,
+) -> _CachedAnalysisSourceUrls:
+    """Return sorted source URLs indexed for one reporting day, or an error message."""
+    try:
+        members_raw = client.smembers(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+            name=_format_analysis_cache_index_key(reporting_date=reporting_date)
+        )
+        if not isinstance(members_raw, set):
+            return _CachedAnalysisSourceUrls(
+                urls=[], error="Unexpected smembers result."
+            )
+        source_urls: list[str] = []
+        for member in members_raw:  # pyright: ignore[reportUnknownVariableType]
+            source_urls.append(f"{member}")
+        return _CachedAnalysisSourceUrls(urls=source_urls, error=None)
+    except Exception as exc:
+        return _CachedAnalysisSourceUrls(urls=[], error=str(exc))
+
+
+def list_cached_analyses(
+    reporting_date: date,
+    source_url: str | None = None,
+) -> CachedAnalysesListResult:
+    """List or fetch cached article analyses for a reporting day."""
+    try:
+        client: redis.Redis = get_redis_client(decode_responses=True)
+    except Exception as exc:
+        logger.warning("Article analysis cache list failed: %s", exc)
+        return _format_cached_analyses_list_result(
+            reporting_date=reporting_date, items=[], error=str(exc)
+        )
+
+    if source_url:
+        payload: CachedAnalysisPayload | None = get_cached_analysis(
+            reporting_date=reporting_date, source_url=source_url
+        )
+        items: list[CachedAnalysisPayload] = [payload] if payload else []
+        return _format_cached_analyses_list_result(
+            reporting_date=reporting_date, items=items
+        )
+
+    indexed_urls: _CachedAnalysisSourceUrls = _list_cached_analysis_source_urls(
+        client=client, reporting_date=reporting_date
+    )
+    if indexed_urls.error is not None:
+        return _format_cached_analyses_list_result(
+            reporting_date=reporting_date, items=[], error=indexed_urls.error
+        )
+
+    items: list[CachedAnalysisPayload] = []
+    for url in sorted(indexed_urls.urls):
+        payload: CachedAnalysisPayload | None = get_cached_analysis(
+            reporting_date=reporting_date, source_url=url
+        )
+        if payload is not None:
+            items.append(payload)
+
+    return _format_cached_analyses_list_result(
+        reporting_date=reporting_date, items=items
     )

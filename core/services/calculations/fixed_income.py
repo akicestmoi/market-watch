@@ -4,8 +4,6 @@ ACT/360 prepaid money-market bills (rate → clean price) and annual
 fixed-coupon bonds (clean price → Act/Act ICMA annually compounded yield).
 """
 
-from __future__ import annotations
-
 from datetime import date
 from typing import NamedTuple
 
@@ -37,15 +35,18 @@ def get_act_360_bill_clean_price_pct_from_rate(
 
     rounded commercially to seven decimal places.
     """
-    day_count = _get_act_360_day_count(settlement_date, maturity_date)
-    denominator = 1.0 + (rate_pct / 100.0) * (day_count / 360.0)
+    day_count: int = _get_act_360_day_count(
+        start_date=settlement_date,
+        end_date=maturity_date,
+    )
+    denominator: float = 1.0 + (rate_pct / 100.0) * (day_count / 360.0)
     if denominator == 0:
         raise ValueError(
             "ACT/360 bill price denominator is zero for "
             f"rate_pct={rate_pct}, settlement={settlement_date.isoformat()}, "
             f"maturity={maturity_date.isoformat()}."
         )
-    return round(100.0 / denominator, 7)
+    return round(number=100.0 / denominator, ndigits=7)
 
 
 class _AnnualBondCashflow(NamedTuple):
@@ -78,9 +79,12 @@ def _list_annual_coupon_dates_after(
             "maturity_date must be after settlement_date to solve a bond yield."
         )
     coupon_dates: list[date] = []
-    years_before_maturity = 0
+    years_before_maturity: int = 0
     while True:
-        coupon_date = _add_coupon_years(maturity_date, -years_before_maturity)
+        coupon_date: date = _add_coupon_years(
+            coupon_date=maturity_date,
+            years=-years_before_maturity,
+        )
         if coupon_date <= settlement_date:
             break
         coupon_dates.append(coupon_date)
@@ -101,8 +105,8 @@ def _get_previous_coupon_date(
 ) -> date:
     """Return the coupon anniversary immediately before 'next_coupon_date'."""
     if next_coupon_date == maturity_date:
-        return _add_coupon_years(maturity_date, -1)
-    return _add_coupon_years(next_coupon_date, -1)
+        return _add_coupon_years(coupon_date=maturity_date, years=-1)
+    return _add_coupon_years(coupon_date=next_coupon_date, years=-1)
 
 
 def _get_actual_actual_icma_year_fraction(
@@ -113,7 +117,7 @@ def _get_actual_actual_icma_year_fraction(
     coupon_period_end: date,
 ) -> float:
     """Return the Act/Act ICMA year fraction inside one annual coupon period."""
-    period_days = (coupon_period_end - coupon_period_start).days
+    period_days: int = (coupon_period_end - coupon_period_start).days
     if period_days <= 0:
         raise ValueError(
             "Coupon period end must be after coupon period start for Act/Act ICMA."
@@ -128,29 +132,30 @@ def _list_annual_bond_cashflows(
     coupon_rate_pct: float,
 ) -> _AnnualBondCashflowsAndAccrued:
     """Build remaining annual cashflows and accrued interest on a 100 face."""
-    coupon_dates = _list_annual_coupon_dates_after(
+    coupon_dates: list[date] = _list_annual_coupon_dates_after(
         settlement_date=settlement_date,
         maturity_date=maturity_date,
     )
     # First upcoming coupon date anchors accrued interest in the current period.
-    next_coupon_date = coupon_dates[0]
-    previous_coupon_date = _get_previous_coupon_date(
+    next_coupon_date: date = coupon_dates[0]
+    previous_coupon_date: date = _get_previous_coupon_date(
         next_coupon_date=next_coupon_date,
         maturity_date=maturity_date,
     )
-    coupon_payment = coupon_rate_pct
-    accrued_interest = coupon_payment * _get_actual_actual_icma_year_fraction(
-        previous_coupon_date,
-        settlement_date,
+    coupon_payment: float = coupon_rate_pct
+    accrued_interest: float = coupon_payment * _get_actual_actual_icma_year_fraction(
+        start_date=previous_coupon_date,
+        end_date=settlement_date,
         coupon_period_start=previous_coupon_date,
         coupon_period_end=next_coupon_date,
     )
-    cashflows = [
+    cashflows: list[_AnnualBondCashflow] = [
         _AnnualBondCashflow(payment_date=coupon_date, amount=coupon_payment)
         for coupon_date in coupon_dates
     ]
     # Redemption is paid with the final coupon on maturity.
-    final_cashflow = cashflows[-1]
+    final_cashflow: _AnnualBondCashflow = cashflows[-1]
+    # coupon_dates always has at least one date, so -1 is the terminal cashflow line.
     cashflows[-1] = _AnnualBondCashflow(
         payment_date=final_cashflow.payment_date,
         amount=final_cashflow.amount + 100.0,
@@ -170,15 +175,15 @@ def _get_dirty_price_from_yield(
     previous_coupon_date: date,
 ) -> float:
     """Discount remaining cashflows at a flat annually compounded yield."""
-    stub_fraction = _get_actual_actual_icma_year_fraction(
-        settlement_date,
-        next_coupon_date,
+    stub_fraction: float = _get_actual_actual_icma_year_fraction(
+        start_date=settlement_date,
+        end_date=next_coupon_date,
         coupon_period_start=previous_coupon_date,
         coupon_period_end=next_coupon_date,
     )
-    dirty_price = 0.0
+    dirty_price: float = 0.0
     for cashflow_index, cashflow in enumerate(cashflows):
-        time_in_years = stub_fraction + cashflow_index
+        time_in_years: float = stub_fraction + cashflow_index
         dirty_price += cashflow.amount / ((1.0 + yield_decimal) ** time_in_years)
     return dirty_price
 
@@ -195,33 +200,33 @@ def _solve_annual_bond_yield_decimal(
 ) -> float:
     """Newton-solve the flat annually compounded yield for a target dirty price."""
     # Cashflows are chronological, so index 0 is the next coupon date.
-    next_coupon_date = cashflows[0].payment_date
-    previous_coupon_date = _get_previous_coupon_date(
+    next_coupon_date: date = cashflows[0].payment_date
+    previous_coupon_date: date = _get_previous_coupon_date(
         next_coupon_date=next_coupon_date,
         maturity_date=maturity_date,
     )
-    yield_decimal = initial_yield_decimal
+    yield_decimal: float = initial_yield_decimal
     for _ in range(max_iterations):
-        dirty_price = _get_dirty_price_from_yield(
+        dirty_price: float = _get_dirty_price_from_yield(
             yield_decimal=yield_decimal,
             settlement_date=settlement_date,
             cashflows=cashflows,
             next_coupon_date=next_coupon_date,
             previous_coupon_date=previous_coupon_date,
         )
-        price_error = dirty_price - target_dirty_price
+        price_error: float = dirty_price - target_dirty_price
         if abs(price_error) <= accuracy:
             return yield_decimal
 
-        bump = max(abs(yield_decimal) * 1e-6, 1e-8)
-        dirty_price_up = _get_dirty_price_from_yield(
+        bump: float = max(abs(yield_decimal) * 1e-6, 1e-8)
+        dirty_price_up: float = _get_dirty_price_from_yield(
             yield_decimal=yield_decimal + bump,
             settlement_date=settlement_date,
             cashflows=cashflows,
             next_coupon_date=next_coupon_date,
             previous_coupon_date=previous_coupon_date,
         )
-        derivative = (dirty_price_up - dirty_price) / bump
+        derivative: float = (dirty_price_up - dirty_price) / bump
         if derivative == 0:
             raise ValueError("Bond yield Newton solve hit a flat derivative.")
         yield_decimal -= price_error / derivative
@@ -254,13 +259,13 @@ def get_annual_bond_yield_pct_from_clean_price(
     if coupon_rate_pct < 0:
         raise ValueError(f"coupon_rate_pct must be >= 0, got {coupon_rate_pct}.")
 
-    cashflows_and_accrued = _list_annual_bond_cashflows(
+    cashflows_and_accrued: _AnnualBondCashflowsAndAccrued = _list_annual_bond_cashflows(
         settlement_date=settlement_date,
         maturity_date=maturity_date,
         coupon_rate_pct=coupon_rate_pct,
     )
     # First guess: coupon / clean price, floored away from -100% compounding.
-    yield_decimal = _solve_annual_bond_yield_decimal(
+    yield_decimal: float = _solve_annual_bond_yield_decimal(
         target_dirty_price=clean_price + cashflows_and_accrued.accrued_interest,
         settlement_date=settlement_date,
         maturity_date=maturity_date,

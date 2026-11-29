@@ -13,7 +13,7 @@ Code references:
 - Fixed-income bill price / bond yield: `core/services/calculations/fixed_income.py`
 - Indicator mode maps: `data_visualization/services/time_series.py`
 - Rel / Contr (charts): `data_visualization/services/economic_charts/indicator_breakdown.py`
-- Rel / Contr (recap UI): `data_visualization/static/data_visualization/js/economic_recap.js`
+- Rel / Contr (recap UI): `data_visualization/static/data_visualization/js/economic_recap/`
 
 ## Contents
 

@@ -1,8 +1,8 @@
 """Tests for economic_overview Celery tasks."""
 
 import json
-from datetime import date, datetime, timezone
-from unittest.mock import patch
+from datetime import UTC, date, datetime
+from unittest.mock import MagicMock, patch, sentinel
 
 import pytest
 from django.test import TestCase
@@ -23,37 +23,47 @@ from economic_overview.models.economic_indicators import (
     EconomicPublicationFrequencyChoices,
 )
 from economic_overview.models.publication import PublicationScheduleModel
+from economic_overview.services.industry_profitability import (
+    IndustryProfitabilityIngestReport,
+)
 from economic_overview.services.scrapers.insee import (
     _get_insee_publication_schedule,
     get_data_from_insee,
     get_publication_dates_from_insee,
 )
+from economic_overview.tasks import (
+    _CeleryTaskResult,
+)
+
+LOCK_ACQUIRED = sentinel.LOCK_ACQUIRED
 
 
 class TestScheduledEconomicDataAndScheduleUpdate(TestCase):
     """Test cases for scheduled_economic_data_and_schedule_update task."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Set up test fixtures."""
-        self.indicator = EconomicIndicatorInformationModel.objects.create(
-            id=1,
-            location=EconomicDataLocationChoices.FR,
-            category=EconomicDataCategoryChoices.BUSINESS,
-            subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
-            series_label="Test Indicator",
-            full_name="Test Indicator Name",
-            technical_name="test_indicator",
-            frequency=EconomicPublicationFrequencyChoices.MONTHLY,
-            source=EconomicDataSourceChoices.INSEE,
-            ticker="001565530",
+        self.indicator: EconomicIndicatorInformationModel = (
+            EconomicIndicatorInformationModel.objects.create(
+                id=1,
+                location=EconomicDataLocationChoices.FR,
+                category=EconomicDataCategoryChoices.BUSINESS,
+                subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
+                series_label="Test Indicator",
+                full_name="Test Indicator Name",
+                technical_name="test_indicator",
+                frequency=EconomicPublicationFrequencyChoices.MONTHLY,
+                source=EconomicDataSourceChoices.INSEE,
+                ticker="001565530",
+            )
         )
-        mock_insee_zip = read_file_content(
-            "economic_overview/tests/mock_web_data/insee/data/success.zip"
+        mock_insee_zip: bytes = read_file_content(
+            file_path="economic_overview/tests/mock_web_data/insee/data/success.zip"
         )
-        self.mock_insee_response = MockResponse(
+        self.mock_insee_response: MockResponse = MockResponse(
             status_code=200, content=mock_insee_zip, text=""
         )
-        publication_data = {
+        publication_data: dict[str, object] = {
             "documents": [
                 {
                     "famille": {
@@ -73,25 +83,25 @@ class TestScheduledEconomicDataAndScheduleUpdate(TestCase):
                 },
             ]
         }
-        self.mock_publication_response = MockResponse(
+        self.mock_publication_response: MockResponse = MockResponse(
             status_code=200,
-            content=json.dumps(publication_data).encode("utf-8"),
+            content=json.dumps(obj=publication_data).encode(encoding="utf-8"),
             json_data=publication_data,
         )
 
-    def tearDown(self):
+    def tearDown(self) -> None:
         """Tear down test fixtures."""
         # Clear all caches to prevent state leakage between tests
         get_data_from_insee.cache_clear()
         _get_insee_publication_schedule.cache_clear()
         get_publication_dates_from_insee.cache_clear()
 
-    @freeze_time("2025-12-15")
-    @patch("economic_overview.services.scrapers.insee.requests.post")
-    @patch("economic_overview.services.scrapers.insee.requests.get")
+    @freeze_time(time_to_freeze="2025-12-15")
+    @patch(target="economic_overview.services.scrapers.insee.requests.post")
+    @patch(target="economic_overview.services.scrapers.insee.requests.get")
     def test_scheduled_economic_data_update_success_update_publication_schedule(
-        self, mock_requests_get, mock_requests_post
-    ):
+        self, mock_requests_get: MagicMock, mock_requests_post: MagicMock
+    ) -> None:
         """
         GIVEN a single economic indicator to update exists and scraping succeeds
         WHEN scheduled_economic_data_and_schedule_update is called
@@ -100,7 +110,7 @@ class TestScheduledEconomicDataAndScheduleUpdate(TestCase):
         PublicationScheduleModel.objects.create(
             indicator=self.indicator,
             current_publication_date=datetime(
-                2025, 11, 14, 10, 0, 0, tzinfo=timezone.utc
+                year=2025, month=11, day=14, hour=10, minute=0, second=0, tzinfo=UTC
             ),
         )
 
@@ -109,21 +119,23 @@ class TestScheduledEconomicDataAndScheduleUpdate(TestCase):
 
         assert EconomicDataModel.objects.all().count() == 0
 
-        result = tasks.scheduled_economic_data_and_schedule_update()
-        assert result == {
-            "status": "success",
-            "date": "2025-12-15",
-            "message": "Economic data ingested successfully.",
-        }
-        assert parse_query_for_testing(EconomicDataModel.objects.all()) == [
+        result: _CeleryTaskResult = tasks.scheduled_economic_data_and_schedule_update()
+        assert result == _CeleryTaskResult(
+            status="success",
+            message="Economic data ingested successfully.",
+            date="2025-12-15",
+        )
+        assert parse_query_for_testing(queryset=EconomicDataModel.objects.all()) == [
             {
                 "indicator_id": self.indicator.pk,
-                "period": date(2025, 11, 1),
+                "period": date(year=2025, month=11, day=1),
                 "data_value": 97.6,
                 "comment": "",
             }
         ]
-        assert parse_query_for_testing(PublicationScheduleModel.objects.all()) == [
+        assert parse_query_for_testing(
+            queryset=PublicationScheduleModel.objects.all()
+        ) == [
             {
                 "indicator_id": self.indicator.pk,
                 "previous_publication_date": "2025-11-14 10:00:00+0000",
@@ -132,12 +144,12 @@ class TestScheduledEconomicDataAndScheduleUpdate(TestCase):
             }
         ]
 
-    @freeze_time("2025-12-15")
-    @patch("economic_overview.services.scrapers.insee.requests.post")
-    @patch("economic_overview.services.scrapers.insee.requests.get")
+    @freeze_time(time_to_freeze="2025-12-15")
+    @patch(target="economic_overview.services.scrapers.insee.requests.post")
+    @patch(target="economic_overview.services.scrapers.insee.requests.get")
     def test_scheduled_economic_data_update_creates_publication_schedule(
-        self, mock_requests_get, mock_requests_post
-    ):
+        self, mock_requests_get: MagicMock, mock_requests_post: MagicMock
+    ) -> None:
         """
         GIVEN an indicator without a publication schedule
         WHEN scheduled_economic_data_and_schedule_update is called
@@ -147,7 +159,9 @@ class TestScheduledEconomicDataAndScheduleUpdate(TestCase):
             indicator=self.indicator,
             current_publication_date=None,
         )
-        assert parse_query_for_testing(PublicationScheduleModel.objects.all()) == [
+        assert parse_query_for_testing(
+            queryset=PublicationScheduleModel.objects.all()
+        ) == [
             {
                 "indicator_id": self.indicator.pk,
                 "current_publication_date": None,
@@ -159,14 +173,16 @@ class TestScheduledEconomicDataAndScheduleUpdate(TestCase):
         mock_requests_get.return_value = self.mock_insee_response
         mock_requests_post.return_value = self.mock_publication_response
 
-        result = tasks.scheduled_economic_data_and_schedule_update()
+        result: _CeleryTaskResult = tasks.scheduled_economic_data_and_schedule_update()
 
-        assert result == {
-            "status": "success",
-            "date": "2025-12-15",
-            "message": "Economic data ingested successfully.",
-        }
-        assert parse_query_for_testing(PublicationScheduleModel.objects.all()) == [
+        assert result == _CeleryTaskResult(
+            status="success",
+            message="Economic data ingested successfully.",
+            date="2025-12-15",
+        )
+        assert parse_query_for_testing(
+            queryset=PublicationScheduleModel.objects.all()
+        ) == [
             {
                 "indicator_id": self.indicator.pk,
                 "current_publication_date": "2025-12-15 10:00:00+0000",
@@ -174,18 +190,20 @@ class TestScheduledEconomicDataAndScheduleUpdate(TestCase):
                 "next_publication_date": "2026-01-15 10:00:00+0000",
             }
         ]
-        assert parse_query_for_testing(EconomicDataModel.objects.all()) == [
+        assert parse_query_for_testing(queryset=EconomicDataModel.objects.all()) == [
             {
                 "indicator_id": self.indicator.pk,
-                "period": date(2025, 11, 1),
+                "period": date(year=2025, month=11, day=1),
                 "data_value": 97.6,
                 "comment": "",
             }
         ]
 
-    @freeze_time("2025-12-15")
-    @patch("economic_overview.services.scrapers.insee.requests.post")
-    def test_scheduled_economic_data_update_no_indicators(self, mock_requests_post):
+    @freeze_time(time_to_freeze="2025-12-15")
+    @patch(target="economic_overview.services.scrapers.insee.requests.post")
+    def test_scheduled_economic_data_update_no_indicators(
+        self, mock_requests_post: MagicMock
+    ) -> None:
         """
         GIVEN no economic indicators to update exist
         WHEN scheduled_economic_data_and_schedule_update is called
@@ -195,23 +213,23 @@ class TestScheduledEconomicDataAndScheduleUpdate(TestCase):
         PublicationScheduleModel.objects.all().delete()
         mock_requests_post.return_value = self.mock_publication_response
 
-        result = tasks.scheduled_economic_data_and_schedule_update()
+        result: _CeleryTaskResult = tasks.scheduled_economic_data_and_schedule_update()
 
-        assert result == {
-            "status": "success",
-            "date": "2025-12-15",
-            "message": "No economic indicators to update found.",
-        }
+        assert result == _CeleryTaskResult(
+            status="success",
+            message="No economic indicators to update found.",
+            date="2025-12-15",
+        )
         assert mock_requests_post.call_count == 0
         assert EconomicDataModel.objects.all().count() == 0
         assert PublicationScheduleModel.objects.all().count() == 0
 
-    @freeze_time("2025-12-15")
-    @patch("economic_overview.services.scrapers.insee.requests.post")
-    @patch("economic_overview.services.scrapers.insee.requests.get")
+    @freeze_time(time_to_freeze="2025-12-15")
+    @patch(target="economic_overview.services.scrapers.insee.requests.post")
+    @patch(target="economic_overview.services.scrapers.insee.requests.get")
     def test_scheduled_economic_data_update_error_during_ingestion(
-        self, mock_requests_get, mock_requests_post
-    ):
+        self, mock_requests_get: MagicMock, mock_requests_post: MagicMock
+    ) -> None:
         """
         GIVEN an error occurs during data ingestion
         WHEN scheduled_economic_data_and_schedule_update is called
@@ -220,10 +238,10 @@ class TestScheduledEconomicDataAndScheduleUpdate(TestCase):
         PublicationScheduleModel.objects.create(
             indicator=self.indicator,
             current_publication_date=datetime(
-                2025, 11, 14, 10, 0, 0, tzinfo=timezone.utc
+                year=2025, month=11, day=14, hour=10, minute=0, second=0, tzinfo=UTC
             ),
         )
-        initial_publication_data = [
+        initial_publication_data: list[dict[str, object]] = [
             {
                 "indicator_id": self.indicator.pk,
                 "current_publication_date": "2025-11-14 10:00:00+0000",
@@ -232,28 +250,28 @@ class TestScheduledEconomicDataAndScheduleUpdate(TestCase):
             }
         ]
         assert (
-            parse_query_for_testing(PublicationScheduleModel.objects.all())
+            parse_query_for_testing(queryset=PublicationScheduleModel.objects.all())
             == initial_publication_data
         )
 
         mock_requests_get.side_effect = Exception("Network error")
         mock_requests_post.return_value = self.mock_publication_response
 
-        with pytest.raises(Exception, match="Network error"):
+        with pytest.raises(expected_exception=Exception, match="Network error"):
             tasks.scheduled_economic_data_and_schedule_update()
         assert (
-            parse_query_for_testing(PublicationScheduleModel.objects.all())
+            parse_query_for_testing(queryset=PublicationScheduleModel.objects.all())
             == initial_publication_data
         )
         assert EconomicDataModel.objects.all().count() == 0
         assert mock_requests_post.call_count == 0
 
-    @freeze_time("2025-12-15")
-    @patch("economic_overview.services.scrapers.insee.requests.post")
-    @patch("economic_overview.services.scrapers.insee.requests.get")
+    @freeze_time(time_to_freeze="2025-12-15")
+    @patch(target="economic_overview.services.scrapers.insee.requests.post")
+    @patch(target="economic_overview.services.scrapers.insee.requests.get")
     def test_scheduled_economic_data_update_error_during_schedule_update(
-        self, mock_requests_get, mock_requests_post
-    ):
+        self, mock_requests_get: MagicMock, mock_requests_post: MagicMock
+    ) -> None:
         """
         GIVEN an error occurs during publication schedule update
         WHEN scheduled_economic_data_and_schedule_update is called
@@ -263,13 +281,13 @@ class TestScheduledEconomicDataAndScheduleUpdate(TestCase):
         PublicationScheduleModel.objects.create(
             indicator=self.indicator,
             current_publication_date=datetime(
-                2025, 11, 14, 10, 0, 0, tzinfo=timezone.utc
+                year=2025, month=11, day=14, hour=10, minute=0, second=0, tzinfo=UTC
             ),
         )
 
         mock_requests_get.return_value = self.mock_insee_response
         mock_requests_post.side_effect = Exception("Publication schedule error")
-        initial_publication_data = [
+        initial_publication_data: list[dict[str, object]] = [
             {
                 "indicator_id": self.indicator.pk,
                 "current_publication_date": "2025-11-14 10:00:00+0000",
@@ -279,24 +297,24 @@ class TestScheduledEconomicDataAndScheduleUpdate(TestCase):
         ]
 
         assert (
-            parse_query_for_testing(PublicationScheduleModel.objects.all())
+            parse_query_for_testing(queryset=PublicationScheduleModel.objects.all())
             == initial_publication_data
         )
 
-        result = tasks.scheduled_economic_data_and_schedule_update()
-        assert result == {
-            "status": "success",
-            "date": "2025-12-15",
-            "message": "Economic data ingested successfully.",
-        }
+        result: _CeleryTaskResult = tasks.scheduled_economic_data_and_schedule_update()
+        assert result == _CeleryTaskResult(
+            status="success",
+            message="Economic data ingested successfully.",
+            date="2025-12-15",
+        )
         assert (
-            parse_query_for_testing(PublicationScheduleModel.objects.all())
+            parse_query_for_testing(queryset=PublicationScheduleModel.objects.all())
             == initial_publication_data
         )
-        assert parse_query_for_testing(EconomicDataModel.objects.all()) == [
+        assert parse_query_for_testing(queryset=EconomicDataModel.objects.all()) == [
             {
                 "indicator_id": self.indicator.pk,
-                "period": date(2025, 11, 1),
+                "period": date(year=2025, month=11, day=1),
                 "data_value": 97.6,
                 "comment": "",
             }
@@ -306,48 +324,62 @@ class TestScheduledEconomicDataAndScheduleUpdate(TestCase):
 class TestScheduledEconomicDataUpdateLogsCleanup(TestCase):
     """Test cases for scheduled_economic_data_update_logs_cleanup task."""
 
-    @freeze_time("2025-12-15")
-    def test_scheduled_economic_data_update_logs_cleanup_success_not_january(self):
+    @freeze_time(time_to_freeze="2025-12-15")
+    def test_scheduled_economic_data_update_logs_cleanup_success_not_january(
+        self,
+    ) -> None:
         """
         GIVEN it's not January
         WHEN scheduled_economic_data_update_logs_cleanup is called
         THEN the task should clean up logs from the previous month
         """
-        logs_date = date(2025, 11, 1)  # Previous month
+        logs_date: date = date(year=2025, month=11, day=1)  # Previous month
         # Create test logs before cutoff date
-        indicator = EconomicIndicatorInformationModel.objects.create(
-            id=2,
-            location=EconomicDataLocationChoices.FR,
-            category=EconomicDataCategoryChoices.BUSINESS,
-            subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
-            series_label="Test Indicator",
-            full_name="Test Indicator Name",
-            technical_name="test_indicator",
-            frequency=EconomicPublicationFrequencyChoices.MONTHLY,
-            source=EconomicDataSourceChoices.INSEE,
-            ticker="001565530",
+        indicator: EconomicIndicatorInformationModel = (
+            EconomicIndicatorInformationModel.objects.create(
+                id=2,
+                location=EconomicDataLocationChoices.FR,
+                category=EconomicDataCategoryChoices.BUSINESS,
+                subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
+                series_label="Test Indicator",
+                full_name="Test Indicator Name",
+                technical_name="test_indicator",
+                frequency=EconomicPublicationFrequencyChoices.MONTHLY,
+                source=EconomicDataSourceChoices.INSEE,
+                ticker="001565530",
+            )
         )
-        economic_data = EconomicDataModel.objects.create(
+        economic_data: EconomicDataModel = EconomicDataModel.objects.create(
             indicator=indicator,
-            period=date(2025, 12, 15),
+            period=date(year=2025, month=12, day=15),
             data_value=100.0,
         )
-        log_before = EconomicDataUpdateLogModel.objects.create(
-            economic_data=economic_data,
-            logs="Test log before cutoff",
+        log_before: EconomicDataUpdateLogModel = (
+            EconomicDataUpdateLogModel.objects.create(
+                economic_data=economic_data,
+                logs="Test log before cutoff",
+            )
         )
-        log_before.date_added = datetime(2025, 10, 15, 12, 0, 0, tzinfo=timezone.utc)
+        log_before.date_added = datetime(
+            year=2025, month=10, day=15, hour=12, minute=0, second=0, tzinfo=UTC
+        )
         log_before.save()
 
-        log_after = EconomicDataUpdateLogModel.objects.create(
-            economic_data=economic_data,
-            logs="Test log after cutoff",
+        log_after: EconomicDataUpdateLogModel = (
+            EconomicDataUpdateLogModel.objects.create(
+                economic_data=economic_data,
+                logs="Test log after cutoff",
+            )
         )
-        log_after.date_added = datetime(2025, 12, 1, 12, 0, 0, tzinfo=timezone.utc)
+        log_after.date_added = datetime(
+            year=2025, month=12, day=1, hour=12, minute=0, second=0, tzinfo=UTC
+        )
         log_after.save()
 
         # Verify logs exist before cleanup
-        assert parse_query_for_testing(EconomicDataUpdateLogModel.objects.all()) == [
+        assert parse_query_for_testing(
+            queryset=EconomicDataUpdateLogModel.objects.all()
+        ) == [
             {
                 "economic_data_id": economic_data.pk,
                 "logs": "Test log after cutoff",
@@ -358,61 +390,75 @@ class TestScheduledEconomicDataUpdateLogsCleanup(TestCase):
             },
         ]
 
-        result = tasks.scheduled_economic_data_update_logs_cleanup()
-        assert result == {
-            "date": logs_date.isoformat(),
-            "message": "Economic data update logs deleted successfully for 2025-11-01",
-            "status": "success",
-        }
-        assert parse_query_for_testing(EconomicDataUpdateLogModel.objects.all()) == [
+        result: _CeleryTaskResult = tasks.scheduled_economic_data_update_logs_cleanup()
+        assert result == _CeleryTaskResult(
+            status="success",
+            message="Economic data update logs deleted successfully for 2025-11-01",
+            date=logs_date.isoformat(),
+        )
+        assert parse_query_for_testing(
+            queryset=EconomicDataUpdateLogModel.objects.all()
+        ) == [
             {
                 "economic_data_id": economic_data.pk,
                 "logs": "Test log after cutoff",
             }
         ]
 
-    @freeze_time("2025-01-15")
-    def test_scheduled_economic_data_update_logs_cleanup_success_january(self):
+    @freeze_time(time_to_freeze="2025-01-15")
+    def test_scheduled_economic_data_update_logs_cleanup_success_january(self) -> None:
         """
         GIVEN it's January
         WHEN scheduled_economic_data_update_logs_cleanup is called
         THEN the task should clean up logs from December of the previous year
         """
-        logs_date = date(2024, 12, 1)  # December of previous year
+        logs_date: date = date(year=2024, month=12, day=1)  # December of previous year
         # Create test logs before cutoff date
-        indicator = EconomicIndicatorInformationModel.objects.create(
-            id=2,
-            location=EconomicDataLocationChoices.FR,
-            category=EconomicDataCategoryChoices.BUSINESS,
-            subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
-            series_label="Test Indicator",
-            full_name="Test Indicator Name",
-            technical_name="test_indicator",
-            frequency=EconomicPublicationFrequencyChoices.MONTHLY,
-            source=EconomicDataSourceChoices.INSEE,
-            ticker="001565530",
+        indicator: EconomicIndicatorInformationModel = (
+            EconomicIndicatorInformationModel.objects.create(
+                id=2,
+                location=EconomicDataLocationChoices.FR,
+                category=EconomicDataCategoryChoices.BUSINESS,
+                subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
+                series_label="Test Indicator",
+                full_name="Test Indicator Name",
+                technical_name="test_indicator",
+                frequency=EconomicPublicationFrequencyChoices.MONTHLY,
+                source=EconomicDataSourceChoices.INSEE,
+                ticker="001565530",
+            )
         )
-        economic_data = EconomicDataModel.objects.create(
+        economic_data: EconomicDataModel = EconomicDataModel.objects.create(
             indicator=indicator,
-            period=date(2025, 1, 15),
+            period=date(year=2025, month=1, day=15),
             data_value=100.0,
         )
-        log_before = EconomicDataUpdateLogModel.objects.create(
-            economic_data=economic_data,
-            logs="Test log before cutoff",
+        log_before: EconomicDataUpdateLogModel = (
+            EconomicDataUpdateLogModel.objects.create(
+                economic_data=economic_data,
+                logs="Test log before cutoff",
+            )
         )
-        log_before.date_added = datetime(2024, 11, 15, 12, 0, 0, tzinfo=timezone.utc)
+        log_before.date_added = datetime(
+            year=2024, month=11, day=15, hour=12, minute=0, second=0, tzinfo=UTC
+        )
         log_before.save()
 
-        log_after = EconomicDataUpdateLogModel.objects.create(
-            economic_data=economic_data,
-            logs="Test log after cutoff",
+        log_after: EconomicDataUpdateLogModel = (
+            EconomicDataUpdateLogModel.objects.create(
+                economic_data=economic_data,
+                logs="Test log after cutoff",
+            )
         )
-        log_after.date_added = datetime(2025, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+        log_after.date_added = datetime(
+            year=2025, month=1, day=1, hour=12, minute=0, second=0, tzinfo=UTC
+        )
         log_after.save()
 
         # Verify logs exist before cleanup
-        assert parse_query_for_testing(EconomicDataUpdateLogModel.objects.all()) == [
+        assert parse_query_for_testing(
+            queryset=EconomicDataUpdateLogModel.objects.all()
+        ) == [
             {
                 "economic_data_id": economic_data.pk,
                 "logs": "Test log after cutoff",
@@ -423,24 +469,28 @@ class TestScheduledEconomicDataUpdateLogsCleanup(TestCase):
             },
         ]
 
-        result = tasks.scheduled_economic_data_update_logs_cleanup()
-        assert result == {
-            "date": logs_date.isoformat(),
-            "message": "Economic data update logs deleted successfully for 2024-12-01",
-            "status": "success",
-        }
-        assert parse_query_for_testing(EconomicDataUpdateLogModel.objects.all()) == [
+        result: _CeleryTaskResult = tasks.scheduled_economic_data_update_logs_cleanup()
+        assert result == _CeleryTaskResult(
+            status="success",
+            message="Economic data update logs deleted successfully for 2024-12-01",
+            date=logs_date.isoformat(),
+        )
+        assert parse_query_for_testing(
+            queryset=EconomicDataUpdateLogModel.objects.all()
+        ) == [
             {
                 "economic_data_id": economic_data.pk,
                 "logs": "Test log after cutoff",
             }
         ]
 
-    @freeze_time("2025-12-15")
+    @freeze_time(time_to_freeze="2025-12-15")
     @patch(
-        "economic_overview.tasks.economic_data.delete_economic_data_update_logs_before_date"
+        target="economic_overview.tasks.economic_indicators.delete_economic_data_update_logs_before_date"
     )
-    def test_scheduled_economic_data_update_logs_cleanup_error(self, mock_delete):
+    def test_scheduled_economic_data_update_logs_cleanup_error(
+        self, mock_delete: MagicMock
+    ) -> None:
         """
         GIVEN an error occurs during log cleanup
         WHEN scheduled_economic_data_update_logs_cleanup is called
@@ -448,68 +498,72 @@ class TestScheduledEconomicDataUpdateLogsCleanup(TestCase):
         """
         mock_delete.side_effect = Exception("Database error")
 
-        with pytest.raises(Exception, match="Database error"):
+        with pytest.raises(expected_exception=Exception, match="Database error"):
             tasks.scheduled_economic_data_update_logs_cleanup()
 
 
 class TestScheduledIndustryProfitabilityIngest(TestCase):
     """Tests for scheduled_industry_profitability_ingest."""
 
-    @freeze_time("2025-11-03")
-    @patch("economic_overview.tasks.release_redis_lock")
-    @patch("economic_overview.tasks.try_acquire_redis_lock")
+    @freeze_time(time_to_freeze="2025-11-03")
+    @patch(target="economic_overview.tasks.release_redis_lock")
+    @patch(target="economic_overview.tasks.try_acquire_redis_lock")
     @patch(
-        "economic_overview.tasks.industry_profitability.ingest_industry_profitability"
+        target="economic_overview.tasks.industry_profitability.ingest_industry_profitability"
     )
     def test_scheduled_industry_profitability_ingest_success(
         self,
-        mock_ingest,
-        mock_acquire_lock,
-        mock_release_lock,
-    ):
+        mock_ingest: MagicMock,
+        mock_acquire_lock: MagicMock,
+        mock_release_lock: MagicMock,
+    ) -> None:
         """
         GIVEN the Redis lock is free and ingest returns a success report
         WHEN scheduled_industry_profitability_ingest runs
         THEN the ingest report is returned and the lock is released
         """
-        mock_acquire_lock.return_value = object()
-        mock_ingest.return_value = {
-            "as_of": "2025-11-03",
-            "status": "success",
-            "message": "Industry profitability ingest: 1 location(s) updated, 0 failed.",
-            "results": [],
-        }
-        result = tasks.scheduled_industry_profitability_ingest()
-        assert result == {
-            "as_of": "2025-11-03",
-            "status": "success",
-            "message": "Industry profitability ingest: 1 location(s) updated, 0 failed.",
-            "results": [],
-        }
+        mock_acquire_lock.return_value = LOCK_ACQUIRED
+        mock_ingest.return_value = IndustryProfitabilityIngestReport(
+            as_of="2025-11-03",
+            status="success",
+            message=("Industry profitability ingest: 1 location(s) updated, 0 failed."),
+            results=[],
+        )
+        result: IndustryProfitabilityIngestReport = (
+            tasks.scheduled_industry_profitability_ingest()
+        )
+        assert result == IndustryProfitabilityIngestReport(
+            as_of="2025-11-03",
+            status="success",
+            message=("Industry profitability ingest: 1 location(s) updated, 0 failed."),
+            results=[],
+        )
         mock_ingest.assert_called_once_with()
         mock_release_lock.assert_called_once()
 
-    @freeze_time("2025-11-03")
-    @patch("economic_overview.tasks.try_acquire_redis_lock")
+    @freeze_time(time_to_freeze="2025-11-03")
+    @patch(target="economic_overview.tasks.try_acquire_redis_lock")
     @patch(
-        "economic_overview.tasks.industry_profitability.ingest_industry_profitability"
+        target="economic_overview.tasks.industry_profitability.ingest_industry_profitability"
     )
     def test_scheduled_industry_profitability_ingest_lock_held(
         self,
-        mock_ingest,
-        mock_acquire_lock,
-    ):
+        mock_ingest: MagicMock,
+        mock_acquire_lock: MagicMock,
+    ) -> None:
         """
         GIVEN the Redis lock is already held
         WHEN scheduled_industry_profitability_ingest runs
         THEN ingest is skipped with a locked report
         """
         mock_acquire_lock.return_value = None
-        result = tasks.scheduled_industry_profitability_ingest()
-        assert result == {
-            "as_of": "2025-11-03",
-            "status": "skipped",
-            "message": "Industry profitability ingest already in progress.",
-            "results": [],
-        }
+        result: IndustryProfitabilityIngestReport = (
+            tasks.scheduled_industry_profitability_ingest()
+        )
+        assert result == IndustryProfitabilityIngestReport(
+            as_of="2025-11-03",
+            status="skipped",
+            message="Industry profitability ingest already in progress.",
+            results=[],
+        )
         mock_ingest.assert_not_called()

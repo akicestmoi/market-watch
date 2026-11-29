@@ -1,7 +1,7 @@
 """Tests for the US Treasury Fiscal Data / TreasuryDirect bond-auction scrapers."""
 
 from datetime import date
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
 
@@ -12,9 +12,11 @@ from market_overview.models.bond_auctions import (
 )
 from market_overview.models.common import LocationChoices
 from market_overview.services.config import US_TREASURY_DIRECT_UPCOMING_URL
-from market_overview.services.scrapers.bond_auctions.us_treasury import (
-    _list_us_treasury_auction_pages,
-    _list_us_treasury_direct_upcoming_auctions,
+from market_overview.services.scrapers.bond_auctions.downloads import (
+    list_us_treasury_auction_pages,
+    list_us_treasury_direct_upcoming_records,
+)
+from market_overview.services.scrapers.bond_auctions.ust import (
     list_us_treasury_bond_auctions,
 )
 from market_overview.services.scrapers.common import ScrapedBondAuction
@@ -23,28 +25,32 @@ from market_overview.services.scrapers.common import ScrapedBondAuction
 class TestListUsTreasuryBondAuctions(TestCase):
     """Test cases for list_us_treasury_bond_auctions."""
 
-    MOCK_PAYLOAD = load_json_mock(
-        "market_overview/tests/mock_web_data/bond_auctions/us_treasury_auctions.json"
+    MOCK_PAYLOAD: dict[str, object] | list[object] = load_json_mock(
+        file_path="market_overview/tests/mock_web_data/bond_auctions/us_treasury_auctions.json"
     )
-    MOCK_UPCOMING_PAYLOAD = load_json_mock(
-        "market_overview/tests/mock_web_data/bond_auctions/"
+    MOCK_UPCOMING_PAYLOAD: dict[str, object] | list[object] = load_json_mock(
+        file_path="market_overview/tests/mock_web_data/bond_auctions/"
         "us_treasury_direct_upcoming.json"
     )
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Clear US Treasury HTTP TTL caches so each test hits the mocks."""
-        _list_us_treasury_auction_pages.cache_clear()
-        _list_us_treasury_direct_upcoming_auctions.cache_clear()
+        list_us_treasury_auction_pages.cache_clear()
+        list_us_treasury_direct_upcoming_records.cache_clear()
 
-    @patch("market_overview.services.scrapers.bond_auctions.us_treasury.requests.get")
-    def test_list_us_treasury_bond_auctions(self, mock_get):
+    @patch(
+        target="market_overview.services.scrapers.bond_auctions.downloads.requests.get"
+    )
+    def test_list_us_treasury_bond_auctions(self, mock_get: MagicMock) -> None:
         """
         GIVEN Fiscal Data results and an empty TreasuryDirect upcoming book
         WHEN listing US Treasury bond auctions in the window
         THEN conventional auctions are mapped and inflation-linked rows are skipped
         """
 
-        def _mock_get(url, params=None, timeout=60, headers=None):
+        def _mock_get(
+            url: str, params: object = None, timeout: int = 60, headers: object = None
+        ) -> MockResponse:
             if url == US_TREASURY_DIRECT_UPCOMING_URL:
                 return MockResponse(
                     status_code=200,
@@ -55,7 +61,7 @@ class TestListUsTreasuryBondAuctions(TestCase):
             return MockResponse(
                 status_code=200,
                 content=read_file_content(
-                    "market_overview/tests/mock_web_data/bond_auctions/"
+                    file_path="market_overview/tests/mock_web_data/bond_auctions/"
                     "us_treasury_auctions.json"
                 ),
                 text="ok",
@@ -64,16 +70,16 @@ class TestListUsTreasuryBondAuctions(TestCase):
 
         mock_get.side_effect = _mock_get
 
-        result = list_us_treasury_bond_auctions(
-            start_date=date(2025, 11, 1),
-            end_date=date(2025, 11, 30),
+        result: list[ScrapedBondAuction] = list_us_treasury_bond_auctions(
+            start_date=date(year=2025, month=11, day=1),
+            end_date=date(year=2025, month=11, day=30),
         )
 
         assert result == [
             ScrapedBondAuction(
                 location=LocationChoices.US,
-                auction_date=date(2025, 11, 10),
-                maturity_date=date(2028, 11, 15),
+                auction_date=date(year=2025, month=11, day=10),
+                maturity_date=date(year=2028, month=11, day=15),
                 security_identifier="91282CPK1",
                 announced_tenor_label="3-Year",
                 bond_type=BondAuctionBondTypeChoices.BOND,
@@ -92,8 +98,8 @@ class TestListUsTreasuryBondAuctions(TestCase):
             ),
             ScrapedBondAuction(
                 location=LocationChoices.US,
-                auction_date=date(2025, 11, 12),
-                maturity_date=date(2035, 11, 15),
+                auction_date=date(year=2025, month=11, day=12),
+                maturity_date=date(year=2035, month=11, day=15),
                 security_identifier="912810FZ8",
                 announced_tenor_label="10-Year",
                 bond_type=BondAuctionBondTypeChoices.BOND,
@@ -112,8 +118,8 @@ class TestListUsTreasuryBondAuctions(TestCase):
             ),
             ScrapedBondAuction(
                 location=LocationChoices.US,
-                auction_date=date(2025, 11, 10),
-                maturity_date=date(2026, 2, 12),
+                auction_date=date(year=2025, month=11, day=10),
+                maturity_date=date(year=2026, month=2, day=12),
                 security_identifier="912797NU7",
                 announced_tenor_label="13-Week",
                 bond_type=BondAuctionBondTypeChoices.ZERO_COUPON,
@@ -132,22 +138,26 @@ class TestListUsTreasuryBondAuctions(TestCase):
             ),
         ]
 
-    @patch("market_overview.services.scrapers.bond_auctions.us_treasury.requests.get")
+    @patch(
+        target="market_overview.services.scrapers.bond_auctions.downloads.requests.get"
+    )
     def test_list_us_treasury_bond_auctions_merges_treasurydirect_upcoming(
-        self, mock_get
-    ):
+        self, mock_get: MagicMock
+    ) -> None:
         """
         GIVEN an empty Fiscal Data window and TreasuryDirect upcoming rows
         WHEN listing US auctions overlapping those announcement dates
         THEN announced bill/note rows are kept and FRNs are skipped
         """
 
-        def _mock_get(url, params=None, timeout=60, headers=None):
+        def _mock_get(
+            url: str, params: object = None, timeout: int = 60, headers: object = None
+        ) -> MockResponse:
             if url == US_TREASURY_DIRECT_UPCOMING_URL:
                 return MockResponse(
                     status_code=200,
                     content=read_file_content(
-                        "market_overview/tests/mock_web_data/bond_auctions/"
+                        file_path="market_overview/tests/mock_web_data/bond_auctions/"
                         "us_treasury_direct_upcoming.json"
                     ),
                     text="ok",
@@ -162,16 +172,16 @@ class TestListUsTreasuryBondAuctions(TestCase):
 
         mock_get.side_effect = _mock_get
 
-        result = list_us_treasury_bond_auctions(
-            start_date=date(2026, 11, 25),
-            end_date=date(2026, 11, 30),
+        result: list[ScrapedBondAuction] = list_us_treasury_bond_auctions(
+            start_date=date(year=2026, month=11, day=25),
+            end_date=date(year=2026, month=11, day=30),
         )
 
         assert result == [
             ScrapedBondAuction(
                 location=LocationChoices.US,
-                auction_date=date(2026, 11, 25),
-                maturity_date=date(2033, 11, 30),
+                auction_date=date(year=2026, month=11, day=25),
+                maturity_date=date(year=2033, month=11, day=30),
                 security_identifier="91282CSA0",
                 announced_tenor_label="7-Year",
                 bond_type=BondAuctionBondTypeChoices.BOND,
@@ -190,8 +200,8 @@ class TestListUsTreasuryBondAuctions(TestCase):
             ),
             ScrapedBondAuction(
                 location=LocationChoices.US,
-                auction_date=date(2026, 11, 25),
-                maturity_date=date(2027, 3, 30),
+                auction_date=date(year=2026, month=11, day=25),
+                maturity_date=date(year=2027, month=3, day=30),
                 security_identifier="912797XK8",
                 announced_tenor_label="17-Week",
                 bond_type=BondAuctionBondTypeChoices.ZERO_COUPON,

@@ -1,7 +1,7 @@
 """Tests for FX heatmap and probability-matrix shift LLM context builders."""
 
-from datetime import date, datetime, timezone
-from unittest.mock import patch
+from datetime import UTC, date, datetime
+from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
 
@@ -9,6 +9,9 @@ from central_banks_overview.models import (
     CentralBankChoices,
     CentralBankDataModel,
     CentralBankMeetingModel,
+)
+from central_banks_overview.services.probability_inference.common import (
+    CentralBankProbabilityMatrix,
 )
 from data_visualization.services.config import FX_MATRIX_ORDER
 from data_visualization.services.market_recap.prices import FxMatrixEntry
@@ -26,19 +29,24 @@ from economic_overview.models.economic_indicators import (
     IndicatorDisplayModeChoices,
 )
 from economic_overview.models.publication import PublicationScheduleModel
-from market_analysis.services.llm_market_recap import (
+from market_analysis.services.llm_market_recap.central_bank_context import (
     CentralBankContextEntry,
-    EconomicContextEntry,
-    FxHeatmapContext,
     ProbabilityMatrixShiftContextEntry,
     _CentralBankDecisionRate,
     _CentralBankFigure,
-    _compute_fx_currency_strength,
-    _EconomicContextModeValues,
     _ProbabilityStepEntry,
     build_central_bank_context,
-    build_economic_context,
     build_probability_matrix_shift_context,
+)
+from market_analysis.services.llm_market_recap.economic_context import (
+    EconomicContextEntry,
+    _EconomicContextModeValues,
+    build_economic_context,
+)
+from market_analysis.services.llm_market_recap.market_context import (
+    FxHeatmapContext,
+    _compute_fx_currency_strength,
+    _FxCurrencyStrength,
     get_fx_heatmap_context,
 )
 
@@ -46,13 +54,13 @@ from market_analysis.services.llm_market_recap import (
 class TestFxHeatmapContext(TestCase):
     """Tests for FX heatmap LLM context."""
 
-    def test_compute_fx_currency_strength_rms_off_diagonal(self):
+    def test_compute_fx_currency_strength_rms_off_diagonal(self) -> None:
         """
         GIVEN an FX matrix entry with known pairwise DoD % changes
         WHEN computing currency strength
         THEN the RMS excludes the diagonal and matches sqrt(mean of squares)
         """
-        matrix = [
+        matrix: list[FxMatrixEntry] = [
             FxMatrixEntry(
                 currency="USD",
                 EUR=1.0,
@@ -65,22 +73,22 @@ class TestFxHeatmapContext(TestCase):
             )
         ]
         # sqrt((1+4+9+16+25+36)/6) = sqrt(91/6)
-        expected_rms = round((91 / 6) ** 0.5, 4)
-        result = _compute_fx_currency_strength(matrix)
+        expected_rms: float = round((91 / 6) ** 0.5, 4)
+        result: list[_FxCurrencyStrength] = _compute_fx_currency_strength(matrix=matrix)
         assert result == [
-            {
-                "currency": "USD",
-                "rms_change_pct": expected_rms,
-            }
+            _FxCurrencyStrength(
+                currency="USD",
+                rms_change_pct=expected_rms,
+            )
         ]
 
-    def test_compute_fx_currency_strength_rms_ignores_sign_cancellation(self):
+    def test_compute_fx_currency_strength_rms_ignores_sign_cancellation(self) -> None:
         """
         GIVEN equal-magnitude opposing pairwise moves
         WHEN computing currency strength
         THEN the RMS stays large instead of averaging to zero
         """
-        matrix = [
+        matrix: list[FxMatrixEntry] = [
             FxMatrixEntry(
                 currency="USD",
                 EUR=3.0,
@@ -92,22 +100,24 @@ class TestFxHeatmapContext(TestCase):
                 CNY=-3.0,
             )
         ]
-        result = _compute_fx_currency_strength(matrix)
+        result: list[_FxCurrencyStrength] = _compute_fx_currency_strength(matrix=matrix)
         assert result == [
-            {
-                "currency": "USD",
-                "rms_change_pct": 3.0,
-            }
+            _FxCurrencyStrength(
+                currency="USD",
+                rms_change_pct=3.0,
+            )
         ]
 
-    @patch("market_analysis.services.llm_market_recap.get_fx_prices_matrix")
-    def test_get_fx_heatmap_context(self, mock_get_fx_prices_matrix):
+    @patch(
+        target="market_analysis.services.llm_market_recap.market_context.get_fx_prices_matrix"
+    )
+    def test_get_fx_heatmap_context(self, mock_get_fx_prices_matrix: MagicMock) -> None:
         """
         GIVEN FX matrix entries for a reporting date
         WHEN building FX heatmap context
         THEN matrix, previous business day, and currency strength are returned
         """
-        matrix = [
+        matrix: list[FxMatrixEntry] = [
             FxMatrixEntry(
                 currency="EUR",
                 EUR=0.0,
@@ -130,20 +140,27 @@ class TestFxHeatmapContext(TestCase):
             ),
         ]
         mock_get_fx_prices_matrix.return_value = matrix
-        as_of = date(2025, 12, 16)
-        result = get_fx_heatmap_context(as_of)
+        as_of: date = date(year=2025, month=12, day=16)
+        result: FxHeatmapContext = get_fx_heatmap_context(as_of=as_of)
         assert result == FxHeatmapContext(
             as_of="2025-12-16",
             previous_date="2025-12-15",
             currencies=list(FX_MATRIX_ORDER),
             matrix=matrix,
             currency_strength=[
-                {"currency": "EUR", "rms_change_pct": round((0.25 / 6) ** 0.5, 4)},
-                {"currency": "USD", "rms_change_pct": 0.5},
+                _FxCurrencyStrength(
+                    currency="EUR",
+                    rms_change_pct=round((0.25 / 6) ** 0.5, 4),
+                ),
+                _FxCurrencyStrength(
+                    currency="USD",
+                    rms_change_pct=0.5,
+                ),
             ],
         )
         mock_get_fx_prices_matrix.assert_called_once_with(
-            date(2025, 12, 16), date(2025, 12, 15)
+            price_date=date(year=2025, month=12, day=16),
+            previous_price_date=date(year=2025, month=12, day=15),
         )
 
 
@@ -151,38 +168,44 @@ class TestProbabilityMatrixShiftContext(TestCase):
     """Tests for probability-matrix shift LLM context."""
 
     @patch(
-        "market_analysis.services.llm_market_recap.get_formatted_probability_matrix_changes"
+        target=(
+            "market_analysis.services.llm_market_recap.central_bank_context."
+            "get_formatted_probability_matrix_changes"
+        )
     )
     @patch(
-        "market_analysis.services.llm_market_recap.get_formatted_probability_matrix_for_central_bank"
+        target=(
+            "market_analysis.services.llm_market_recap.central_bank_context."
+            "get_formatted_probability_matrix_for_central_bank"
+        )
     )
     def test_build_probability_matrix_shift_context(
-        self, mock_get_matrix, mock_get_changes
-    ):
+        self, mock_get_matrix: MagicMock, mock_get_changes: MagicMock
+    ) -> None:
         """
         GIVEN current and previous probability matrices for FRB / ECB / BOJ
         WHEN building probability-matrix shift context
         THEN current probabilities and DoD shifts are included per bank
         """
-        current = {
+        current: CentralBankProbabilityMatrix = {
             "central_bank": CentralBankChoices.FRB,
-            "meeting_dates": [date(2026, 1, 28)],
+            "meeting_dates": [date(year=2026, month=1, day=28)],
             "probability_matrix": [
                 {"expected_rate_step": 0, "probabilities": [0.6]},
                 {"expected_rate_step": -25, "probabilities": [0.4]},
             ],
         }
-        previous = {
+        previous: CentralBankProbabilityMatrix = {
             "central_bank": CentralBankChoices.FRB,
-            "meeting_dates": [date(2026, 1, 28)],
+            "meeting_dates": [date(year=2026, month=1, day=28)],
             "probability_matrix": [
                 {"expected_rate_step": 0, "probabilities": [0.5]},
                 {"expected_rate_step": -25, "probabilities": [0.5]},
             ],
         }
-        changes = {
+        changes: CentralBankProbabilityMatrix = {
             "central_bank": CentralBankChoices.FRB,
-            "meeting_dates": [date(2026, 1, 28)],
+            "meeting_dates": [date(year=2026, month=1, day=28)],
             "probability_matrix": [
                 {"expected_rate_step": 0, "probabilities": [0.1]},
                 {"expected_rate_step": -25, "probabilities": [-0.1]},
@@ -190,18 +213,24 @@ class TestProbabilityMatrixShiftContext(TestCase):
         }
 
         def _matrix_side_effect(
-            central_bank, reference_date, meeting_dates_override=[]
+            central_bank: CentralBankChoices,
+            reference_date: date,
+            meeting_dates_override: list[date] | None = None,
         ):
             if central_bank != CentralBankChoices.FRB:
                 return None
-            if reference_date == date(2025, 12, 16):
+            if reference_date == date(year=2025, month=12, day=16):
                 return current
             return previous
 
         mock_get_matrix.side_effect = _matrix_side_effect
         mock_get_changes.return_value = changes
 
-        result = build_probability_matrix_shift_context(date(2025, 12, 16))
+        result: list[ProbabilityMatrixShiftContextEntry] = (
+            build_probability_matrix_shift_context(
+                as_of=date(year=2025, month=12, day=16)
+            )
+        )
         assert result == [
             ProbabilityMatrixShiftContextEntry(
                 central_bank=CentralBankChoices.FRB,
@@ -220,58 +249,69 @@ class TestProbabilityMatrixShiftContext(TestCase):
         ]
 
     @patch(
-        "market_analysis.services.llm_market_recap.get_formatted_probability_matrix_for_central_bank"
+        target=(
+            "market_analysis.services.llm_market_recap.central_bank_context."
+            "get_formatted_probability_matrix_for_central_bank"
+        )
     )
     def test_build_probability_matrix_shift_context_skips_failures(
-        self, mock_get_matrix
-    ):
+        self, mock_get_matrix: MagicMock
+    ) -> None:
         """
         GIVEN probability-matrix calculation raises for every bank
         WHEN building probability-matrix shift context
         THEN an empty list is returned without propagating the error
         """
         mock_get_matrix.side_effect = ValueError("missing futures")
-        result = build_probability_matrix_shift_context(date(2025, 12, 16))
+        result: list[ProbabilityMatrixShiftContextEntry] = (
+            build_probability_matrix_shift_context(
+                as_of=date(year=2025, month=12, day=16)
+            )
+        )
         assert result == []
 
 
 class TestEconomicContext(TestCase):
     """Tests for scheduled economic-release LLM context."""
 
-    def test_build_economic_context_includes_all_display_modes(self):
+    def test_build_economic_context_includes_all_display_modes(self) -> None:
         """
         GIVEN a quarterly GDP indicator scheduled on the reporting date
         WHEN building economic context
         THEN values_by_mode has Raw/MoM/QoQ/QoQy/YoY with is_default on the main mode
         """
-        as_of = date(2025, 12, 16)
-        publication_datetime = datetime(2025, 12, 16, 13, 30, 0, tzinfo=timezone.utc)
-        indicator = EconomicIndicatorInformationModel.objects.create(
-            id=9001,
-            location=EconomicDataLocationChoices.US,
-            category=EconomicDataCategoryChoices.MACROECONOMICS,
-            subcategory=EconomicDataSubcategoryChoices.GROWTH,
-            series_label="GDP",
-            full_name="US GDP",
-            technical_name="us_gdp",
-            frequency=EconomicPublicationFrequencyChoices.QUARTERLY,
-            source=EconomicDataSourceChoices.FRED,
-            ticker="GDP",
-            base_unit=IndicatorBaseUnitChoices.B,
-            base_currency="USD",
-            default_mode=IndicatorDisplayModeChoices.ANNUALIZED_QUARTER,
+        as_of: date = date(year=2025, month=12, day=16)
+        publication_datetime: datetime = datetime(
+            year=2025, month=12, day=16, hour=13, minute=30, second=0, tzinfo=UTC
+        )
+        indicator: EconomicIndicatorInformationModel = (
+            EconomicIndicatorInformationModel.objects.create(
+                id=9001,
+                location=EconomicDataLocationChoices.US,
+                category=EconomicDataCategoryChoices.MACROECONOMICS,
+                subcategory=EconomicDataSubcategoryChoices.GROWTH,
+                series_label="GDP",
+                full_name="US GDP",
+                technical_name="us_gdp",
+                frequency=EconomicPublicationFrequencyChoices.QUARTERLY,
+                source=EconomicDataSourceChoices.FRED,
+                ticker="GDP",
+                base_unit=IndicatorBaseUnitChoices.B,
+                base_currency="USD",
+                default_mode=IndicatorDisplayModeChoices.ANNUALIZED_QUARTER,
+            )
         )
         PublicationScheduleModel.objects.create(
             indicator=indicator,
             current_publication_date=publication_datetime,
         )
         for period, data_value in (
-            (date(2025, 10, 1), 110.0),
-            (date(2025, 7, 1), 100.0),
-            (date(2025, 4, 1), 95.0),
-            (date(2025, 1, 1), 90.0),
-            (date(2024, 10, 1), 85.0),
-            (date(2024, 7, 1), 80.0),
+            (date(year=2025, month=10, day=1), 110.0),
+            (date(year=2025, month=7, day=1), 100.0),
+            (date(year=2025, month=4, day=1), 95.0),
+            (date(year=2025, month=1, day=1), 90.0),
+            (date(year=2024, month=10, day=1), 85.0),
+            (date(year=2024, month=7, day=1), 80.0),
         ):
             EconomicDataModel.objects.create(
                 indicator=indicator,
@@ -279,7 +319,7 @@ class TestEconomicContext(TestCase):
                 data_value=data_value,
             )
 
-        result = build_economic_context(as_of)
+        result: list[EconomicContextEntry] = build_economic_context(as_of=as_of)
         assert result == [
             EconomicContextEntry(
                 name="US GDP",
@@ -289,16 +329,14 @@ class TestEconomicContext(TestCase):
                 frequency=EconomicPublicationFrequencyChoices.QUARTERLY,
                 period="2025-10-01",
                 period_display="25Q4",
-                default_mode="QoQy",
-                default_mode_label="QoQy",
+                default_mode=IndicatorDisplayModeChoices.ANNUALIZED_QUARTER,
                 base_unit="B",
                 base_currency="USD",
                 raw_current_value=110.0,
                 raw_previous_value=100.0,
                 values_by_mode=[
                     _EconomicContextModeValues(
-                        mode="Raw",
-                        mode_label="Raw",
+                        mode=IndicatorDisplayModeChoices.RAW,
                         is_default=False,
                         current_value=110.0,
                         previous_value=100.0,
@@ -308,8 +346,7 @@ class TestEconomicContext(TestCase):
                         display_change_value="10.00 b$",
                     ),
                     _EconomicContextModeValues(
-                        mode="MoM",
-                        mode_label="MoM",
+                        mode=IndicatorDisplayModeChoices.MONTH,
                         is_default=False,
                         current_value=None,
                         previous_value=None,
@@ -319,8 +356,7 @@ class TestEconomicContext(TestCase):
                         display_change_value="",
                     ),
                     _EconomicContextModeValues(
-                        mode="QoQ",
-                        mode_label="QoQ",
+                        mode=IndicatorDisplayModeChoices.QUARTER,
                         is_default=False,
                         current_value=10.0,
                         previous_value=5.263157894736842,
@@ -330,8 +366,7 @@ class TestEconomicContext(TestCase):
                         display_change_value="4.74 %",
                     ),
                     _EconomicContextModeValues(
-                        mode="QoQy",
-                        mode_label="QoQy",
+                        mode=IndicatorDisplayModeChoices.ANNUALIZED_QUARTER,
                         is_default=True,
                         current_value=46.41000000000004,
                         previous_value=22.77376631548251,
@@ -341,8 +376,7 @@ class TestEconomicContext(TestCase):
                         display_change_value="23.64 %",
                     ),
                     _EconomicContextModeValues(
-                        mode="YoY",
-                        mode_label="YoY",
+                        mode=IndicatorDisplayModeChoices.ANNUAL,
                         is_default=False,
                         current_value=29.411764705882355,
                         previous_value=25.0,
@@ -352,8 +386,7 @@ class TestEconomicContext(TestCase):
                         display_change_value="4.41 %",
                     ),
                     _EconomicContextModeValues(
-                        mode="vsGDP",
-                        mode_label="vsGDP",
+                        mode=IndicatorDisplayModeChoices.VS_GDP,
                         is_default=False,
                         current_value=110.0,
                         previous_value=100.0,
@@ -363,8 +396,7 @@ class TestEconomicContext(TestCase):
                         display_change_value="10.00 %",
                     ),
                     _EconomicContextModeValues(
-                        mode="YTDRaw",
-                        mode_label="YTDRaw",
+                        mode=IndicatorDisplayModeChoices.YTD_RAW,
                         is_default=False,
                         current_value=110.0,
                         previous_value=100.0,
@@ -374,8 +406,7 @@ class TestEconomicContext(TestCase):
                         display_change_value="10.00 b$",
                     ),
                     _EconomicContextModeValues(
-                        mode="YTDYoY",
-                        mode_label="YTDYoY",
+                        mode=IndicatorDisplayModeChoices.YTD_YOY,
                         is_default=False,
                         current_value=110.0,
                         previous_value=100.0,
@@ -385,8 +416,7 @@ class TestEconomicContext(TestCase):
                         display_change_value="10.00 %",
                     ),
                     _EconomicContextModeValues(
-                        mode="YTDvsGDP",
-                        mode_label="YTDvsGDP",
+                        mode=IndicatorDisplayModeChoices.YTD_VS_GDP,
                         is_default=False,
                         current_value=110.0,
                         previous_value=100.0,
@@ -396,8 +426,7 @@ class TestEconomicContext(TestCase):
                         display_change_value="10.00 %",
                     ),
                     _EconomicContextModeValues(
-                        mode="Rel QoQ",
-                        mode_label="Rel QoQ",
+                        mode=IndicatorDisplayModeChoices.REL_QOQ,
                         is_default=False,
                         current_value=110.0,
                         previous_value=100.0,
@@ -407,8 +436,7 @@ class TestEconomicContext(TestCase):
                         display_change_value="10.00 %",
                     ),
                     _EconomicContextModeValues(
-                        mode="Rel YoY",
-                        mode_label="Rel YoY",
+                        mode=IndicatorDisplayModeChoices.REL_YOY,
                         is_default=False,
                         current_value=110.0,
                         previous_value=100.0,
@@ -418,8 +446,7 @@ class TestEconomicContext(TestCase):
                         display_change_value="10.00 %",
                     ),
                     _EconomicContextModeValues(
-                        mode="Contr QoQ",
-                        mode_label="Contr QoQ",
+                        mode=IndicatorDisplayModeChoices.CONTR_QOQ,
                         is_default=False,
                         current_value=110.0,
                         previous_value=100.0,
@@ -429,8 +456,7 @@ class TestEconomicContext(TestCase):
                         display_change_value="10.00 %",
                     ),
                     _EconomicContextModeValues(
-                        mode="Contr YoY",
-                        mode_label="Contr YoY",
+                        mode=IndicatorDisplayModeChoices.CONTR_YOY,
                         is_default=False,
                         current_value=110.0,
                         previous_value=100.0,
@@ -440,8 +466,7 @@ class TestEconomicContext(TestCase):
                         display_change_value="10.00 %",
                     ),
                     _EconomicContextModeValues(
-                        mode="YTDRelQoQ",
-                        mode_label="YTDRelQoQ",
+                        mode=IndicatorDisplayModeChoices.YTD_REL_QOQ,
                         is_default=False,
                         current_value=110.0,
                         previous_value=100.0,
@@ -451,8 +476,7 @@ class TestEconomicContext(TestCase):
                         display_change_value="10.00 %",
                     ),
                     _EconomicContextModeValues(
-                        mode="YTDRelYoY",
-                        mode_label="YTDRelYoY",
+                        mode=IndicatorDisplayModeChoices.YTD_REL_YOY,
                         is_default=False,
                         current_value=110.0,
                         previous_value=100.0,
@@ -462,8 +486,7 @@ class TestEconomicContext(TestCase):
                         display_change_value="10.00 %",
                     ),
                     _EconomicContextModeValues(
-                        mode="YTDContrQoQ",
-                        mode_label="YTDContrQoQ",
+                        mode=IndicatorDisplayModeChoices.YTD_CONTR_QOQ,
                         is_default=False,
                         current_value=110.0,
                         previous_value=100.0,
@@ -473,8 +496,7 @@ class TestEconomicContext(TestCase):
                         display_change_value="10.00 %",
                     ),
                     _EconomicContextModeValues(
-                        mode="YTDContrYoY",
-                        mode_label="YTDContrYoY",
+                        mode=IndicatorDisplayModeChoices.YTD_CONTR_YOY,
                         is_default=False,
                         current_value=110.0,
                         previous_value=100.0,
@@ -486,7 +508,6 @@ class TestEconomicContext(TestCase):
                 ],
                 comment=None,
                 publication_date=publication_datetime.isoformat(),
-                kind="scheduled_release",
             )
         ]
 
@@ -494,29 +515,36 @@ class TestEconomicContext(TestCase):
 class TestCentralBankContext(TestCase):
     """Tests for central-bank LLM context including decision-day rates."""
 
-    @patch("market_analysis.services.llm_market_recap.list_central_bank_recap_figures")
+    @patch(
+        target=(
+            "market_analysis.services.llm_market_recap.central_bank_context."
+            "list_central_bank_recap_figures"
+        )
+    )
     def test_build_central_bank_context_includes_decision_rates(
-        self, mock_list_central_bank_recap_figures
-    ):
+        self, mock_list_central_bank_recap_figures: MagicMock
+    ) -> None:
         """
         GIVEN an ECB meeting and key rates on the reporting date
         WHEN building central-bank context
         THEN ECB is_decision_day with decision_rates current/previous/change
         """
-        as_of = date(2025, 12, 15)
+        as_of: date = date(year=2025, month=12, day=15)
         mock_list_central_bank_recap_figures.return_value = [
             {"label": "Effective Rate", "value": "2.00 %"},
         ]
         CentralBankMeetingModel.objects.create(
             central_bank=CentralBankChoices.ECB,
-            date=datetime(2025, 12, 15, 12, 15, 0, tzinfo=timezone.utc),
+            date=datetime(
+                year=2025, month=12, day=15, hour=12, minute=15, second=0, tzinfo=UTC
+            ),
         )
         CentralBankDataModel.objects.create(
             cb_data_id=2,
             central_bank=CentralBankChoices.ECB,
             short_name="ECB_Deposit",
             full_name="ECB Deposit Facility Rate",
-            date=date(2025, 10, 30),
+            date=date(year=2025, month=10, day=30),
             value=2.0,
         )
         CentralBankDataModel.objects.create(
@@ -528,7 +556,7 @@ class TestCentralBankContext(TestCase):
             value=1.75,
         )
 
-        result = build_central_bank_context(as_of)
+        result: list[CentralBankContextEntry] = build_central_bank_context(as_of=as_of)
         assert result == [
             CentralBankContextEntry(
                 central_bank=CentralBankChoices.FRB,

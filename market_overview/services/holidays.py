@@ -9,10 +9,10 @@ from django.db.models import QuerySet
 from pydantic import TypeAdapter, ValidationError
 
 from market_overview.models.common import LocationChoices
-from market_overview.models.market_prices import HolidayModel
+from market_overview.models.holidays import HolidayModel
 from market_overview.services.config import HOLIDAY_API_URL
 
-logger = logging.getLogger(__name__)
+logger: logging.Logger = logging.getLogger(name=__name__)
 
 
 class _HolidayApiItem(TypedDict):
@@ -23,13 +23,15 @@ class _HolidayApiItem(TypedDict):
     countryCode: str
 
 
-_HOLIDAY_API_ITEMS_ADAPTER = TypeAdapter(list[_HolidayApiItem])
+_HOLIDAY_API_ITEMS_ADAPTER: TypeAdapter[list[_HolidayApiItem]] = TypeAdapter[
+    list[_HolidayApiItem]
+](type=list[_HolidayApiItem])
 
 
 def _call_holiday_api(year: int, location: LocationChoices) -> list[_HolidayApiItem]:
     """Call the holiday API for a given year and location."""
-    url = f"{HOLIDAY_API_URL}{year}/{location.value}"
-    response = requests.get(url)
+    url: str = f"{HOLIDAY_API_URL}{year}/{location.value}"
+    response: requests.Response = requests.get(url=url)
     response.raise_for_status()
     try:
         return _HOLIDAY_API_ITEMS_ADAPTER.validate_python(response.json())
@@ -42,11 +44,11 @@ def _ingest_holidays(
     location: LocationChoices,
     filter_start_date: date | None,
     filter_end_date: date | None,
-):
+) -> None:
     """Ingest holidays for a given country code."""
-    data = _call_holiday_api(year, location)
+    data: list[_HolidayApiItem] = _call_holiday_api(year=year, location=location)
     for holiday in data:
-        holiday_date = datetime.strptime(holiday["date"], "%Y-%m-%d").date()
+        holiday_date: date = datetime.strptime(holiday["date"], "%Y-%m-%d").date()
         if filter_start_date and holiday_date < filter_start_date:
             continue
         if filter_end_date and holiday_date > filter_end_date:
@@ -58,14 +60,21 @@ def _ingest_holidays(
         )
 
 
-def ingest_one_year_holidays(holiday_start_date: date, location: LocationChoices):
+def ingest_one_year_holidays(
+    holiday_start_date: date, location: LocationChoices
+) -> None:
     """Ingest one year of holidays for a given country code."""
-    holiday_end_date = holiday_start_date + timedelta(days=364)
-    holiday_years = set([holiday_start_date.year, holiday_end_date.year])
+    holiday_end_date: date = holiday_start_date + timedelta(days=364)
+    holiday_years: set[int] = {holiday_start_date.year, holiday_end_date.year}
 
     for year in holiday_years:
-        logger.info(f"Ingesting holidays for {location} in {year}")
-        _ingest_holidays(year, location, holiday_start_date, holiday_end_date)
+        logger.info(msg=f"Ingesting holidays for {location} in {year}")
+        _ingest_holidays(
+            year=year,
+            location=location,
+            filter_start_date=holiday_start_date,
+            filter_end_date=holiday_end_date,
+        )
 
 
 def get_holidays(
@@ -74,7 +83,7 @@ def get_holidays(
     months: list[int] = [],
 ) -> QuerySet[HolidayModel, HolidayModel]:
     """Get holidays for a given year, location, and months."""
-    queryset = HolidayModel.objects.all()
+    queryset: QuerySet[HolidayModel] = HolidayModel.objects.all()
     if location:
         queryset = queryset.filter(location=location)
     if year:
@@ -84,6 +93,6 @@ def get_holidays(
     return queryset
 
 
-def delete_holidays_before_date(holiday_date: date):
+def delete_holidays_before_date(holiday_date: date) -> None:
     """Delete holidays before a given date."""
     HolidayModel.objects.filter(date__lt=holiday_date).delete()

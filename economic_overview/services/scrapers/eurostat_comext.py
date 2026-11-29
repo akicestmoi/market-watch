@@ -12,7 +12,7 @@ from economic_overview.models.trade_ranking import (
     TradeBreakdownChoices,
     TradeFlowChoices,
 )
-from economic_overview.services.config import (
+from economic_overview.services.config.trade_ranking import (
     EUROSTAT_COMEXT_DATASET,
     EUROSTAT_COMEXT_EXCLUDED_PARTNER_CODES,
     EUROSTAT_COMEXT_FLOW_EXPORT,
@@ -28,7 +28,7 @@ from economic_overview.services.scrapers.common import (
     TradeProductCodesByPeriodFlow,
 )
 
-logger = logging.getLogger(__name__)
+logger: logging.Logger = logging.getLogger(name=__name__)
 
 _COMEXT_FLOW_CODE_BY_TRADE_FLOW: dict[TradeFlowChoices, str] = {
     TradeFlowChoices.IMPORT: EUROSTAT_COMEXT_FLOW_IMPORT,
@@ -37,7 +37,7 @@ _COMEXT_FLOW_CODE_BY_TRADE_FLOW: dict[TradeFlowChoices, str] = {
 
 # HS 2-digit codes 01–99 (Comext omits a few empty chapters).
 _HS2_PRODUCT_CODES: list[str] = [f"{code:02d}" for code in range(1, 100)]
-_COMEXT_COUNTRY_PARTNER_CODE_RE = re.compile(r"^[A-Z]{2}$")
+_COMEXT_COUNTRY_PARTNER_CODE_RE: re.Pattern[str] = re.compile(r"^[A-Z]{2}$")
 
 
 def _is_comext_country_partner(partner_code: str) -> bool:
@@ -78,7 +78,9 @@ class _ComextJsonStatPayload(TypedDict, total=False):
     dimension: dict[str, _ComextJsonStatDimension]
 
 
-_COMEXT_PAYLOAD_ADAPTER = TypeAdapter(_ComextJsonStatPayload)
+_COMEXT_PAYLOAD_ADAPTER: TypeAdapter[_ComextJsonStatPayload] = TypeAdapter[
+    _ComextJsonStatPayload
+](type=_ComextJsonStatPayload)
 
 
 class _ComextTradeObservation(TypedDict):
@@ -96,9 +98,13 @@ class _ComextDimensionIndexes(NamedTuple):
 
     product_dimension_index: int
     partner_dimension_index: int
+    # Usage of dict: keys are trade dimension codes from scraped/API payloads.
     product_code_by_position: dict[int, str]
+    # Usage of dict: keys are trade dimension codes from scraped/API payloads.
     partner_code_by_position: dict[int, str]
+    # Usage of dict: keys are trade dimension codes from scraped/API payloads.
     product_labels: dict[str, str]
+    # Usage of dict: keys are trade dimension codes from scraped/API payloads.
     partner_labels: dict[str, str]
 
 
@@ -125,13 +131,15 @@ def _fetch_comext_json(
         ("lang", "en"),
     ]
     if products is not None:
+        product_code: str
         for product_code in products:
             request_params.append(("product", product_code))
     if partners is not None:
+        partner_code: str
         for partner_code in partners:
             request_params.append(("partner", partner_code))
-    response = requests.get(
-        _get_comext_dataset_url(),
+    response: requests.Response = requests.get(
+        url=_get_comext_dataset_url(),
         params=request_params,
         timeout=120,
     )
@@ -145,7 +153,10 @@ def _fetch_comext_json(
         )
         return None
     try:
-        return _COMEXT_PAYLOAD_ADAPTER.validate_python(response.json())
+        comext_payload: _ComextJsonStatPayload = (
+            _COMEXT_PAYLOAD_ADAPTER.validate_python(response.json())
+        )
+        return comext_payload
     except (ValidationError, ValueError, TypeError) as exc:
         logger.warning("Comext JSON validation failed for year=%s: %s", year, exc)
         return None
@@ -155,23 +166,28 @@ def _get_comext_dimension_indexes(
     payload: _ComextJsonStatPayload,
 ) -> _ComextDimensionIndexes | None:
     """Read product/partner dimension maps from one Comext JSON-stat payload."""
-    dimension_ids = payload.get("id") or []
-    sizes = payload.get("size") or []
-    dimensions = payload.get("dimension") or {}
+    dimension_ids: list[str] = payload.get("id") or []
+    sizes: list[int] = payload.get("size") or []
+    # Usage of dict: keys are trade dimension codes from scraped/API payloads.
+    dimensions: dict[str, _ComextJsonStatDimension] = payload.get("dimension") or {}
     if not dimension_ids or not sizes or len(dimension_ids) != len(sizes):
         return None
 
-    product_dimension = dimensions.get("product", {})
-    partner_dimension = dimensions.get("partner", {})
-    product_category = product_dimension.get("category") or {}
-    partner_category = partner_dimension.get("category") or {}
-    product_index = product_category.get("index") or {}
-    partner_index = partner_category.get("index") or {}
-    product_labels = product_category.get("label") or {}
-    partner_labels = partner_category.get("label") or {}
+    product_dimension: _ComextJsonStatDimension = dimensions.get("product", {})
+    partner_dimension: _ComextJsonStatDimension = dimensions.get("partner", {})
+    product_category: _ComextJsonStatCategory = product_dimension.get("category") or {}
+    partner_category: _ComextJsonStatCategory = partner_dimension.get("category") or {}
+    # Usage of dict: keys are trade dimension codes from scraped/API payloads.
+    product_index: dict[str, int] = product_category.get("index") or {}
+    # Usage of dict: keys are trade dimension codes from scraped/API payloads.
+    partner_index: dict[str, int] = partner_category.get("index") or {}
+    # Usage of dict: keys are trade dimension codes from scraped/API payloads.
+    product_labels: dict[str, str] = product_category.get("label") or {}
+    # Usage of dict: keys are trade dimension codes from scraped/API payloads.
+    partner_labels: dict[str, str] = partner_category.get("label") or {}
     try:
-        product_dimension_index = dimension_ids.index("product")
-        partner_dimension_index = dimension_ids.index("partner")
+        product_dimension_index: int = dimension_ids.index("product")
+        partner_dimension_index: int = dimension_ids.index("partner")
     except ValueError:
         return None
     return _ComextDimensionIndexes(
@@ -196,16 +212,17 @@ def _decode_comext_observation_from_flat_index(
     dimension_indexes: _ComextDimensionIndexes,
 ) -> _ComextTradeObservation | None:
     """Decode one Comext JSON-stat flat index into a product/partner observation."""
-    remaining = flat_index
+    remaining: int = flat_index
     positions: list[int] = []
+    size: int
     for size in reversed(sizes):
         positions.append(remaining % size)
         remaining //= size
     positions.reverse()
-    product_code = dimension_indexes.product_code_by_position.get(
+    product_code: str = dimension_indexes.product_code_by_position.get(
         positions[dimension_indexes.product_dimension_index], ""
     )
-    partner_code = dimension_indexes.partner_code_by_position.get(
+    partner_code: str = dimension_indexes.partner_code_by_position.get(
         positions[dimension_indexes.partner_dimension_index], ""
     )
     if not product_code or not partner_code:
@@ -223,28 +240,35 @@ def _list_comext_observations(
     payload: _ComextJsonStatPayload,
 ) -> list[_ComextTradeObservation]:
     """Decode JSON-stat flat values into product/partner observations."""
-    sizes = payload.get("size") or []
-    values = payload.get("value") or {}
-    dimension_indexes = _get_comext_dimension_indexes(payload)
+    sizes: list[int] = payload.get("size") or []
+    # Usage of dict: keys are trade dimension codes from scraped/API payloads.
+    values: dict[str, float | int | None] = payload.get("value") or {}
+    dimension_indexes: _ComextDimensionIndexes | None = _get_comext_dimension_indexes(
+        payload
+    )
     if dimension_indexes is None:
         return []
 
     observations: list[_ComextTradeObservation] = []
+    flat_index_text: str
+    raw_value: float | int | None
     for flat_index_text, raw_value in values.items():
         if raw_value is None:
             continue
         try:
-            flat_index = int(flat_index_text)
-            trade_value = float(raw_value)
-        except (TypeError, ValueError):
+            flat_index: int = int(flat_index_text)
+            trade_value: float = float(raw_value)
+        except TypeError, ValueError:
             continue
         if trade_value <= 0:
             continue
-        observation = _decode_comext_observation_from_flat_index(
-            flat_index,
-            trade_value,
-            sizes=sizes,
-            dimension_indexes=dimension_indexes,
+        observation: _ComextTradeObservation | None = (
+            _decode_comext_observation_from_flat_index(
+                flat_index,
+                trade_value,
+                sizes=sizes,
+                dimension_indexes=dimension_indexes,
+            )
         )
         if observation is not None:
             observations.append(observation)
@@ -262,14 +286,17 @@ def _list_top_trade_rankings(
     """Collapse Comext cells to Top-N product or partner rankings."""
     # Usage of dict: keys are item codes; values are (label, summed trade value).
     totals_by_item_code: dict[str, tuple[str, float]] = {}
+    observation: _ComextTradeObservation
+    previous_label: str
+    previous_value: float
     for observation in observations:
         if breakdown == TradeBreakdownChoices.PRODUCT:
             if observation["partner_code"] != EUROSTAT_COMEXT_WORLD_PARTNER:
                 continue
-            item_code = observation["product_code"]
-            item_label = observation["product_label"]
+            item_code: str = observation["product_code"]
+            item_label: str = observation["product_label"]
         else:
-            if not _is_comext_country_partner(observation["partner_code"]):
+            if not _is_comext_country_partner(partner_code=observation["partner_code"]):
                 continue
             item_code = observation["partner_code"]
             item_label = observation["partner_label"]
@@ -281,7 +308,7 @@ def _list_top_trade_rankings(
             previous_value + observation["trade_value"],
         )
 
-    ranked_items = sorted(
+    ranked_items: list[tuple[str, tuple[str, float]]] = sorted(
         totals_by_item_code.items(),
         key=lambda item: item[1][1],
         reverse=True,
@@ -289,8 +316,8 @@ def _list_top_trade_rankings(
     return [
         ScrapedTradeRanking(
             period=period,
-            flow=flow.value,
-            breakdown=breakdown.value,
+            flow=flow,
+            breakdown=breakdown,
             rank=rank,
             item_code=item_code,
             item_label=item_label,
@@ -312,12 +339,12 @@ def _list_top_partners_for_product(
     top_n: int,
 ) -> list[ScrapedTradeProductPartnerRanking]:
     """Keep Top-N partners for one product from Comext observations."""
-    ranked_partners = sorted(
+    ranked_partners: list[_ComextTradeObservation] = sorted(
         (
             observation
             for observation in observations
             if observation["product_code"] == product_code
-            and _is_comext_country_partner(observation["partner_code"])
+            and _is_comext_country_partner(partner_code=observation["partner_code"])
         ),
         key=lambda observation: observation["trade_value"],
         reverse=True,
@@ -325,7 +352,7 @@ def _list_top_partners_for_product(
     return [
         ScrapedTradeProductPartnerRanking(
             period=period,
-            flow=flow.value,
+            flow=flow,
             product_code=product_code,
             product_label=product_label,
             partner_code=observation["partner_code"],
@@ -339,6 +366,7 @@ def _list_top_partners_for_product(
 
 def _apply_comext_product_label_overrides(
     observations: list[_ComextTradeObservation],
+    # Usage of dict: keys are provider classification '@code' values; values are human labels.
     product_label_by_code: dict[str, str],
 ) -> list[_ComextTradeObservation]:
     """Replace product labels with config overrides when present."""
@@ -366,25 +394,28 @@ def _list_comext_scraped_rankings_for_year_flow(
     top_n: int,
     products_for_scrape: list[str],
     product_codes: list[str] | None,
+    # Usage of dict: keys are provider classification '@code' values; values are human labels.
     product_label_by_code: dict[str, str],
 ) -> list[ScrapedTradeRanking]:
     """Scrape product and partner Top-N for one Comext year and flow."""
-    period = date(year, 1, 1)
+    period: date = date(year=year, month=1, day=1)
     scraped_rankings: list[ScrapedTradeRanking] = []
-    product_payload = _fetch_comext_json(
+    product_payload: _ComextJsonStatPayload | None = _fetch_comext_json(
         year=year,
         flow=flow,
         products=products_for_scrape,
         partners=[EUROSTAT_COMEXT_WORLD_PARTNER],
     )
     if product_payload is not None:
-        product_observations = _apply_comext_product_label_overrides(
-            _list_comext_observations(product_payload),
-            product_label_by_code,
+        product_observations: list[_ComextTradeObservation] = (
+            _apply_comext_product_label_overrides(
+                observations=_list_comext_observations(payload=product_payload),
+                product_label_by_code=product_label_by_code,
+            )
         )
         scraped_rankings.extend(
             _list_top_trade_rankings(
-                product_observations,
+                observations=product_observations,
                 period=period,
                 flow=flow,
                 breakdown=TradeBreakdownChoices.PRODUCT,
@@ -392,7 +423,7 @@ def _list_comext_scraped_rankings_for_year_flow(
             )
         )
     if product_codes is None:
-        partner_payload = _fetch_comext_json(
+        partner_payload: _ComextJsonStatPayload | None = _fetch_comext_json(
             year=year,
             flow=flow,
             products=[EUROSTAT_COMEXT_TOTAL_PRODUCT],
@@ -408,7 +439,7 @@ def _list_comext_scraped_rankings_for_year_flow(
     if partner_payload is not None:
         scraped_rankings.extend(
             _list_top_trade_rankings(
-                _list_comext_observations(partner_payload),
+                observations=_list_comext_observations(payload=partner_payload),
                 period=period,
                 flow=flow,
                 breakdown=TradeBreakdownChoices.PARTNER,
@@ -423,6 +454,7 @@ def get_trade_rankings_from_comext(
     *,
     top_n: int,
     product_codes: list[str] | None = None,
+    # Usage of dict: keys are provider classification '@code' values; values are human labels.
     product_label_by_code: dict[str, str] | None = None,
 ) -> list[ScrapedTradeRanking]:
     """Scrape France Top-N product and partner rankings from Comext.
@@ -431,10 +463,13 @@ def get_trade_rankings_from_comext(
     partner rankings sum country partners across those products.
     """
     scraped_rankings: list[ScrapedTradeRanking] = []
-    label_by_code = product_label_by_code or {}
-    products_for_scrape = (
+    # Usage of dict: keys are provider classification '@code' values; values are human labels.
+    label_by_code: dict[str, str] = product_label_by_code or {}
+    products_for_scrape: list[str] = (
         product_codes if product_codes is not None else _HS2_PRODUCT_CODES
     )
+    year: int
+    flow: TradeFlowChoices
     for year in years:
         for flow in TradeFlowChoices:
             scraped_rankings.extend(
@@ -455,19 +490,23 @@ def list_trade_partners_by_product_from_comext(
     *,
     trade_product_codes_by_period_flow: list[TradeProductCodesByPeriodFlow],
     top_n: int,
+    # Usage of dict: keys are provider classification '@code' values; values are human labels.
     product_label_by_code: dict[str, str] | None = None,
 ) -> list[ScrapedTradeProductPartnerRanking]:
     """Scrape Top-N partners per product for the charts product filter."""
     scraped_rankings: list[ScrapedTradeProductPartnerRanking] = []
-    label_by_code = product_label_by_code or {}
+    # Usage of dict: keys are provider classification '@code' values; values are human labels.
+    label_by_code: dict[str, str] = product_label_by_code or {}
+    trade_product_codes: TradeProductCodesByPeriodFlow
+    product_code: str
     for trade_product_codes in trade_product_codes_by_period_flow:
         if (
             trade_product_codes["period"].year not in years
             or not trade_product_codes["product_codes"]
         ):
             continue
-        flow = TradeFlowChoices(trade_product_codes["flow"])
-        payload = _fetch_comext_json(
+        flow: TradeFlowChoices = TradeFlowChoices(trade_product_codes["flow"])
+        payload: _ComextJsonStatPayload | None = _fetch_comext_json(
             year=trade_product_codes["period"].year,
             flow=flow,
             products=trade_product_codes["product_codes"],
@@ -475,9 +514,12 @@ def list_trade_partners_by_product_from_comext(
         )
         if payload is None:
             continue
-        observations = _list_comext_observations(payload)
+        observations: list[_ComextTradeObservation] = _list_comext_observations(
+            payload=payload
+        )
         # Usage of dict: product code → display label from config or the first cell.
         resolved_label_by_product_code: dict[str, str] = dict(label_by_code)
+        observation: _ComextTradeObservation
         for observation in observations:
             resolved_label_by_product_code.setdefault(
                 observation["product_code"], observation["product_label"]
@@ -485,7 +527,7 @@ def list_trade_partners_by_product_from_comext(
         for product_code in trade_product_codes["product_codes"]:
             scraped_rankings.extend(
                 _list_top_partners_for_product(
-                    observations,
+                    observations=observations,
                     period=trade_product_codes["period"],
                     flow=flow,
                     product_code=product_code,

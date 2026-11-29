@@ -4,37 +4,51 @@ import json
 import logging
 from collections import defaultdict
 from datetime import date
-from typing import NamedTuple, TypedDict
+from typing import NamedTuple, Protocol, TypedDict
 
+from django.db.models import QuerySet
 from pydantic import TypeAdapter, ValidationError
 
+from data_visualization.services.cache import bump_sector_analysis_page_cache
 from market_overview.models.common import EquityIndexChoices, LocationChoices
 from market_overview.models.sector_analysis import (
     IndexSubsectorDailyMoveModel,
     SingleNameModel,
 )
 from market_overview.services.config import EQUITY_INDEX_BY_LOCATION, SINGLE_NAMES_JSON
-from market_overview.services.scrapers.weights.cac import (
+from market_overview.services.scrapers.sector_weights.cac import (
     get_cac_weights_from_whichindex,
 )
-from market_overview.services.scrapers.weights.ivv import get_spx_weights_from_ivv
-from market_overview.services.scrapers.weights.nikkei import (
+from market_overview.services.scrapers.sector_weights.ivv import (
+    get_spx_weights_from_ivv,
+)
+from market_overview.services.scrapers.sector_weights.nikkei import (
     get_nikkei_weights_from_official_csv,
 )
 from market_overview.services.scrapers.yahoo import (
     get_yahoo_finance_daily_returns_for_date_range,
 )
 
-logger = logging.getLogger(__name__)
+logger: logging.Logger = logging.getLogger(name=__name__)
+
+
+class _WeightScraper(Protocol):
+    """Callable that scrapes index constituent weights as ticker → percent."""
+
+    # Usage of dict: keys are runtime-derived strings; values match the annotated value type.
+    def __call__(self) -> dict[str, float]:
+        """Return constituent weights keyed by ticker."""
+        ...
+
 
 # Usage of dict: equity index -> weight scraper returning ticker->weight percent.
-WEIGHT_SCRAP_MAP = {
+WEIGHT_SCRAP_MAP: dict[EquityIndexChoices, _WeightScraper] = {
     EquityIndexChoices.SPX: get_spx_weights_from_ivv,
     EquityIndexChoices.CAC40: get_cac_weights_from_whichindex,
     EquityIndexChoices.NIKKEI225: get_nikkei_weights_from_official_csv,
 }
 
-_TOP_MOVER_COUNT = 3
+_TOP_MOVER_COUNT: int = 3
 
 
 def get_lock_key_for_sector_analysis_ingestion(
@@ -42,7 +56,7 @@ def get_lock_key_for_sector_analysis_ingestion(
     end_date: date | None = None,
 ) -> str:
     """Return the Redis lock key for sector-analysis ingestion over a date window."""
-    window_end = end_date or start_date
+    window_end: date = end_date or start_date
     return (
         "lock:sector_analysis_ingestion:"
         f"{start_date.isoformat()}:{window_end.isoformat()}"
@@ -59,7 +73,9 @@ class SingleNameCatalogEntry(TypedDict):
     equity_index: EquityIndexChoices
 
 
-_SINGLE_NAME_CATALOG_JSON_ADAPTER = TypeAdapter(list[SingleNameCatalogEntry])
+_SINGLE_NAME_CATALOG_JSON_ADAPTER: TypeAdapter[list[SingleNameCatalogEntry]] = (
+    TypeAdapter[list[SingleNameCatalogEntry]](type=list[SingleNameCatalogEntry])
+)
 
 
 def seed_single_name_catalog_from_json() -> int:
@@ -69,11 +85,14 @@ def seed_single_name_catalog_from_json() -> int:
     the database (or re-run this seed) rather than reading the JSON at ingest.
     """
     with open(SINGLE_NAMES_JSON) as catalog_file:
-        raw_catalog = json.load(catalog_file)
-    try:
-        catalog_entries = _SINGLE_NAME_CATALOG_JSON_ADAPTER.validate_python(raw_catalog)
-    except ValidationError as exc:
-        raise ValueError(f"Invalid single_names.json: {exc}") from exc
+        try:
+            catalog_entries: list[SingleNameCatalogEntry] = (
+                _SINGLE_NAME_CATALOG_JSON_ADAPTER.validate_python(
+                    json.load(fp=catalog_file),
+                )
+            )
+        except ValidationError as exc:
+            raise ValueError(f"Invalid single_names.json: {exc}") from exc
 
     for catalog_entry in catalog_entries:
         SingleNameModel.objects.update_or_create(
@@ -92,18 +111,18 @@ def list_single_name_catalog_entries(
     equity_index: EquityIndexChoices | None = None,
 ) -> list[SingleNameCatalogEntry]:
     """Load single-name catalog entries from Postgres, optionally one equity index."""
-    catalog_query = SingleNameModel.objects.all().order_by(
+    catalog_query: QuerySet[SingleNameModel] = SingleNameModel.objects.all().order_by(
         "equity_index", "sector", "subsector", "company"
     )
     if equity_index is not None:
         catalog_query = catalog_query.filter(equity_index=equity_index)
-    catalog_entries = [
+    catalog_entries: list[SingleNameCatalogEntry] = [
         SingleNameCatalogEntry(
             company=catalog_row.company,
             ticker=catalog_row.ticker,
             sector=catalog_row.sector,
             subsector=catalog_row.subsector,
-            equity_index=EquityIndexChoices(catalog_row.equity_index),
+            equity_index=EquityIndexChoices(value=catalog_row.equity_index),
         )
         for catalog_row in catalog_query
     ]
@@ -123,6 +142,11 @@ class SubsectorTopMover(TypedDict):
     weight: float
     daily_return: float
     contribution: float
+
+
+_SUBSECTOR_TOP_MOVERS_ADAPTER: TypeAdapter[list[SubsectorTopMover]] = TypeAdapter[
+    list[SubsectorTopMover]
+](type=list[SubsectorTopMover])
 
 
 class _SingleNameDayInput(NamedTuple):
@@ -167,7 +191,9 @@ class SectorAnalysisIngestionResult(TypedDict):
 
 def _list_single_name_day_inputs(
     catalog_entries: list[SingleNameCatalogEntry],
+    # Usage of dict: keys are index constituent ticker symbols; values are weights.
     weights_by_ticker: dict[str, float],
+    # Usage of dict: keys are ticker symbols; values are daily return percentages.
     daily_returns_by_ticker: dict[str, float],
 ) -> _SingleNameDayJoinResult:
     """Join catalog entries with weights and returns, and report missing tickers."""
@@ -176,12 +202,12 @@ def _list_single_name_day_inputs(
     names_missing_weight: list[str] = []
     names_missing_return: list[str] = []
     for catalog_entry in catalog_entries:
-        ticker = catalog_entry["ticker"]
-        weight = weights_by_ticker.get(ticker)
+        ticker: str = catalog_entry["ticker"]
+        weight: float | None = weights_by_ticker.get(ticker)
         if weight is None:
             names_missing_weight.append(ticker)
             continue
-        daily_return = daily_returns_by_ticker.get(ticker)
+        daily_return: float | None = daily_returns_by_ticker.get(ticker)
         if daily_return is None:
             names_missing_return.append(ticker)
             continue
@@ -206,7 +232,7 @@ def _list_top_movers_for_bucket(
     bucket_inputs: list[_SingleNameDayInput],
 ) -> list[SubsectorTopMover]:
     """Return up to three names with the largest absolute index contribution."""
-    top_movers = [
+    top_movers: list[SubsectorTopMover] = [
         SubsectorTopMover(
             company=day_input.company,
             ticker=day_input.ticker,
@@ -217,7 +243,10 @@ def _list_top_movers_for_bucket(
         for day_input in bucket_inputs
     ]
     top_movers.sort(
-        key=lambda top_mover: (-abs(top_mover["contribution"]), top_mover["company"]),
+        key=lambda top_mover: (
+            -abs(top_mover["contribution"]),
+            top_mover["company"],
+        ),
     )
     # Sorted by absolute contribution, so the first entries are the top movers.
     return top_movers[:_TOP_MOVER_COUNT]
@@ -230,26 +259,27 @@ def _aggregate_subsector_day_moves(
     Aggregate single-name day inputs into subsector weight, return, and
     contribution.
     """
-    # Usage of dict: keys are (sector, subsector); values are name inputs in that bucket.
+    # Usage of dict: keys are (sector, subsector); values are name inputs in that
+    # bucket.
     # Usage of tuple: each key is the sector name and subsector name for that bucket.
     inputs_by_bucket: dict[tuple[str, str], list[_SingleNameDayInput]] = defaultdict(
-        list
+        list,
     )
     for day_input in day_inputs:
         inputs_by_bucket[(day_input.sector, day_input.subsector)].append(day_input)
 
     aggregates: list[_SubsectorDayAggregate] = []
     for (sector, subsector), bucket_inputs in sorted(inputs_by_bucket.items()):
-        weight = sum(day_input.weight for day_input in bucket_inputs)
+        weight: float = sum(day_input.weight for day_input in bucket_inputs)
         if weight == 0:
             raise ValueError(
                 f"Subsector {sector!r}/{subsector!r} has zero total weight."
             )
-        weighted_return_sum = sum(
+        weighted_return_sum: float = sum(
             day_input.weight * day_input.daily_return for day_input in bucket_inputs
         )
-        daily_return = weighted_return_sum / weight
-        contribution = sum(
+        daily_return: float = weighted_return_sum / weight
+        contribution: float = sum(
             (day_input.weight / 100.0) * day_input.daily_return
             for day_input in bucket_inputs
         )
@@ -260,7 +290,7 @@ def _aggregate_subsector_day_moves(
                 weight=weight,
                 daily_return=daily_return,
                 contribution=contribution,
-                top_movers=_list_top_movers_for_bucket(bucket_inputs),
+                top_movers=_list_top_movers_for_bucket(bucket_inputs=bucket_inputs),
             )
         )
     return aggregates
@@ -272,7 +302,7 @@ def _save_subsector_day_aggregates(
     aggregates: list[_SubsectorDayAggregate],
 ) -> int:
     """Save subsector day moves for one equity index and date."""
-    subsector_moves = [
+    subsector_moves: list[IndexSubsectorDailyMoveModel] = [
         IndexSubsectorDailyMoveModel(
             date=target_date,
             equity_index=equity_index.value,
@@ -286,7 +316,7 @@ def _save_subsector_day_aggregates(
         for aggregate in aggregates
     ]
     IndexSubsectorDailyMoveModel.objects.bulk_create(
-        subsector_moves,
+        objs=subsector_moves,
         update_conflicts=True,
         unique_fields=["equity_index", "date", "sector", "subsector"],
         update_fields=["weight", "daily_return", "contribution", "top_movers"],
@@ -298,25 +328,29 @@ def _ingest_equity_index_subsector_daily_moves_from_inputs(
     equity_index: EquityIndexChoices,
     target_date: date,
     catalog_entries: list[SingleNameCatalogEntry],
+    # Usage of dict: keys are index constituent ticker symbols; values are weights.
     weights_by_ticker: dict[str, float],
+    # Usage of dict: keys are ticker symbols; values are daily return percentages.
     daily_returns_by_ticker: dict[str, float],
 ) -> SectorAnalysisIngestionResult | None:
     """
     Aggregate and save one equity-index day from already scraped weights and
     returns.
     """
-    join_result = _list_single_name_day_inputs(
-        catalog_entries,
-        weights_by_ticker,
-        daily_returns_by_ticker,
+    join_result: _SingleNameDayJoinResult = _list_single_name_day_inputs(
+        catalog_entries=catalog_entries,
+        weights_by_ticker=weights_by_ticker,
+        daily_returns_by_ticker=daily_returns_by_ticker,
     )
     if not join_result.day_inputs:
         return None
-    aggregates = _aggregate_subsector_day_moves(join_result.day_inputs)
-    subsectors_saved = _save_subsector_day_aggregates(
-        equity_index,
-        target_date,
-        aggregates,
+    aggregates: list[_SubsectorDayAggregate] = _aggregate_subsector_day_moves(
+        day_inputs=join_result.day_inputs
+    )
+    subsectors_saved: int = _save_subsector_day_aggregates(
+        equity_index=equity_index,
+        target_date=target_date,
+        aggregates=aggregates,
     )
     return SectorAnalysisIngestionResult(
         date=target_date.isoformat(),
@@ -332,10 +366,12 @@ def ingest_equity_index_subsector_daily_moves(
     target_date: date,
 ) -> SectorAnalysisIngestionResult:
     """Scrape weights and returns, aggregate subsectors, and save one equity index."""
-    results = ingest_equity_index_subsector_daily_moves_for_date_range(
-        equity_index,
-        target_date,
-        target_date,
+    results: list[SectorAnalysisIngestionResult] = (
+        ingest_equity_index_subsector_daily_moves_for_date_range(
+            equity_index=equity_index,
+            start_date=target_date,
+            end_date=target_date,
+        )
     )
     if not results:
         raise ValueError(
@@ -362,31 +398,36 @@ def ingest_equity_index_subsector_daily_moves_for_date_range(
             "end_date must be greater than or equal to start_date "
             f"(got {start_date.isoformat()} .. {end_date.isoformat()})."
         )
-    catalog_entries = list_single_name_catalog_entries(equity_index)
+    catalog_entries: list[SingleNameCatalogEntry] = list_single_name_catalog_entries(
+        equity_index=equity_index
+    )
     if not catalog_entries:
         raise ValueError(f"No single-name catalog entries for {equity_index.value}.")
-    weight_scraper = WEIGHT_SCRAP_MAP[equity_index]
-    weights_by_ticker = weight_scraper()
-    tickers = [catalog_entry["ticker"] for catalog_entry in catalog_entries]
-    returns_by_date = get_yahoo_finance_daily_returns_for_date_range(
-        tickers,
-        start_date,
-        end_date,
+    weight_scraper: _WeightScraper = WEIGHT_SCRAP_MAP[equity_index]
+    # Usage of dict: keys are index constituent ticker symbols; values are weights.
+    weights_by_ticker: dict[str, float] = weight_scraper()
+    tickers: list[str] = [catalog_entry["ticker"] for catalog_entry in catalog_entries]
+    # Usage of dict: keys are price dates; values are per-ticker return maps.
+    returns_by_date: dict[date, dict[str, float]] = (
+        get_yahoo_finance_daily_returns_for_date_range(
+            tickers=tickers,
+            start_date=start_date,
+            end_date=end_date,
+        )
     )
     results: list[SectorAnalysisIngestionResult] = []
     for trading_date in sorted(returns_by_date):
-        result = _ingest_equity_index_subsector_daily_moves_from_inputs(
-            equity_index,
-            trading_date,
-            catalog_entries,
-            weights_by_ticker,
-            returns_by_date[trading_date],
+        result: SectorAnalysisIngestionResult | None = (
+            _ingest_equity_index_subsector_daily_moves_from_inputs(
+                equity_index=equity_index,
+                target_date=trading_date,
+                catalog_entries=catalog_entries,
+                weights_by_ticker=weights_by_ticker,
+                daily_returns_by_ticker=returns_by_date[trading_date],
+            )
         )
         if result is not None:
             results.append(result)
-    # Circular: sector_analysis ↔ data_visualization (page assembly imports helpers).
-    from data_visualization.services.cache import bump_sector_analysis_page_cache
-
     bump_sector_analysis_page_cache()
     return results
 
@@ -396,8 +437,8 @@ def ingest_all_equity_index_subsector_daily_moves(
 ) -> list[SectorAnalysisIngestionResult]:
     """Ingest subsector day moves for every supported equity index on one date."""
     return ingest_all_equity_index_subsector_daily_moves_for_date_range(
-        target_date,
-        target_date,
+        start_date=target_date,
+        end_date=target_date,
     )
 
 
@@ -416,9 +457,9 @@ def ingest_all_equity_index_subsector_daily_moves_for_date_range(
         )
         results.extend(
             ingest_equity_index_subsector_daily_moves_for_date_range(
-                equity_index,
-                start_date,
-                end_date,
+                equity_index=equity_index,
+                start_date=start_date,
+                end_date=end_date,
             )
         )
     return results
@@ -428,10 +469,10 @@ def get_latest_sector_analysis_date(
     location: LocationChoices,
 ) -> date | None:
     """Return the latest stored subsector move date for this location's equity index."""
-    equity_index = EQUITY_INDEX_BY_LOCATION.get(location)
+    equity_index: EquityIndexChoices | None = EQUITY_INDEX_BY_LOCATION.get(location)
     if equity_index is None:
         raise ValueError(f"No equity index mapped for location {location.value}.")
-    latest_move_date = (
+    latest_move_date: date | None = (
         IndexSubsectorDailyMoveModel.objects.filter(equity_index=equity_index.value)
         .order_by("-date")
         .values_list("date", flat=True)
@@ -466,7 +507,8 @@ def _list_validated_subsector_top_movers(
     subsector_move: IndexSubsectorDailyMoveModel,
 ) -> list[SubsectorTopMover]:
     """Validate the stored 'top_movers' JSON on one subsector move."""
-    raw_top_movers = subsector_move.top_movers
+    # Usage of dict: JSON rows before TypeAdapter validation.
+    raw_top_movers: list[dict[str, object]] | None = subsector_move.top_movers
     if raw_top_movers is None:
         raise ValueError(
             "Stored top movers are missing for "
@@ -474,8 +516,8 @@ def _list_validated_subsector_top_movers(
             f"{subsector_move.sector}/{subsector_move.subsector} "
             f"on {subsector_move.date.isoformat()}."
         )
-    validated_top_movers = TypeAdapter(list[SubsectorTopMover]).validate_python(
-        raw_top_movers
+    validated_top_movers: list[SubsectorTopMover] = (
+        _SUBSECTOR_TOP_MOVERS_ADAPTER.validate_python(raw_top_movers)
     )
     return [
         SubsectorTopMover(
@@ -495,13 +537,13 @@ def _get_subsector_daily_move(
     """Map one stored subsector move into the lookup payload."""
     return SubsectorDailyMove(
         date=subsector_move.date.isoformat(),
-        equity_index=EquityIndexChoices(subsector_move.equity_index),
+        equity_index=EquityIndexChoices(value=subsector_move.equity_index),
         sector=subsector_move.sector,
         subsector=subsector_move.subsector,
         weight=subsector_move.weight,
         daily_return=subsector_move.daily_return,
         contribution=subsector_move.contribution,
-        top_movers=_list_validated_subsector_top_movers(subsector_move),
+        top_movers=_list_validated_subsector_top_movers(subsector_move=subsector_move),
     )
 
 
@@ -510,14 +552,20 @@ def _list_stored_subsector_daily_moves(
     start_date: date,
     end_date: date,
 ) -> list[SubsectorDailyMove]:
-    """Map stored subsector moves for one equity index across an inclusive date window."""
-    subsector_moves = IndexSubsectorDailyMoveModel.objects.filter(
-        equity_index=equity_index.value,
-        date__gte=start_date,
-        date__lte=end_date,
-    ).order_by("date", "sector", "subsector")
+    """
+    Map stored subsector moves for one equity index across an inclusive date
+    window.
+    """
+    subsector_moves: QuerySet[IndexSubsectorDailyMoveModel] = (
+        IndexSubsectorDailyMoveModel.objects.filter(
+            equity_index=equity_index.value,
+            date__gte=start_date,
+            date__lte=end_date,
+        ).order_by("date", "sector", "subsector")
+    )
     return [
-        _get_subsector_daily_move(subsector_move) for subsector_move in subsector_moves
+        _get_subsector_daily_move(subsector_move=subsector_move)
+        for subsector_move in subsector_moves
     ]
 
 
@@ -526,7 +574,9 @@ def list_subsector_daily_moves_for_equity_index_on_date(
     target_date: date,
 ) -> list[SubsectorDailyMove]:
     """Return stored subsector day moves for one equity index on one date."""
-    return _list_stored_subsector_daily_moves(equity_index, target_date, target_date)
+    return _list_stored_subsector_daily_moves(
+        equity_index=equity_index, start_date=target_date, end_date=target_date
+    )
 
 
 def list_subsector_daily_moves_for_equity_index_in_date_range(
@@ -538,7 +588,9 @@ def list_subsector_daily_moves_for_equity_index_in_date_range(
     Return stored subsector day moves for one equity index from start through end
     inclusive.
     """
-    return _list_stored_subsector_daily_moves(equity_index, start_date, end_date)
+    return _list_stored_subsector_daily_moves(
+        equity_index=equity_index, start_date=start_date, end_date=end_date
+    )
 
 
 def list_subsector_daily_moves_for_location_on_date(
@@ -546,7 +598,7 @@ def list_subsector_daily_moves_for_location_on_date(
     target_date: date,
 ) -> SubsectorDailyMovesForLocation:
     """Return stored subsector day moves for one location's equity index on one date."""
-    equity_index = EQUITY_INDEX_BY_LOCATION.get(location)
+    equity_index: EquityIndexChoices | None = EQUITY_INDEX_BY_LOCATION.get(location)
     if equity_index is None:
         raise ValueError(f"No equity index mapped for location {location.value}.")
     return SubsectorDailyMovesForLocation(
@@ -554,7 +606,7 @@ def list_subsector_daily_moves_for_location_on_date(
         date=target_date.isoformat(),
         equity_index=equity_index,
         subsectors=list_subsector_daily_moves_for_equity_index_on_date(
-            equity_index,
-            target_date,
+            equity_index=equity_index,
+            target_date=target_date,
         ),
     )

@@ -11,10 +11,14 @@ from core.open_api.schema import (
     CreatedOpenApiResponse,
     open_api,
 )
+from core.open_api.serializers import get_serializer_payload
 from core.services.locks import acquire_redis_lock
 from core.views import BaseAPIView
 from economic_overview.open_api.response_serializers import (
     IndustryProfitabilityIngestionResponseSerializer,
+)
+from economic_overview.services.industry_profitability import (
+    IndustryProfitabilityIngestReport,
 )
 
 
@@ -29,22 +33,28 @@ class IngestIndustryProfitabilityView(BaseAPIView):
             "and JP. Manual trigger: runs immediately regardless of calendar day."
         ),
         response=CreatedOpenApiResponse(
-            IndustryProfitabilityIngestionResponseSerializer
+            response_serializer=IndustryProfitabilityIngestionResponseSerializer
         ),
         error_responses=[
             ConflictOpenApiResponse(
-                "Industry profitability ingest is already in progress."
+                message="Industry profitability ingest is already in progress."
             ),
         ],
     )
     def post(self, _request: Request) -> Response:
         """Ingest industry profitability rankings."""
         with acquire_redis_lock(
-            "economic_overview:industry_profitability_ingest",
+            key="economic_overview:industry_profitability_ingest",
             locked_detail="Industry profitability ingest is already in progress.",
         ):
-            report = industry_profitability.ingest_industry_profitability(force=True)
+            report: IndustryProfitabilityIngestReport = (
+                industry_profitability.ingest_industry_profitability(force=True)
+            )
         return Response(
-            data=IndustryProfitabilityIngestionResponseSerializer(report).data,
+            data=get_serializer_payload(
+                serializer=IndustryProfitabilityIngestionResponseSerializer(
+                    instance=report
+                )
+            ),
             status=status.HTTP_201_CREATED,
         )

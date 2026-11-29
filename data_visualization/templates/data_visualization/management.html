@@ -147,7 +147,11 @@
         window.databaseInfoJSON = {{ database_info|safe }};
         window.managementCatalogJSON = {{ management_catalog|safe }};
     </script>
-    <script src="{% static 'data_visualization/js/management.js' %}"></script>
+    <script src="{% static 'data_visualization/js/management/helpers.js' %}"></script>
+    <script src="{% static 'data_visualization/js/management/endpoints.js' %}"></script>
+    <script src="{% static 'data_visualization/js/management/catalog_ui.js' %}"></script>
+    <script src="{% static 'data_visualization/js/management/forms.js' %}"></script>
+    <script src="{% static 'data_visualization/js/management/requests.js' %}"></script>
 </body>
 
 </html>

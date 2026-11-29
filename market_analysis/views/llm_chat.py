@@ -11,11 +11,15 @@ from core.open_api.schema import (
     CreatedOpenApiResponse,
     open_api,
 )
+from core.open_api.serializers import get_serializer_payload
 from core.views import BaseAPIView
 from market_analysis.open_api.request_serializers import ChatAskSerializer
 from market_analysis.open_api.response_serializers import ChatResponseSerializer
 from market_analysis.services import llm_interaction
-from market_analysis.services.llm_interaction import ChatMessage
+from market_analysis.services.llm_interaction import (
+    ChatAskResult,
+    ChatMessage,
+)
 
 
 class _ChatMessageValidatedData(TypedDict):
@@ -43,23 +47,26 @@ class AnalysisChatView(BaseAPIView):
             "when you want continuity."
         ),
         request_serializer=ChatAskSerializer,
-        response=CreatedOpenApiResponse(ChatResponseSerializer),
+        response=CreatedOpenApiResponse(response_serializer=ChatResponseSerializer),
         error_responses=[
             BadRequestOpenApiResponse(
-                "question is required | role is required | content is required"
+                message="question is required | role is required | content is required"
             )
         ],
     )
     def post(self, validated_data: _ChatAskValidatedData) -> Response:
         """Ask the market-analysis agent; optional prior messages for continuity."""
-        prior_messages = [
+        prior_messages: list[ChatMessage] = [
             ChatMessage(role=message["role"], content=message["content"])
             for message in (validated_data.get("messages") or [])
         ]
-        result = llm_interaction.ask(
-            validated_data["question"],
+        result: ChatAskResult = llm_interaction.ask(
+            question=validated_data["question"],
             messages=prior_messages,
         )
         return Response(
-            ChatResponseSerializer(result).data, status=status.HTTP_201_CREATED
+            data=get_serializer_payload(
+                serializer=ChatResponseSerializer(instance=result)
+            ),
+            status=status.HTTP_201_CREATED,
         )

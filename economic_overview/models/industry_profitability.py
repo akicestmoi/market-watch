@@ -1,5 +1,7 @@
 """Industry profitability models and classification choices."""
 
+from datetime import date
+
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
@@ -17,31 +19,31 @@ class IndustryClassificationChoices(models.TextChoices):
 
     NACE_REV2_DIVISION = (
         "NACE_REV2_DIVISION",
-        _("NACE Rev. 2 division (2-digit) — France"),
+        _(message="NACE Rev. 2 division (2-digit) — France"),
     )
     BEA_INDUSTRY = (
         "BEA_INDUSTRY",
-        _("BEA GDP-by-industry detail — United States"),
+        _(message="BEA GDP-by-industry detail — United States"),
     )
     MOF_CORPORATE_INDUSTRY = (
         "MOF_CORPORATE_INDUSTRY",
-        _("MOF corporate survey industry — Japan"),
+        _(message="MOF corporate survey industry — Japan"),
     )
     ESRI_ECONOMIC_ACTIVITY = (
         "ESRI_ECONOMIC_ACTIVITY",
-        _("ESRI SNA economic activity — Japan"),
+        _(message="ESRI SNA economic activity — Japan"),
     )
 
 
 class IndustryProfitabilityModel(BaseModel):
     """Annual industry turnover, operating profit, and GVA by classification."""
 
-    location = models.CharField(
+    location: models.CharField[str, str] = models.CharField(
         max_length=8,
         choices=EconomicDataLocationChoices.choices,
         help_text="Economy this industry figure belongs to (US, FR, or JP).",
     )
-    classification = models.CharField(
+    classification: models.CharField[str, str] = models.CharField(
         max_length=32,
         choices=IndustryClassificationChoices.choices,
         help_text=(
@@ -49,25 +51,25 @@ class IndustryProfitabilityModel(BaseModel):
             "ESRI SNA economic activity for Japan GVA contribution)."
         ),
     )
-    industry_code = models.CharField(
+    industry_code: models.CharField[str, str] = models.CharField(
         max_length=16,
         help_text=(
             "Source industry code at the configured aggregation "
             "(e.g. NACE C10, BEA 325, MOF Food, ESRI 3.1)."
         ),
     )
-    industry_label = models.CharField(
+    industry_label: models.CharField[str, str] = models.CharField(
         max_length=255,
         help_text="Human-readable industry name from the source for this code.",
     )
-    period = models.DateField(
+    period: models.DateField[date, date] = models.DateField(
         help_text=(
             "Calendar / fiscal year of the figure, stamped on 1 January of that year "
             "(Japan MOF uses the fiscal-year start calendar year; ESRI uses the "
             "calendar year)."
         ),
     )
-    turnover = models.FloatField(
+    turnover: models.FloatField[float | None, float | None] = models.FloatField(
         null=True,
         blank=True,
         help_text=(
@@ -76,16 +78,16 @@ class IndustryProfitabilityModel(BaseModel):
             "Empty when we only have value-added from ESRI."
         ),
     )
-    operating_profit = models.FloatField(
+    operating_profit: models.FloatField[float | None, float | None] = models.FloatField(
         null=True,
         blank=True,
         help_text=(
-            "Operating profit for this industry and year, in the unit and currency "
-            "below (Eurostat or BEA gross operating surplus, or MOF operating "
-            "profit). Empty when we only have value-added from ESRI."
+            "Operating profit for this industry and year, in the unit and "
+            "currency below (Eurostat or BEA gross operating surplus, or MOF "
+            "operating profit). Empty when we only have value-added from ESRI."
         ),
     )
-    gva = models.FloatField(
+    gva: models.FloatField[float | None, float | None] = models.FloatField(
         null=True,
         blank=True,
         help_text=(
@@ -94,7 +96,7 @@ class IndustryProfitabilityModel(BaseModel):
             "have no value-added."
         ),
     )
-    base_unit = models.CharField(
+    base_unit: models.CharField[str, str] = models.CharField(
         max_length=8,
         choices=IndicatorBaseUnitChoices.choices,
         help_text=(
@@ -102,12 +104,15 @@ class IndustryProfitabilityModel(BaseModel):
             "(thousands, millions, or billions)."
         ),
     )
-    base_currency = models.CharField(
+    base_currency: models.CharField[str, str] = models.CharField(
         max_length=8,
         choices=IndicatorBaseCurrencyChoices.choices,
-        help_text="Currency for turnover, operating profit, and value-added (EUR, USD, or JPY).",
+        help_text=(
+            "Currency for turnover, operating profit, and value-added "
+            "(EUR, USD, or JPY)."
+        ),
     )
-    source = models.CharField(
+    source: models.CharField[str, str] = models.CharField(
         max_length=32,
         choices=EconomicDataSourceChoices.choices,
         help_text=(
@@ -116,16 +121,17 @@ class IndustryProfitabilityModel(BaseModel):
         ),
     )
 
-    class Meta:
+    class Meta(BaseModel.Meta):
         """One figure per location, classification, industry code, and year."""
 
-        constraints = [
+        abstract: bool = False
+        constraints: list[models.BaseConstraint] = [
             models.UniqueConstraint(
                 fields=("location", "classification", "industry_code", "period"),
                 name="uniq_ind_profit_loc_class_code_period",
             )
         ]
-        indexes = [
+        indexes: list[models.Index] = [
             models.Index(
                 fields=("location", "classification", "period"),
                 name="idx_ind_profit_loc_cls_prd",

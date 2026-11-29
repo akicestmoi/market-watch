@@ -13,7 +13,7 @@ from core.services.calendar import convert_local_wall_time_to_utc
 from economic_overview.models.economic_indicators import (
     EconomicPublicationFrequencyChoices,
 )
-from economic_overview.services.config import (
+from economic_overview.services.config.us_economics import (
     ISM_2026_RELEASE_DAY_BY_MONTH,
     ISM_EASTERN_RELEASE_HOUR,
     ISM_EASTERN_RELEASE_MINUTE,
@@ -30,7 +30,7 @@ from economic_overview.services.scrapers.common import (
     filter_upcoming_publication_dates,
 )
 
-logger = logging.getLogger(__name__)
+logger: logging.Logger = logging.getLogger(name=__name__)
 
 # __________________________________________________________
 # Values (Manufacturing and Services PMI)
@@ -51,11 +51,11 @@ _MONTH_NUMBER_BY_NAME: dict[str, int] = {
     "december": 12,
 }
 
-_PRNEWSWIRE_TITLE_PATTERN = re.compile(
-    r"(Manufacturing|Services)\s+PMI\D{0,10}at\s+(\d+(?:\.\d+)?)%\s*;\s*"
+_PRNEWSWIRE_TITLE_PATTERN: re.Pattern[str] = re.compile(
+    pattern=r"(Manufacturing|Services)\s+PMI\D{0,10}at\s+(\d+(?:\.\d+)?)%\s*;\s*"
     r"(January|February|March|April|May|June|July|August|September|October|"
     r"November|December)\s+(\d{4})",
-    re.IGNORECASE,
+    flags=re.IGNORECASE,
 )
 
 
@@ -63,18 +63,18 @@ def _parse_ism_prnewswire_listing_html(
     page_html: str,
 ) -> list[tuple[str, date, float]]:
     """Parse Manufacturing/Services PMI releases from a PR Newswire listing page."""
-    soup = BeautifulSoup(page_html, "html.parser")
+    soup: BeautifulSoup = BeautifulSoup(markup=page_html, features="html.parser")
     parsed_releases: list[tuple[str, date, float]] = []
-    for anchor in soup.find_all("a", href=True):
-        title = " ".join(anchor.get_text().split())
-        match = _PRNEWSWIRE_TITLE_PATTERN.search(title)
+    for anchor in soup.find_all(name="a", href=True):
+        title: str = " ".join(anchor.get_text().split())
+        match: re.Match[str] | None = _PRNEWSWIRE_TITLE_PATTERN.search(string=title)
         if match is None:
             continue
-        kind = match.group(1).lower()
-        data_value = float(match.group(2))
-        month = _MONTH_NUMBER_BY_NAME[match.group(3).lower()]
-        year = int(match.group(4))
-        parsed_releases.append((kind, date(year, month, 1), data_value))
+        kind: str = match.group(1).lower()
+        data_value: float = float(match.group(2))
+        month: object = _MONTH_NUMBER_BY_NAME[match.group(3).lower()]
+        year: int = int(match.group(4))
+        parsed_releases.append((kind, date(year=year, month=month, day=1), data_value))
     return parsed_releases
 
 
@@ -82,18 +82,20 @@ def _scrape_ism_prnewswire_releases() -> list[tuple[str, date, float]]:
     """Walk ISM PR Newswire listing pages for Manufacturing/Services PMI titles."""
     scraped_releases: list[tuple[str, date, float]] = []
     for page_number in range(1, ISM_PRNEWSWIRE_MAX_PAGES + 1):
-        response = requests.get(
-            ISM_PRNEWSWIRE_LIST_URL,
+        response: requests.Response = requests.get(
+            url=ISM_PRNEWSWIRE_LIST_URL,
             params={"page": page_number, "pagesize": ISM_PRNEWSWIRE_PAGE_SIZE},
             timeout=60,
         )
         if response.status_code >= 400:
             logger.warning(
-                f"Error scraping ISM PR Newswire page {page_number}: "
-                f"{response.status_code}"
+                msg=f"Error scraping ISM PR Newswire page {page_number}: "
+                f"{response.status_code}",
             )
             break
-        page_releases = _parse_ism_prnewswire_listing_html(response.text)
+        page_releases: list[tuple[str, date, float]] = (
+            _parse_ism_prnewswire_listing_html(page_html=response.text)
+        )
         if not page_releases:
             break
         scraped_releases.extend(page_releases)
@@ -104,10 +106,10 @@ def _parse_forecasts_napm_html(page_html: str) -> list[ScrapingResult]:
     """Parse legacy ISM Manufacturing PMI levels embedded on forecasts.org."""
     economic_data: list[ScrapingResult] = []
     for year_month, value_text in re.findall(
-        r"\['(\d{4}-\d{2}-\d{2})',\s*([0-9.]+)\]",
-        page_html,
+        pattern=r"\['(\d{4}-\d{2}-\d{2})',\s*([0-9.]+)\]",
+        string=page_html,
     ):
-        period = date.fromisoformat(year_month)
+        period: date = date.fromisoformat(year_month)
         economic_data.append(
             ScrapingResult(
                 period=period.replace(day=1),
@@ -124,16 +126,16 @@ def _parse_forecasts_napm_html(page_html: str) -> list[ScrapingResult]:
 
 def _scrape_forecasts_manufacturing_pmi() -> list[ScrapingResult]:
     """Fetch legacy Manufacturing PMI history from forecasts.org NAPM page."""
-    response = requests.get(
-        ISM_FORECASTS_NAPM_URL,
+    response: requests.Response = requests.get(
+        url=ISM_FORECASTS_NAPM_URL,
         timeout=60,
     )
     if response.status_code >= 400:
         logger.warning(
-            f"Error scraping forecasts.org NAPM page: {response.status_code}"
+            msg=f"Error scraping forecasts.org NAPM page: {response.status_code}",
         )
         return []
-    return _parse_forecasts_napm_html(response.text)
+    return _parse_forecasts_napm_html(page_html=response.text)
 
 
 def _merge_ism_manufacturing_series(
@@ -144,8 +146,8 @@ def _merge_ism_manufacturing_series(
     # Usage of dict: period keys are dynamic monthly observation dates.
     value_by_period: dict[date, float] = {}
     for scraping_result in forecasts_series:
-        period = scraping_result["period"]
-        data_value = scraping_result["data_value"]
+        period: date | None = scraping_result["period"]
+        data_value: float | None = scraping_result["data_value"]
         if period is None or data_value is None:
             continue
         value_by_period[period] = data_value
@@ -154,7 +156,7 @@ def _merge_ism_manufacturing_series(
             continue
         # PR Newswire is the primary recent source and overwrites legacy observations.
         value_by_period[period] = data_value
-    economic_data = [
+    economic_data: list[ScrapingResult] = [
         ScrapingResult(period=period, data_value=data_value, comment="")
         for period, data_value in value_by_period.items()
     ]
@@ -175,7 +177,7 @@ def _build_ism_services_series(
         if kind != "services":
             continue
         value_by_period[period] = data_value
-    economic_data = [
+    economic_data: list[ScrapingResult] = [
         ScrapingResult(period=period, data_value=data_value, comment="")
         for period, data_value in value_by_period.items()
     ]
@@ -190,7 +192,9 @@ def _build_ism_services_series(
 def get_data_from_ism(
     ticker: str,
     target_period: str | None = None,
-    frequency: EconomicPublicationFrequencyChoices = EconomicPublicationFrequencyChoices.MONTHLY,
+    frequency: EconomicPublicationFrequencyChoices = (
+        EconomicPublicationFrequencyChoices.MONTHLY
+    ),
 ) -> list[ScrapingResult]:
     """Get an ISM composite PMI series.
 
@@ -217,14 +221,18 @@ def get_data_from_ism(
             )
         ]
 
-    prnewswire_releases = _scrape_ism_prnewswire_releases()
+    prnewswire_releases: list[tuple[str, date, float]] = (
+        _scrape_ism_prnewswire_releases()
+    )
     if ticker == ISM_MANUFACTURING_PMI_TICKER:
-        economic_data = _merge_ism_manufacturing_series(
-            prnewswire_releases,
-            _scrape_forecasts_manufacturing_pmi(),
+        economic_data: list[ScrapingResult] = _merge_ism_manufacturing_series(
+            prnewswire_releases=prnewswire_releases,
+            forecasts_series=_scrape_forecasts_manufacturing_pmi(),
         )
     else:
-        economic_data = _build_ism_services_series(prnewswire_releases)
+        economic_data = _build_ism_services_series(
+            prnewswire_releases=prnewswire_releases
+        )
 
     if not economic_data:
         return [
@@ -235,7 +243,7 @@ def get_data_from_ism(
             )
         ]
     return filter_scraping_results_by_target_period(
-        economic_data, target_period, frequency
+        economic_data=economic_data, target_period=target_period, frequency=frequency
     )
 
 
@@ -253,20 +261,22 @@ def get_publication_dates_from_ism(name: str) -> list[datetime]:
     often blocked from this host, so we keep the published 2026 day table in
     config rather than inventing later years.
     """
-    is_services = "Services" in name
+    is_services: bool = "Services" in name
     publication_datetimes: list[datetime] = []
     for month, (manufacturing_day, services_day) in sorted(
         ISM_2026_RELEASE_DAY_BY_MONTH.items()
     ):
-        day = services_day if is_services else manufacturing_day
+        day: int = services_day if is_services else manufacturing_day
         publication_datetimes.append(
             convert_local_wall_time_to_utc(
-                2026,
-                month,
-                day,
-                ISM_EASTERN_RELEASE_HOUR,
-                ISM_EASTERN_RELEASE_MINUTE,
+                year=2026,
+                month=month,
+                day=day,
+                hour=ISM_EASTERN_RELEASE_HOUR,
+                minute=ISM_EASTERN_RELEASE_MINUTE,
                 source_timezone="America/New_York",
             )
         )
-    return filter_upcoming_publication_dates(publication_datetimes)
+    return filter_upcoming_publication_dates(
+        publication_datetimes=publication_datetimes
+    )

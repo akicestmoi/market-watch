@@ -3,16 +3,31 @@
 import json
 from collections.abc import Mapping
 from datetime import date
-from typing import Protocol, TypedDict
+from typing import TypedDict
 
 from django.test import Client, TestCase
-from django.test.utils import ContextList
 from freezegun import freeze_time
 
+from core.testing import DjangoTemplateTestResponse
+from data_visualization.services.economic_charts.indicator_breakdown.composition_config import (
+    CompositionChartPanel,
+)
 from data_visualization.services.economic_charts.indicator_selection import (
     EconomicChartsDropdownValues,
+    _IndicatorsByCategorySubcategory,
 )
-from data_visualization.services.economic_charts.line_charts import EconomicChartsData
+from data_visualization.services.economic_charts.industry_profitability import (
+    IndustryProfitabilityPanel,
+)
+from data_visualization.services.economic_charts.line_charts.charts_data import (
+    EconomicChartsData,
+)
+from data_visualization.services.economic_charts.line_charts.series_modes import (
+    ChartDataPoint,
+)
+from data_visualization.services.economic_charts.trade_rankings import (
+    TradeRankingChartsPanel,
+)
 from economic_overview.models.common import (
     EconomicDataLocationChoices,
     EconomicDataSourceChoices,
@@ -92,11 +107,11 @@ def _empty_charts_payload() -> list[EconomicChartsData]:
 def _charts_payload_with_slot(
     category: str,
     subcategory: str,
-    category_data: list,
+    category_data: list[ChartDataPoint],
     value_axis_label: str = "Data Value",
 ) -> list[EconomicChartsData]:
     """Fill one chart slot and leave the others empty."""
-    payload = _empty_charts_payload()
+    payload: list[EconomicChartsData] = _empty_charts_payload()
     for index, (slot_category, slot_subcategory) in enumerate(_CHART_SLOTS):
         if (slot_category, slot_subcategory) == (category, subcategory):
             payload[index] = EconomicChartsData(
@@ -278,25 +293,16 @@ class EconomicChartsResponseContext(TypedDict):
     period_window: str
     dropdown_values: EconomicChartsDropdownValues
     economic_data: list[EconomicChartsData]
-    composition_panels: list
-    industry_profitability_panels: list
-    trade_ranking_panels: list
+    composition_panels: list[CompositionChartPanel]
+    industry_profitability_panels: list[IndustryProfitabilityPanel]
+    trade_ranking_panels: list[TradeRankingChartsPanel]
     categories: list[str]
     selected_values: dict[str, str]
 
 
-class TestResponse(Protocol):
-    """Protocol for Django test client response with context."""
-
-    @property
-    def context(self) -> ContextList | Mapping[str, object] | None:
-        """Return the Django template context from the response."""
-        ...
-
-
 def _context_as_str(context: Mapping[str, object], key: str, default: str) -> str:
     """Return a context value coerced to str for JSON parsing."""
-    value = context.get(key, default)
+    value: object = context.get(key, default)
     if isinstance(value, str):
         return value
     if value is None:
@@ -304,32 +310,40 @@ def _context_as_str(context: Mapping[str, object], key: str, default: str) -> st
     return str(value)
 
 
-def _get_response_context(response: TestResponse) -> EconomicChartsResponseContext:
+def _get_response_context(
+    response: DjangoTemplateTestResponse,
+) -> EconomicChartsResponseContext:
     """Helper to extract and parse response context."""
     # Usage of dict: Django template context values before JSON parsing.
     context: Mapping[str, object] = dict(response.context or {})
     dropdown_values: EconomicChartsDropdownValues = json.loads(
-        _context_as_str(context, "dropdown_values", "{}")
+        s=_context_as_str(context=context, key="dropdown_values", default="{}")
     )
     economic_data: list[EconomicChartsData] = json.loads(
-        _context_as_str(context, "economic_data", "[]")
+        s=_context_as_str(context=context, key="economic_data", default="[]")
     )
-    composition_panels: list = json.loads(
-        _context_as_str(context, "composition_panels", "[]")
+    composition_panels: list[CompositionChartPanel] = json.loads(
+        s=_context_as_str(context=context, key="composition_panels", default="[]")
     )
-    industry_profitability_panels: list = json.loads(
-        _context_as_str(context, "industry_profitability_panels", "[]")
+    industry_profitability_panels: list[IndustryProfitabilityPanel] = json.loads(
+        s=_context_as_str(
+            context=context,
+            key="industry_profitability_panels",
+            default="[]",
+        )
     )
-    trade_ranking_panels: list = json.loads(
-        _context_as_str(context, "trade_ranking_panels", "[]")
+    trade_ranking_panels: list[TradeRankingChartsPanel] = json.loads(
+        s=_context_as_str(context=context, key="trade_ranking_panels", default="[]")
     )
-    categories: list[str] = json.loads(_context_as_str(context, "categories", "[]"))
+    categories: list[str] = json.loads(
+        s=_context_as_str(context=context, key="categories", default="[]")
+    )
     selected_values: dict[str, str] = json.loads(
-        _context_as_str(context, "selected_values", "{}")
+        s=_context_as_str(context=context, key="selected_values", default="{}")
     )
     return EconomicChartsResponseContext(
-        region=_context_as_str(context, "region", ""),
-        period_window=_context_as_str(context, "period_window", ""),
+        region=_context_as_str(context=context, key="region", default=""),
+        period_window=_context_as_str(context=context, key="period_window", default=""),
         dropdown_values=dropdown_values,
         economic_data=economic_data,
         composition_panels=composition_panels,
@@ -340,28 +354,30 @@ def _get_response_context(response: TestResponse) -> EconomicChartsResponseConte
     )
 
 
-@freeze_time("2025-12-16")
+@freeze_time(time_to_freeze="2025-12-16")
 class TestEconomicChartsView(TestCase):
     """Test cases for economic_charts_view."""
 
-    def setUp(self):
+    def setUp(self) -> None:
         """Set up test fixtures."""
-        self.client = Client()
-        self.base_url = "/economic-charts/"
+        self.client: Client = Client()
+        self.base_url: str = "/economic-charts/"
 
-        self.indicator_us_growth = EconomicIndicatorInformationModel.objects.create(
-            id=1,
-            location=EconomicDataLocationChoices.US,
-            category=EconomicDataCategoryChoices.MACROECONOMICS,
-            subcategory=EconomicDataSubcategoryChoices.GROWTH,
-            series_label="GDP Growth",
-            full_name="US GDP Growth",
-            technical_name="us_gdp_growth",
-            frequency=EconomicPublicationFrequencyChoices.ANNUAL,
-            source=EconomicDataSourceChoices.INSEE,
-            ticker="001565530",
+        self.indicator_us_growth: EconomicIndicatorInformationModel = (
+            EconomicIndicatorInformationModel.objects.create(
+                id=1,
+                location=EconomicDataLocationChoices.US,
+                category=EconomicDataCategoryChoices.MACROECONOMICS,
+                subcategory=EconomicDataSubcategoryChoices.GROWTH,
+                series_label="GDP Growth",
+                full_name="US GDP Growth",
+                technical_name="us_gdp_growth",
+                frequency=EconomicPublicationFrequencyChoices.ANNUAL,
+                source=EconomicDataSourceChoices.INSEE,
+                ticker="001565530",
+            )
         )
-        self.indicator_us_quarterly_growth = (
+        self.indicator_us_quarterly_growth: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=2,
                 location=EconomicDataLocationChoices.US,
@@ -375,32 +391,36 @@ class TestEconomicChartsView(TestCase):
                 ticker="001565531",
             )
         )
-        self.indicator_us_inflation = EconomicIndicatorInformationModel.objects.create(
-            id=3,
-            location=EconomicDataLocationChoices.US,
-            category=EconomicDataCategoryChoices.HOUSEHOLD,
-            subcategory=EconomicDataSubcategoryChoices.PRICES,
-            series_label="CPI",
-            full_name="US CPI",
-            technical_name="us_cpi",
-            frequency=EconomicPublicationFrequencyChoices.MONTHLY,
-            source=EconomicDataSourceChoices.INSEE,
-            ticker="001565532",
+        self.indicator_us_inflation: EconomicIndicatorInformationModel = (
+            EconomicIndicatorInformationModel.objects.create(
+                id=3,
+                location=EconomicDataLocationChoices.US,
+                category=EconomicDataCategoryChoices.HOUSEHOLD,
+                subcategory=EconomicDataSubcategoryChoices.PRICES,
+                series_label="CPI",
+                full_name="US CPI",
+                technical_name="us_cpi",
+                frequency=EconomicPublicationFrequencyChoices.MONTHLY,
+                source=EconomicDataSourceChoices.INSEE,
+                ticker="001565532",
+            )
         )
-        self.indicator_fr = EconomicIndicatorInformationModel.objects.create(
-            id=4,
-            location=EconomicDataLocationChoices.FR,
-            category=EconomicDataCategoryChoices.MACROECONOMICS,
-            subcategory=EconomicDataSubcategoryChoices.GROWTH,
-            series_label="GDP Growth",
-            full_name="FR GDP Growth",
-            technical_name="fr_gdp_growth",
-            frequency=EconomicPublicationFrequencyChoices.QUARTERLY,
-            source=EconomicDataSourceChoices.INSEE,
-            ticker="001565533",
+        self.indicator_fr: EconomicIndicatorInformationModel = (
+            EconomicIndicatorInformationModel.objects.create(
+                id=4,
+                location=EconomicDataLocationChoices.FR,
+                category=EconomicDataCategoryChoices.MACROECONOMICS,
+                subcategory=EconomicDataSubcategoryChoices.GROWTH,
+                series_label="GDP Growth",
+                full_name="FR GDP Growth",
+                technical_name="fr_gdp_growth",
+                frequency=EconomicPublicationFrequencyChoices.QUARTERLY,
+                source=EconomicDataSourceChoices.INSEE,
+                ticker="001565533",
+            )
         )
 
-        self.period1 = date(2024, 1, 1)
+        self.period1: date = date(year=2024, month=1, day=1)
         EconomicDataModel.objects.create(
             indicator=self.indicator_us_growth,
             period=self.period1,
@@ -413,281 +433,289 @@ class TestEconomicChartsView(TestCase):
         )
         EconomicDataModel.objects.create(
             indicator=self.indicator_us_inflation,
-            period=date(2024, 1, 15),
+            period=date(year=2024, month=1, day=15),
             data_value=2.0,
         )
         EconomicDataModel.objects.create(
             indicator=self.indicator_fr,
-            period=date(2024, 4, 1),
+            period=date(year=2024, month=4, day=1),
             data_value=1.2,
         )
 
-    def test_economic_charts_view_no_parameters(self):
+    def test_economic_charts_view_no_parameters(self) -> None:
         """
         GIVEN no parameters
         WHEN accessing economic charts view
         THEN default values are used with correct structure
         """
-        response = self.client.get(self.base_url)
+        response: DjangoTemplateTestResponse = self.client.get(path=self.base_url)
         assert response.status_code == 200
-        assert _get_response_context(response) == {
-            "region": "United States",
-            "period_window": "10Y",
-            "dropdown_values": _us_dropdown_values(),
-            "economic_data": _empty_charts_payload(),
-            "composition_panels": [],
-            "industry_profitability_panels": [],
-            "trade_ranking_panels": [],
-            "categories": ["Macroeconomics", "Household", "Business", "Government"],
-            "selected_values": _empty_selected_values(),
-        }
+        assert _get_response_context(
+            response=response
+        ) == EconomicChartsResponseContext(
+            region="United States",
+            period_window="10Y",
+            dropdown_values=_us_dropdown_values(),
+            economic_data=_empty_charts_payload(),
+            composition_panels=[],
+            industry_profitability_panels=[],
+            trade_ranking_panels=[],
+            categories=["Macroeconomics", "Household", "Business", "Government"],
+            selected_values=_empty_selected_values(),
+        )
 
-    def test_economic_charts_view_with_selected_indicator(self):
+    def test_economic_charts_view_with_selected_indicator(self) -> None:
         """
         GIVEN selected indicator in query parameters
         WHEN accessing economic charts view
         THEN selected indicator is in selected values and data is filtered
         """
-        params = {
+        params: dict[str, str] = {
             "region": EconomicDataLocationChoices.US.value,
             "us_macroeconomics_growth_indicator": "GDP Growth",
         }
-        response = self.client.get(self.base_url, params)
+        response: DjangoTemplateTestResponse = self.client.get(
+            path=self.base_url, data=params
+        )
         assert response.status_code == 200
-        assert _get_response_context(response) == {
-            "region": "United States",
-            "period_window": "10Y",
-            "dropdown_values": _us_dropdown_values(),
-            "economic_data": _charts_payload_with_slot(
-                "Macroeconomics",
-                "Growth",
-                [
-                    {
-                        "period": "2024",
-                        "data_value": 2.5,
-                        "indicator_name": "GDP Growth",
-                        "unit_label": "",
-                    }
+        assert _get_response_context(
+            response=response
+        ) == EconomicChartsResponseContext(
+            region="United States",
+            period_window="10Y",
+            dropdown_values=_us_dropdown_values(),
+            economic_data=_charts_payload_with_slot(
+                category="Macroeconomics",
+                subcategory="Growth",
+                category_data=[
+                    ChartDataPoint(
+                        period="2024",
+                        data_value=2.5,
+                        indicator_name="GDP Growth",
+                        unit_label="",
+                    )
                 ],
             ),
-            "composition_panels": [],
-            "industry_profitability_panels": [],
-            "trade_ranking_panels": [],
-            "categories": ["Macroeconomics", "Household", "Business", "Government"],
-            "selected_values": _empty_selected_values(
+            composition_panels=[],
+            industry_profitability_panels=[],
+            trade_ranking_panels=[],
+            categories=["Macroeconomics", "Household", "Business", "Government"],
+            selected_values=_empty_selected_values(
                 overrides={"us_macroeconomics_growth_indicator": "GDP Growth"}
             ),
-        }
+        )
 
-    def test_economic_charts_view_with_multiple_selected_indicators(self):
+    def test_economic_charts_view_with_multiple_selected_indicators(self) -> None:
         """
         GIVEN multiple selected growth indicators
         WHEN accessing economic charts view
         THEN both series appear in the growth chart payload
         """
-        params = {
+        params: dict[str, str] = {
             "region": EconomicDataLocationChoices.US.value,
             "us_macroeconomics_growth_indicator": "GDP Growth,GDP Growth (QoQ)",
         }
-        response = self.client.get(self.base_url, params)
+        response: DjangoTemplateTestResponse = self.client.get(
+            path=self.base_url, data=params
+        )
         assert response.status_code == 200
-        assert _get_response_context(response) == {
-            "region": "United States",
-            "period_window": "10Y",
-            "dropdown_values": _us_dropdown_values(),
-            "economic_data": _charts_payload_with_slot(
-                "Macroeconomics",
-                "Growth",
-                [
-                    {
-                        "period": "2024Q1",
-                        "data_value": 0.5,
-                        "indicator_name": "GDP Growth (QoQ)",
-                        "unit_label": "",
-                    },
-                    {
-                        "period": "2024",
-                        "data_value": 2.5,
-                        "indicator_name": "GDP Growth",
-                        "unit_label": "",
-                    },
+        assert _get_response_context(
+            response=response
+        ) == EconomicChartsResponseContext(
+            region="United States",
+            period_window="10Y",
+            dropdown_values=_us_dropdown_values(),
+            economic_data=_charts_payload_with_slot(
+                category="Macroeconomics",
+                subcategory="Growth",
+                category_data=[
+                    ChartDataPoint(
+                        period="2024Q1",
+                        data_value=0.5,
+                        indicator_name="GDP Growth (QoQ)",
+                        unit_label="",
+                    ),
+                    ChartDataPoint(
+                        period="2024",
+                        data_value=2.5,
+                        indicator_name="GDP Growth",
+                        unit_label="",
+                    ),
                 ],
             ),
-            "composition_panels": [],
-            "industry_profitability_panels": [],
-            "trade_ranking_panels": [],
-            "categories": ["Macroeconomics", "Household", "Business", "Government"],
-            "selected_values": _empty_selected_values(
+            composition_panels=[],
+            industry_profitability_panels=[],
+            trade_ranking_panels=[],
+            categories=["Macroeconomics", "Household", "Business", "Government"],
+            selected_values=_empty_selected_values(
                 overrides={
                     "us_macroeconomics_growth_indicator": "GDP Growth,GDP Growth (QoQ)"
                 }
             ),
-        }
+        )
 
-    def test_economic_charts_view_fr_region_with_fr_data(self):
+    def test_economic_charts_view_fr_region_with_fr_data(self) -> None:
         """
         GIVEN France region and a selected FR growth indicator
         WHEN accessing economic charts view
         THEN France dropdown/data are returned
         """
-        params = {
+        params: dict[str, str] = {
             "region": EconomicDataLocationChoices.FR.value,
             "fr_macroeconomics_growth_indicator": "GDP Growth",
         }
-        response = self.client.get(self.base_url, params)
+        response: DjangoTemplateTestResponse = self.client.get(
+            path=self.base_url, data=params
+        )
         assert response.status_code == 200
-        assert _get_response_context(response) == {
-            "region": "France",
-            "period_window": "10Y",
-            "dropdown_values": _fr_dropdown_values(),
-            "economic_data": _charts_payload_with_slot(
-                "Macroeconomics",
-                "Growth",
-                [
-                    {
-                        "period": "2024Q2",
-                        "data_value": 1.2,
-                        "indicator_name": "GDP Growth",
-                        "unit_label": "",
-                    }
+        assert _get_response_context(
+            response=response
+        ) == EconomicChartsResponseContext(
+            region="France",
+            period_window="10Y",
+            dropdown_values=_fr_dropdown_values(),
+            economic_data=_charts_payload_with_slot(
+                category="Macroeconomics",
+                subcategory="Growth",
+                category_data=[
+                    ChartDataPoint(
+                        period="2024Q2",
+                        data_value=1.2,
+                        indicator_name="GDP Growth",
+                        unit_label="",
+                    )
                 ],
             ),
-            "composition_panels": [],
-            "industry_profitability_panels": [],
-            "trade_ranking_panels": [],
-            "categories": ["Macroeconomics", "Household", "Business", "Government"],
-            "selected_values": _empty_selected_values(
+            composition_panels=[],
+            industry_profitability_panels=[],
+            trade_ranking_panels=[],
+            categories=["Macroeconomics", "Household", "Business", "Government"],
+            selected_values=_empty_selected_values(
                 region="FR",
                 overrides={"fr_macroeconomics_growth_indicator": "GDP Growth"},
             ),
-        }
+        )
 
-    def test_economic_charts_view_fr_defaults_and_period_window(self):
+    def test_economic_charts_view_fr_defaults_and_period_window(self) -> None:
         """
         GIVEN France region and a custom period window
         WHEN accessing economic charts view with no indicator selection
         THEN empty chart slots are returned for the requested window
         """
-        params = {
+        params: dict[str, str] = {
             "region": EconomicDataLocationChoices.FR.value,
             "period_window": "1Y",
         }
-        response = self.client.get(self.base_url, params)
+        response: DjangoTemplateTestResponse = self.client.get(
+            path=self.base_url, data=params
+        )
         assert response.status_code == 200
-        assert _get_response_context(response) == {
-            "region": "France",
-            "period_window": "1Y",
-            "dropdown_values": _fr_dropdown_values(),
-            "economic_data": _empty_charts_payload(),
-            "composition_panels": [],
-            "industry_profitability_panels": [],
-            "trade_ranking_panels": [],
-            "categories": ["Macroeconomics", "Household", "Business", "Government"],
-            "selected_values": _empty_selected_values(region="FR", period_window="1Y"),
-        }
+        assert _get_response_context(
+            response=response
+        ) == EconomicChartsResponseContext(
+            region="France",
+            period_window="1Y",
+            dropdown_values=_fr_dropdown_values(),
+            economic_data=_empty_charts_payload(),
+            composition_panels=[],
+            industry_profitability_panels=[],
+            trade_ranking_panels=[],
+            categories=["Macroeconomics", "Household", "Business", "Government"],
+            selected_values=_empty_selected_values(region="FR", period_window="1Y"),
+        )
 
-    def test_economic_charts_view_us_defaults(self):
+    def test_economic_charts_view_us_defaults(self) -> None:
         """
         GIVEN United States region with no indicator overrides
         WHEN accessing economic charts view
         THEN US dropdown/empty charts are returned
         """
-        params = {"region": EconomicDataLocationChoices.US.value}
-        response = self.client.get(self.base_url, params)
+        params: dict[str, str] = {"region": EconomicDataLocationChoices.US.value}
+        response: DjangoTemplateTestResponse = self.client.get(
+            path=self.base_url, data=params
+        )
         assert response.status_code == 200
-        assert _get_response_context(response) == {
-            "region": "United States",
-            "period_window": "10Y",
-            "dropdown_values": _us_dropdown_values(),
-            "economic_data": _empty_charts_payload(),
-            "composition_panels": [],
-            "industry_profitability_panels": [],
-            "trade_ranking_panels": [],
-            "categories": ["Macroeconomics", "Household", "Business", "Government"],
-            "selected_values": _empty_selected_values(),
-        }
+        assert _get_response_context(
+            response=response
+        ) == EconomicChartsResponseContext(
+            region="United States",
+            period_window="10Y",
+            dropdown_values=_us_dropdown_values(),
+            economic_data=_empty_charts_payload(),
+            composition_panels=[],
+            industry_profitability_panels=[],
+            trade_ranking_panels=[],
+            categories=["Macroeconomics", "Household", "Business", "Government"],
+            selected_values=_empty_selected_values(),
+        )
 
-    def test_economic_charts_view_jp_defaults(self):
+    def test_economic_charts_view_jp_defaults(self) -> None:
         """
         GIVEN Japan region with no Japan-specific indicators seeded
         WHEN accessing economic charts view
         THEN empty dropdown slots and chart payloads are returned
         """
-        params = {"region": EconomicDataLocationChoices.JP.value}
-        response = self.client.get(self.base_url, params)
+        params: dict[str, str] = {"region": EconomicDataLocationChoices.JP.value}
+        response: DjangoTemplateTestResponse = self.client.get(
+            path=self.base_url, data=params
+        )
         assert response.status_code == 200
-        assert _get_response_context(response) == {
-            "region": "Japan",
-            "period_window": "10Y",
-            "dropdown_values": EconomicChartsDropdownValues(
+        assert _get_response_context(
+            response=response
+        ) == EconomicChartsResponseContext(
+            region="Japan",
+            period_window="10Y",
+            dropdown_values=EconomicChartsDropdownValues(
                 categories=["Macroeconomics", "Household", "Business", "Government"],
                 locations=["United States", "France", "Japan", "Cross-Region"],
                 indicators_by_category_subcategory=[
-                    {
-                        "category": category,
-                        "subcategory": subcategory,
-                        "indicators": [],
-                    }
+                    _IndicatorsByCategorySubcategory(
+                        category=category,
+                        subcategory=subcategory,
+                        indicators=[],
+                    )
                     for category, subcategory in _CHART_SLOTS
                 ],
             ),
-            "economic_data": _empty_charts_payload(),
-            "composition_panels": [],
-            "industry_profitability_panels": [],
-            "trade_ranking_panels": [],
-            "categories": ["Macroeconomics", "Household", "Business", "Government"],
-            "selected_values": _empty_selected_values(region="JP"),
-        }
+            economic_data=_empty_charts_payload(),
+            composition_panels=[],
+            industry_profitability_panels=[],
+            trade_ranking_panels=[],
+            categories=["Macroeconomics", "Household", "Business", "Government"],
+            selected_values=_empty_selected_values(region="JP"),
+        )
 
-    def test_economic_charts_view_japan_display_label_region_param(self):
+    def test_economic_charts_view_rejects_display_label_region_param(self) -> None:
         """
-        GIVEN region query param set to the Japan display label
+        GIVEN region query param set to the Japan display label (not a wire code)
         WHEN accessing economic charts view
-        THEN Japan charts load and selected_values keep the JP wire code
+        THEN the view raises because only location codes are accepted
         """
-        params = {"region": "Japan"}
-        response = self.client.get(self.base_url, params)
-        assert response.status_code == 200
-        assert _get_response_context(response) == {
-            "region": "Japan",
-            "period_window": "10Y",
-            "dropdown_values": EconomicChartsDropdownValues(
-                categories=["Macroeconomics", "Household", "Business", "Government"],
-                locations=["United States", "France", "Japan", "Cross-Region"],
-                indicators_by_category_subcategory=[
-                    {
-                        "category": category,
-                        "subcategory": subcategory,
-                        "indicators": [],
-                    }
-                    for category, subcategory in _CHART_SLOTS
-                ],
-            ),
-            "economic_data": _empty_charts_payload(),
-            "composition_panels": [],
-            "industry_profitability_panels": [],
-            "trade_ranking_panels": [],
-            "categories": ["Macroeconomics", "Household", "Business", "Government"],
-            "selected_values": _empty_selected_values(region="JP"),
-        }
+        params: dict[str, str] = {"region": "Japan"}
+        with self.assertRaises(ValueError):
+            self.client.get(path=self.base_url, data=params)
 
-    def test_economic_charts_view_cross_defaults(self):
+    def test_economic_charts_view_cross_defaults(self) -> None:
         """
         GIVEN Cross-Region region
         WHEN accessing economic charts view
         THEN EU country curves appear in the growth dropdown
         """
-        params = {"region": "Cross-Region"}
-        response = self.client.get(self.base_url, params)
+        params: dict[str, str] = {"region": "Cross-Region"}
+        response: DjangoTemplateTestResponse = self.client.get(
+            path=self.base_url, data=params
+        )
         assert response.status_code == 200
-        assert _get_response_context(response) == {
-            "region": "Cross-Region",
-            "period_window": "10Y",
-            "dropdown_values": _cross_dropdown_values(),
-            "economic_data": _empty_charts_payload(),
-            "composition_panels": [],
-            "industry_profitability_panels": [],
-            "trade_ranking_panels": [],
-            "categories": ["Macroeconomics", "Household", "Business", "Government"],
-            "selected_values": _empty_selected_values(region="Cross-Region"),
-        }
+        assert _get_response_context(
+            response=response
+        ) == EconomicChartsResponseContext(
+            region="Cross-Region",
+            period_window="10Y",
+            dropdown_values=_cross_dropdown_values(),
+            economic_data=_empty_charts_payload(),
+            composition_panels=[],
+            industry_profitability_panels=[],
+            trade_ranking_panels=[],
+            categories=["Macroeconomics", "Household", "Business", "Government"],
+            selected_values=_empty_selected_values(region="Cross-Region"),
+        )

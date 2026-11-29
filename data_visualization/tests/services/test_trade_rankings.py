@@ -9,9 +9,10 @@ from data_visualization.services.economic_charts.trade_rankings import (
     TradeCellObservation,
     TradeRankingChartsPanel,
     TradeRankingObservation,
+    TradeSelectOption,
     _format_trade_partner_label,
-    get_trade_ranking_panel,
-    list_trade_bars_from_observations,
+    _get_trade_ranking_panel,
+    _list_trade_bars_from_observations,
 )
 from economic_overview.models.common import (
     EconomicDataLocationChoices,
@@ -29,7 +30,7 @@ from economic_overview.models.trade_ranking import (
 class TestGetTradeRankingPanel(TestCase):
     """Build trade panels from stored rankings."""
 
-    def test_get_trade_ranking_panel_merchandise(self):
+    def test_get_trade_ranking_panel_merchandise(self) -> None:
         """
         GIVEN FR merchandise product rankings for 2023
         WHEN get_trade_ranking_panel is called for FR merchandise
@@ -38,7 +39,7 @@ class TestGetTradeRankingPanel(TestCase):
         TradeRankingModel.objects.create(
             trade_type=TradeTypeChoices.MERCHANDISE.value,
             location=EconomicDataLocationChoices.FR.value,
-            period=date(2023, 1, 1),
+            period=date(year=2023, month=1, day=1),
             flow=TradeFlowChoices.IMPORT.value,
             breakdown=TradeBreakdownChoices.PRODUCT.value,
             rank=1,
@@ -52,7 +53,7 @@ class TestGetTradeRankingPanel(TestCase):
         TradeRankingModel.objects.create(
             trade_type=TradeTypeChoices.MERCHANDISE.value,
             location=EconomicDataLocationChoices.FR.value,
-            period=date(2023, 1, 1),
+            period=date(year=2023, month=1, day=1),
             flow=TradeFlowChoices.IMPORT.value,
             breakdown=TradeBreakdownChoices.PRODUCT.value,
             rank=2,
@@ -63,8 +64,8 @@ class TestGetTradeRankingPanel(TestCase):
             trade_value=80.0,
             source=EconomicDataSourceChoices.EUROSTAT.value,
         )
-        panel = get_trade_ranking_panel(
-            EconomicDataLocationChoices.FR,
+        panel: TradeRankingChartsPanel | None = _get_trade_ranking_panel(
+            location=EconomicDataLocationChoices.FR,
             trade_type=TradeTypeChoices.MERCHANDISE,
         )
         assert panel == TradeRankingChartsPanel(
@@ -78,18 +79,36 @@ class TestGetTradeRankingPanel(TestCase):
             available_years=[2023],
             flow=TradeFlowChoices.IMPORT.value,
             flow_options=[
-                {"value": "IMPORT", "label": "Import"},
-                {"value": "EXPORT", "label": "Export"},
+                TradeSelectOption(
+                    value="IMPORT",
+                    label="Import",
+                ),
+                TradeSelectOption(
+                    value="EXPORT",
+                    label="Export",
+                ),
             ],
             breakdown=TradeBreakdownChoices.PRODUCT.value,
             breakdown_options=[
-                {"value": "PRODUCT", "label": "By Product"},
-                {"value": "PARTNER", "label": "By Partner"},
+                TradeSelectOption(
+                    value="PRODUCT",
+                    label="By Product",
+                ),
+                TradeSelectOption(
+                    value="PARTNER",
+                    label="By Partner",
+                ),
             ],
             product_code="",
             product_options=[
-                {"value": "84", "label": "Machinery"},
-                {"value": "87", "label": "Vehicles"},
+                TradeSelectOption(
+                    value="84",
+                    label="Machinery",
+                ),
+                TradeSelectOption(
+                    value="87",
+                    label="Vehicles",
+                ),
             ],
             partner_code="",
             partner_options=[],
@@ -139,14 +158,14 @@ class TestGetTradeRankingPanel(TestCase):
             ),
         )
 
-    def test_list_trade_bars_from_observations(self):
+    def test_list_trade_bars_from_observations(self) -> None:
         """
         GIVEN mixed ranking observations
         WHEN list_trade_bars_from_observations filters import products Top 1
         THEN only the matching top rank bar is returned
         """
-        bars = list_trade_bars_from_observations(
-            [
+        bars: list[TradeBarPoint] = _list_trade_bars_from_observations(
+            observations=[
                 TradeRankingObservation(
                     year=2023,
                     flow="IMPORT",
@@ -175,7 +194,7 @@ class TestGetTradeRankingPanel(TestCase):
                     trade_value=90.0,
                 ),
             ],
-            [],
+            cell_observations=[],
             year=2023,
             flow="IMPORT",
             breakdown="PRODUCT",
@@ -192,7 +211,7 @@ class TestGetTradeRankingPanel(TestCase):
             )
         ]
 
-    def test_get_trade_ranking_panel_energy(self):
+    def test_get_trade_ranking_panel_energy(self) -> None:
         """
         GIVEN FR energy Top-N products, partners, and product×partner cells
         WHEN get_trade_ranking_panel is called for FR energy
@@ -201,7 +220,7 @@ class TestGetTradeRankingPanel(TestCase):
         TradeRankingModel.objects.create(
             trade_type=TradeTypeChoices.ENERGY.value,
             location=EconomicDataLocationChoices.FR.value,
-            period=date(2023, 1, 1),
+            period=date(year=2023, month=1, day=1),
             flow=TradeFlowChoices.IMPORT.value,
             breakdown=TradeBreakdownChoices.PRODUCT.value,
             rank=1,
@@ -215,7 +234,7 @@ class TestGetTradeRankingPanel(TestCase):
         TradeRankingModel.objects.create(
             trade_type=TradeTypeChoices.ENERGY.value,
             location=EconomicDataLocationChoices.FR.value,
-            period=date(2023, 1, 1),
+            period=date(year=2023, month=1, day=1),
             flow=TradeFlowChoices.IMPORT.value,
             breakdown=TradeBreakdownChoices.PRODUCT.value,
             rank=2,
@@ -229,7 +248,7 @@ class TestGetTradeRankingPanel(TestCase):
         TradeRankingModel.objects.create(
             trade_type=TradeTypeChoices.ENERGY.value,
             location=EconomicDataLocationChoices.FR.value,
-            period=date(2023, 1, 1),
+            period=date(year=2023, month=1, day=1),
             flow=TradeFlowChoices.IMPORT.value,
             breakdown=TradeBreakdownChoices.PARTNER.value,
             rank=1,
@@ -243,7 +262,7 @@ class TestGetTradeRankingPanel(TestCase):
         TradeRankingModel.objects.create(
             trade_type=TradeTypeChoices.ENERGY.value,
             location=EconomicDataLocationChoices.FR.value,
-            period=date(2023, 1, 1),
+            period=date(year=2023, month=1, day=1),
             flow=TradeFlowChoices.IMPORT.value,
             breakdown=TradeBreakdownChoices.PARTNER.value,
             rank=2,
@@ -257,7 +276,7 @@ class TestGetTradeRankingPanel(TestCase):
         TradeRankingModel.objects.create(
             trade_type=TradeTypeChoices.ENERGY.value,
             location=EconomicDataLocationChoices.FR.value,
-            period=date(2023, 1, 1),
+            period=date(year=2023, month=1, day=1),
             flow=TradeFlowChoices.IMPORT.value,
             breakdown=TradeBreakdownChoices.PRODUCT_PARTNER.value,
             product_code="2709",
@@ -271,7 +290,7 @@ class TestGetTradeRankingPanel(TestCase):
         TradeRankingModel.objects.create(
             trade_type=TradeTypeChoices.ENERGY.value,
             location=EconomicDataLocationChoices.FR.value,
-            period=date(2023, 1, 1),
+            period=date(year=2023, month=1, day=1),
             flow=TradeFlowChoices.IMPORT.value,
             breakdown=TradeBreakdownChoices.PRODUCT_PARTNER.value,
             product_code="2709",
@@ -285,7 +304,7 @@ class TestGetTradeRankingPanel(TestCase):
         TradeRankingModel.objects.create(
             trade_type=TradeTypeChoices.ENERGY.value,
             location=EconomicDataLocationChoices.FR.value,
-            period=date(2023, 1, 1),
+            period=date(year=2023, month=1, day=1),
             flow=TradeFlowChoices.IMPORT.value,
             breakdown=TradeBreakdownChoices.PRODUCT_PARTNER.value,
             product_code="271111",
@@ -296,8 +315,8 @@ class TestGetTradeRankingPanel(TestCase):
             trade_value=30.0,
             source=EconomicDataSourceChoices.EUROSTAT.value,
         )
-        panel = get_trade_ranking_panel(
-            EconomicDataLocationChoices.FR,
+        panel: TradeRankingChartsPanel | None = _get_trade_ranking_panel(
+            location=EconomicDataLocationChoices.FR,
             trade_type=TradeTypeChoices.ENERGY,
         )
         assert panel == TradeRankingChartsPanel(
@@ -311,23 +330,47 @@ class TestGetTradeRankingPanel(TestCase):
             available_years=[2023],
             flow=TradeFlowChoices.IMPORT.value,
             flow_options=[
-                {"value": "IMPORT", "label": "Import"},
-                {"value": "EXPORT", "label": "Export"},
+                TradeSelectOption(
+                    value="IMPORT",
+                    label="Import",
+                ),
+                TradeSelectOption(
+                    value="EXPORT",
+                    label="Export",
+                ),
             ],
             breakdown=TradeBreakdownChoices.PRODUCT.value,
             breakdown_options=[
-                {"value": "PRODUCT", "label": "By Product"},
-                {"value": "PARTNER", "label": "By Partner"},
+                TradeSelectOption(
+                    value="PRODUCT",
+                    label="By Product",
+                ),
+                TradeSelectOption(
+                    value="PARTNER",
+                    label="By Partner",
+                ),
             ],
             product_code="",
             product_options=[
-                {"value": "2709", "label": "Crude petroleum"},
-                {"value": "271111", "label": "LNG"},
+                TradeSelectOption(
+                    value="2709",
+                    label="Crude petroleum",
+                ),
+                TradeSelectOption(
+                    value="271111",
+                    label="LNG",
+                ),
             ],
             partner_code="",
             partner_options=[
-                {"value": "NO", "label": "Norway"},
-                {"value": "US", "label": "United States"},
+                TradeSelectOption(
+                    value="NO",
+                    label="Norway",
+                ),
+                TradeSelectOption(
+                    value="US",
+                    label="United States",
+                ),
             ],
             top_n=10,
             max_top_n=10,
@@ -423,15 +466,17 @@ class TestGetTradeRankingPanel(TestCase):
             ),
         )
 
-    def test_list_trade_bars_from_observations_partner_with_product_filter(self):
+    def test_list_trade_bars_from_observations_partner_with_product_filter(
+        self,
+    ) -> None:
         """
         GIVEN product×partner cells for crude and LNG
         WHEN partner breakdown is filtered to crude
         THEN only crude's stored Top partners are returned
         """
-        bars = list_trade_bars_from_observations(
-            [],
-            [
+        bars: list[TradeBarPoint] = _list_trade_bars_from_observations(
+            observations=[],
+            cell_observations=[
                 TradeCellObservation(
                     year=2023,
                     flow="IMPORT",
@@ -485,15 +530,18 @@ class TestGetTradeRankingPanel(TestCase):
             ),
         ]
 
-    def test_format_trade_partner_label(self):
+    def test_format_trade_partner_label(self) -> None:
         """
         GIVEN a partner label with an '(incl. …)' suffix
         WHEN _format_trade_partner_label is called
         THEN the parenthetical note is dropped
         """
-        assert _format_trade_partner_label("China (incl. Hong Kong)") == "China"
+        assert (
+            _format_trade_partner_label(partner_label="China (incl. Hong Kong)")
+            == "China"
+        )
 
-    def test_get_trade_ranking_panel_excludes_unspecified_partners(self):
+    def test_get_trade_ranking_panel_excludes_unspecified_partners(self) -> None:
         """
         GIVEN FR merchandise partner rankings including an unspecified QV partner
         WHEN get_trade_ranking_panel is called for partner breakdown
@@ -502,7 +550,7 @@ class TestGetTradeRankingPanel(TestCase):
         TradeRankingModel.objects.create(
             trade_type=TradeTypeChoices.MERCHANDISE.value,
             location=EconomicDataLocationChoices.FR.value,
-            period=date(2023, 1, 1),
+            period=date(year=2023, month=1, day=1),
             flow=TradeFlowChoices.IMPORT.value,
             breakdown=TradeBreakdownChoices.PARTNER.value,
             rank=1,
@@ -516,7 +564,7 @@ class TestGetTradeRankingPanel(TestCase):
         TradeRankingModel.objects.create(
             trade_type=TradeTypeChoices.MERCHANDISE.value,
             location=EconomicDataLocationChoices.FR.value,
-            period=date(2023, 1, 1),
+            period=date(year=2023, month=1, day=1),
             flow=TradeFlowChoices.IMPORT.value,
             breakdown=TradeBreakdownChoices.PARTNER.value,
             rank=2,
@@ -530,8 +578,8 @@ class TestGetTradeRankingPanel(TestCase):
             trade_value=90.0,
             source=EconomicDataSourceChoices.EUROSTAT.value,
         )
-        panel = get_trade_ranking_panel(
-            EconomicDataLocationChoices.FR,
+        panel: TradeRankingChartsPanel | None = _get_trade_ranking_panel(
+            location=EconomicDataLocationChoices.FR,
             trade_type=TradeTypeChoices.MERCHANDISE,
             breakdown=TradeBreakdownChoices.PARTNER,
         )
@@ -546,18 +594,35 @@ class TestGetTradeRankingPanel(TestCase):
             available_years=[2023],
             flow=TradeFlowChoices.IMPORT.value,
             flow_options=[
-                {"value": "IMPORT", "label": "Import"},
-                {"value": "EXPORT", "label": "Export"},
+                TradeSelectOption(
+                    value="IMPORT",
+                    label="Import",
+                ),
+                TradeSelectOption(
+                    value="EXPORT",
+                    label="Export",
+                ),
             ],
             breakdown=TradeBreakdownChoices.PARTNER.value,
             breakdown_options=[
-                {"value": "PRODUCT", "label": "By Product"},
-                {"value": "PARTNER", "label": "By Partner"},
+                TradeSelectOption(
+                    value="PRODUCT",
+                    label="By Product",
+                ),
+                TradeSelectOption(
+                    value="PARTNER",
+                    label="By Partner",
+                ),
             ],
             product_code="",
             product_options=[],
             partner_code="",
-            partner_options=[{"value": "CN", "label": "China"}],
+            partner_options=[
+                TradeSelectOption(
+                    value="CN",
+                    label="China",
+                )
+            ],
             top_n=20,
             max_top_n=20,
             line_top_n=5,

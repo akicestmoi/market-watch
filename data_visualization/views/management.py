@@ -8,6 +8,7 @@ from django.shortcuts import render
 
 import data_visualization.services.database_management as database_management
 from central_banks_overview.models import CentralBankChoices
+from data_visualization.services.database_management import DatabaseTableInfo
 from economic_overview.models.economic_indicators import (
     EconomicIndicatorInformationModel,
 )
@@ -16,9 +17,11 @@ from market_overview.models.market_prices import AssetModel
 
 def management_view(request: HttpRequest) -> HttpResponse:
     """Management View."""
-    database_info = database_management.get_database_information()
+    database_info: list[DatabaseTableInfo] = (
+        database_management.get_database_information()
+    )
     # Usage of dict: catalog lists for the management console front-end.
-    management_catalog = {
+    management_catalog: dict[str, list[str]] = {
         "assetShortNames": list(
             AssetModel.objects.order_by("short_name").values_list(
                 "short_name", flat=True
@@ -32,9 +35,13 @@ def management_view(request: HttpRequest) -> HttpResponse:
         "centralBanks": [choice.value for choice in CentralBankChoices.ordered()],
     }
     # Usage of dict: Django template context for the management page.
-    context = {
-        "database_info": json.dumps(database_info, default=str),
-        "management_catalog": json.dumps(management_catalog),
+    context: dict[str, str] = {
+        "database_info": json.dumps(obj=database_info, default=str),
+        "management_catalog": json.dumps(obj=management_catalog),
         "flower_url": settings.FLOWER_URL,
     }
-    return render(request, "data_visualization/management.html", context)
+    return render(
+        request=request,
+        template_name="data_visualization/management.html",
+        context=context,
+    )

@@ -7,7 +7,7 @@ from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup, Tag
 from cachetools.func import ttl_cache
-from curl_cffi import requests as curl_requests
+lazy from curl_cffi import requests as curl_requests
 
 from core.services.cache import CACHE_MAXSIZE, CACHE_TTL_SECONDS
 from market_analysis.services.config import (
@@ -20,34 +20,35 @@ from market_analysis.services.scrapers.common import (
     extract_main_text,
 )
 
-logger = logging.getLogger(__name__)
-
-_URL_DATE_PATTERN = re.compile(r"/(\d{4})/(\d{2})/(\d{2})/")
-_LIVE_UPDATE_PATH_MARKER = "stock-market-today-live-update"
+logger: logging.Logger = logging.getLogger(name=__name__)
+_URL_DATE_PATTERN: re.Pattern[str] = re.compile(pattern=r"/(\d{4})/(\d{2})/(\d{2})/")
+_LIVE_UPDATE_PATH_MARKER: str = "stock-market-today-live-update"
 
 
 def _parse_cnbc_stock_market_daily_recap_card(
     html: str, reporting_date: date
 ) -> ArticleLink | None:
     """Pick the daily-recap live update whose URL date matches 'reporting_date'."""
-    soup = BeautifulSoup(html, "lxml")
-    for link_el in soup.find_all("a", href=True):
+    soup: BeautifulSoup = BeautifulSoup(markup=html, features="lxml")
+    for link_el in soup.find_all(name="a", href=True):
         if not isinstance(link_el, Tag):
             continue
-        href_attr = link_el.get("href")
+        href_attr: str | list[str] | None = link_el.get("href")
         if not isinstance(href_attr, str):
             continue
         if _LIVE_UPDATE_PATH_MARKER not in href_attr.lower():
             continue
-        title = " ".join(link_el.get_text(" ", strip=True).split())
+        title: str = " ".join(link_el.get_text(separator=" ", strip=True).split())
         if len(title) < 20:
             continue
-        article_url = urljoin(CNBC_STOCK_MARKET_DAILY_RECAP_LIST_URL, href_attr)
-        match = _URL_DATE_PATTERN.search(article_url)
+        article_url: str = urljoin(
+            base=CNBC_STOCK_MARKET_DAILY_RECAP_LIST_URL, url=href_attr
+        )
+        match: re.Match[str] | None = _URL_DATE_PATTERN.search(string=article_url)
         if match is None:
             continue
         year, month, day = (int(part) for part in match.groups())
-        if date(year, month, day) != reporting_date:
+        if date(year=year, month=month, day=day) != reporting_date:
             continue
         return ArticleLink(title=title, url=article_url)
     return None
@@ -57,14 +58,14 @@ def _parse_cnbc_stock_market_daily_recap_card(
 def scrap_cnbc_stock_market_daily_recap(reporting_date: date) -> ScrapingResult:
     """Scrape CNBC Stock Market Daily Recap → live wrap for 'reporting_date'."""
     try:
-        article_listing_response = curl_requests.get(
-            CNBC_STOCK_MARKET_DAILY_RECAP_LIST_URL,
+        article_listing_response: curl_requests.Response = curl_requests.get(
+            url=CNBC_STOCK_MARKET_DAILY_RECAP_LIST_URL,
             impersonate="chrome",
             timeout=HTTP_REQUEST_TIMEOUT_SECONDS,
         )
         article_listing_response.raise_for_status()
-        article_link = _parse_cnbc_stock_market_daily_recap_card(
-            article_listing_response.text, reporting_date
+        article_link: ArticleLink | None = _parse_cnbc_stock_market_daily_recap_card(
+            html=article_listing_response.text, reporting_date=reporting_date
         )
         if not article_link:
             return ScrapingResult(
@@ -77,8 +78,8 @@ def scrap_cnbc_stock_market_daily_recap(reporting_date: date) -> ScrapingResult:
                     f"{CNBC_STOCK_MARKET_DAILY_RECAP_LIST_URL}"
                 ),
             )
-        article_response = curl_requests.get(
-            article_link["url"],
+        article_response: curl_requests.Response = curl_requests.get(
+            url=article_link["url"],
             impersonate="chrome",
             timeout=HTTP_REQUEST_TIMEOUT_SECONDS,
         )
@@ -86,7 +87,7 @@ def scrap_cnbc_stock_market_daily_recap(reporting_date: date) -> ScrapingResult:
         return ScrapingResult(
             url=article_link["url"],
             title=(article_link.get("title") or "")[:500],
-            content=extract_main_text(article_response.text),
+            content=extract_main_text(html=article_response.text),
             comment=None,
         )
     except Exception as exc:

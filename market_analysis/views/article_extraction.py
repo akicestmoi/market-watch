@@ -12,13 +12,17 @@ from core.open_api.schema import (
     OkOpenApiResponse,
     open_api,
 )
+from core.open_api.serializers import get_serializer_payload
 from core.views import BaseAPIView
 from market_analysis.models import ArticleRegionChoices, NewsSourceChoices
 from market_analysis.open_api.request_serializers import ExtractArticleSerializer
 from market_analysis.open_api.response_serializers import (
     ExtractArticleResponseSerializer,
 )
-from market_analysis.services.article_extraction import extract_all_articles
+from market_analysis.services.article_extraction import (
+    ExtractedArticles,
+    extract_all_articles,
+)
 
 
 class _ExtractArticleValidatedData(TypedDict):
@@ -76,30 +80,36 @@ class ExtractArticleView(BaseAPIView):
             "wraps were found."
         ),
         request_serializer=ExtractArticleSerializer,
-        response=OkOpenApiResponse(ExtractArticleResponseSerializer),
+        response=OkOpenApiResponse(
+            response_serializer=ExtractArticleResponseSerializer
+        ),
         error_responses=[
             BadRequestOpenApiResponse(
-                "reporting_date is required | source is not a valid choice | "
+                message="reporting_date is required | source is not a valid choice | "
                 "region is not a valid choice | region is not available for source"
             ),
-            NotFoundOpenApiResponse("News source is not configured"),
+            NotFoundOpenApiResponse(message="News source is not configured"),
         ],
     )
     def get(self, validated_data: _ExtractArticleValidatedData) -> Response:
         """Extract wraps for the reporting date with optional source/region filters."""
-        reporting_date = validated_data["reporting_date"]
-        source_value = validated_data.get("source")
-        region_value = validated_data.get("region")
-        source = NewsSourceChoices(source_value) if source_value is not None else None
-        region = (
-            ArticleRegionChoices(region_value) if region_value is not None else None
+        reporting_date: date = validated_data["reporting_date"]
+        source_value: str | None = validated_data.get("source")
+        region_value: str | None = validated_data.get("region")
+        source: NewsSourceChoices | None = (
+            NewsSourceChoices(value=source_value) if source_value is not None else None
         )
-        extracted_articles = extract_all_articles(
+        region: ArticleRegionChoices | None = (
+            ArticleRegionChoices(value=region_value)
+            if region_value is not None
+            else None
+        )
+        extracted_articles: ExtractedArticles = extract_all_articles(
             reporting_date=reporting_date,
             source=source,
             region=region,
         )
-        payload = _ExtractArticleResponseWire(
+        payload: _ExtractArticleResponseWire = _ExtractArticleResponseWire(
             reporting_date=extracted_articles["reporting_date"],
             source=source.value if source is not None else None,
             region=region.value if region is not None else None,
@@ -125,4 +135,8 @@ class ExtractArticleView(BaseAPIView):
                 for source_result in extracted_articles["sources"]
             ],
         )
-        return Response(ExtractArticleResponseSerializer(payload).data)
+        return Response(
+            data=get_serializer_payload(
+                serializer=ExtractArticleResponseSerializer(instance=payload)
+            ),
+        )

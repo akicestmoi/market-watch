@@ -53,7 +53,6 @@
         body.appendChild(errorSection);
       });
     } else {
-      // Handle string message (backward compatibility)
       body.textContent = message || "An error occurred.";
     }
     overlay.style.display = "flex";
@@ -109,8 +108,6 @@
     // If server rendered error, show it immediately without changing the screen
     if(window.errorMessages){
       showError(window.errorMessages);
-    } else if(window.errorMessage){
-      showError(window.errorMessage);
     }
   });
 

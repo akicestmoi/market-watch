@@ -170,7 +170,10 @@
         window.errorMessages = {{ error_messages|safe }};
     </script>
     {% endif %}
-    <script src="{% static 'data_visualization/js/market_charts.js' %}"></script>
+    <script src="{% static 'data_visualization/js/market_charts/context.js' %}"></script>
+    <script src="{% static 'data_visualization/js/market_charts/dropdowns.js' %}"></script>
+    <script src="{% static 'data_visualization/js/market_charts/charts.js' %}"></script>
+    <script src="{% static 'data_visualization/js/market_charts/controls.js' %}"></script>
 
 </body>
 
