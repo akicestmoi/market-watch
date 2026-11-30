@@ -17,13 +17,13 @@ from core.open_api.schema import (
     open_api,
 )
 from core.open_api.serializers import get_serializer_payload
-from core.services.calendar import get_local_today, get_market_watch_as_of_date
 from core.services.locks import release_redis_lock, try_acquire_redis_lock
 from core.views import BaseAPIView
 from market_overview.models.common import LocationChoices
 from market_overview.open_api.request_serializers import (
     GetBondAuctionsSerializer,
     IngestBondAuctionsSerializer,
+    IngestHistoricalBondAuctionsSerializer,
 )
 from market_overview.open_api.response_serializers import (
     GetBondAuctionsResponseSerializer,
@@ -36,9 +36,16 @@ from market_overview.services.config import BOND_AUCTION_LOCATIONS
 class _IngestBondAuctionsValidatedData(TypedDict):
     """Validated data for 'IngestBondAuctionsSerializer'."""
 
+    date: date
     location: NotRequired[str]
-    start_date: NotRequired[date]
-    end_date: NotRequired[date]
+
+
+class _IngestHistoricalBondAuctionsValidatedData(TypedDict):
+    """Validated data for 'IngestHistoricalBondAuctionsSerializer'."""
+
+    start_date: date
+    end_date: date
+    location: NotRequired[str]
 
 
 class _IngestBondAuctionsResponse(TypedDict):
@@ -50,17 +57,66 @@ class _IngestBondAuctionsResponse(TypedDict):
     results: list[bond_auctions.BondAuctionIngestionResult]
 
 
+def _parse_optional_bond_auction_location(
+    location_raw: str | None,
+) -> LocationChoices | None | Response:
+    """Return a supported location, None for all, or a 400 Response if invalid."""
+    if not location_raw:
+        return None
+    location: LocationChoices = LocationChoices(value=location_raw)
+    if location not in BOND_AUCTION_LOCATIONS:
+        return Response(
+            data={"message": "location must be US, FR, or JP"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    return location
+
+
+def _ingest_bond_auctions_for_window(
+    *,
+    location: LocationChoices | None,
+    start_date: date,
+    end_date: date,
+) -> Response:
+    """Acquire the ingest lock and scrape/upsert auctions for the date window."""
+    lock_key: str = bond_auctions.get_lock_key_for_bond_auction_ingestion(
+        location=location
+    )
+    lock: redis.lock.Lock | None = try_acquire_redis_lock(key=lock_key)
+    if lock is None:
+        return Response(
+            data={"message": "Bond auction ingestion already in progress."},
+            status=status.HTTP_409_CONFLICT,
+        )
+    try:
+        run_result: BondAuctionIngestionRunResult = bond_auctions.ingest_bond_auctions(
+            location=location,
+            start_date=start_date,
+            end_date=end_date,
+        )
+        return Response(
+            data=_IngestBondAuctionsResponse(
+                message="Bond auctions ingested successfully.",
+                start_date=run_result["start_date"],
+                end_date=run_result["end_date"],
+                results=run_result["results"],
+            ),
+            status=status.HTTP_201_CREATED,
+        )
+    finally:
+        release_redis_lock(lock=lock, key=lock_key)
+
+
 class IngestBondAuctionsView(BaseAPIView):
-    """Ingest bond auctions for an optional location and date window."""
+    """Ingest bond auctions for one as-of auction day."""
 
     @open_api(
         tags=[ApiTags.BOND_AUCTIONS],
         summary="Ingest bond auctions",
         description=(
-            "Scrape official US / FR / JP auction calendars and results, then upsert "
-            "stored auctions. Omit location to ingest every supported country. "
-            "Omit dates to use the short T+1 results lookback through the calendar "
-            "forward window."
+            "Scrape official US / FR / JP auction calendars and results for one "
+            "auction day, then upsert stored auctions. Omit location to ingest "
+            "every supported country."
         ),
         request_serializer=IngestBondAuctionsSerializer,
         response=CreatedOpenApiResponse(
@@ -68,8 +124,7 @@ class IngestBondAuctionsView(BaseAPIView):
         ),
         error_responses=[
             BadRequestOpenApiResponse(
-                message="location is not a valid choice | start_date is not a valid date | "
-                "end_date is not a valid date | end_date is before start_date"
+                message="date is required | location is not a valid choice"
             ),
             ConflictOpenApiResponse(
                 message="Bond auction ingestion already in progress."
@@ -77,60 +132,63 @@ class IngestBondAuctionsView(BaseAPIView):
         ],
     )
     def post(self, validated_data: _IngestBondAuctionsValidatedData) -> Response:
-        """Ingest bond auctions for the requested location and date window."""
-        location_raw: str | None = validated_data.get("location")
-        location: LocationChoices | None = (
-            LocationChoices(value=location_raw) if location_raw else None
-        )
-        if location is not None and location not in BOND_AUCTION_LOCATIONS:
-            return Response(
-                data={"message": "location must be US, FR, or JP"},
-                status=status.HTTP_400_BAD_REQUEST,
+        """Ingest bond auctions for the requested as-of auction day."""
+        location_or_error: LocationChoices | None | Response = (
+            _parse_optional_bond_auction_location(
+                location_raw=validated_data.get("location")
             )
+        )
+        if isinstance(location_or_error, Response):
+            return location_or_error
+        as_of: date = validated_data["date"]
+        return _ingest_bond_auctions_for_window(
+            location=location_or_error,
+            start_date=as_of,
+            end_date=as_of,
+        )
 
-        as_of: date = get_market_watch_as_of_date()
-        start_date: date = validated_data.get("start_date") or (
-            bond_auctions.get_lookback_start_for_bond_auction_results(as_of=as_of)
-        )
-        end_date: date = validated_data.get("end_date") or (
-            bond_auctions.get_window_end_for_bond_auction_calendar(
-                as_of=get_local_today()
-            )
-        )
-        if end_date < start_date:
-            return Response(
-                data={"message": "end_date is before start_date"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
 
-        lock_key: str = bond_auctions.get_lock_key_for_bond_auction_ingestion(
-            location=location
+class IngestHistoricalBondAuctionsView(BaseAPIView):
+    """Ingest bond auctions over an inclusive auction-date window."""
+
+    @open_api(
+        tags=[ApiTags.BOND_AUCTIONS],
+        summary="Ingest historical bond auctions",
+        description=(
+            "Scrape official US / FR / JP auction calendars and results over an "
+            "inclusive auction-date window, then upsert stored auctions. Omit "
+            "location to ingest every supported country."
+        ),
+        request_serializer=IngestHistoricalBondAuctionsSerializer,
+        response=CreatedOpenApiResponse(
+            response_serializer=IngestBondAuctionsResponseSerializer
+        ),
+        error_responses=[
+            BadRequestOpenApiResponse(
+                message="start_date is required | end_date is required | "
+                "location is not a valid choice | end_date is before start_date"
+            ),
+            ConflictOpenApiResponse(
+                message="Bond auction ingestion already in progress."
+            ),
+        ],
+    )
+    def post(
+        self, validated_data: _IngestHistoricalBondAuctionsValidatedData
+    ) -> Response:
+        """Ingest bond auctions for the requested inclusive date window."""
+        location_or_error: LocationChoices | None | Response = (
+            _parse_optional_bond_auction_location(
+                location_raw=validated_data.get("location")
+            )
         )
-        lock: redis.lock.Lock | None = try_acquire_redis_lock(key=lock_key)
-        if lock is None:
-            return Response(
-                data={"message": "Bond auction ingestion already in progress."},
-                status=status.HTTP_409_CONFLICT,
-            )
-        try:
-            run_result: BondAuctionIngestionRunResult = (
-                bond_auctions.ingest_bond_auctions(
-                    location=location,
-                    start_date=start_date,
-                    end_date=end_date,
-                )
-            )
-            return Response(
-                data=_IngestBondAuctionsResponse(
-                    message="Bond auctions ingested successfully.",
-                    start_date=run_result["start_date"],
-                    end_date=run_result["end_date"],
-                    results=run_result["results"],
-                ),
-                status=status.HTTP_201_CREATED,
-            )
-        finally:
-            release_redis_lock(lock=lock, key=lock_key)
+        if isinstance(location_or_error, Response):
+            return location_or_error
+        return _ingest_bond_auctions_for_window(
+            location=location_or_error,
+            start_date=validated_data["start_date"],
+            end_date=validated_data["end_date"],
+        )
 
 
 class _GetBondAuctionsValidatedData(TypedDict):
@@ -170,15 +228,13 @@ class GetBondAuctionsView(BaseAPIView):
     )
     def get(self, validated_data: _GetBondAuctionsValidatedData) -> Response:
         """Return stored bond auctions for the requested filters."""
-        location_raw: str | None = validated_data.get("location")
-        location: LocationChoices | None = (
-            LocationChoices(value=location_raw) if location_raw else None
-        )
-        if location is not None and location not in BOND_AUCTION_LOCATIONS:
-            return Response(
-                data={"message": "location must be US, FR, or JP"},
-                status=status.HTTP_400_BAD_REQUEST,
+        location_or_error: LocationChoices | None | Response = (
+            _parse_optional_bond_auction_location(
+                location_raw=validated_data.get("location")
             )
+        )
+        if isinstance(location_or_error, Response):
+            return location_or_error
         start_date: date | None = validated_data.get("start_date")
         end_date: date | None = validated_data.get("end_date")
         if start_date is not None and end_date is not None and end_date < start_date:
@@ -188,7 +244,7 @@ class GetBondAuctionsView(BaseAPIView):
             )
         response_body: _GetBondAuctionsResponse = _GetBondAuctionsResponse(
             auctions=bond_auctions.list_bond_auctions(
-                location=location,
+                location=location_or_error,
                 start_date=start_date,
                 end_date=end_date,
             ),

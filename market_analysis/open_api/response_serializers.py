@@ -31,6 +31,38 @@ class RecapResponseSerializer(APISerializer):
     date_added: DateTimeField = serializers.DateTimeField()
 
 
+class WeeklyRecapResponseSerializer(APISerializer):
+    """Persisted weekly market analysis recap."""
+
+    id: IntegerField = serializers.IntegerField()
+    week_friday: DateField = serializers.DateField()
+    title: CharField = serializers.CharField()
+    main_summary: CharField = serializers.CharField()
+    us_summary: CharField = serializers.CharField()
+    eur_summary: CharField = serializers.CharField()
+    jp_summary: CharField = serializers.CharField()
+    additional_summary: CharField = serializers.CharField()
+    source_urls: JSONField = serializers.JSONField()
+    model_name: CharField = serializers.CharField()
+    prompt_version: CharField = serializers.CharField()
+    date_added: DateTimeField = serializers.DateTimeField()
+
+
+class WeeklyRecapReadinessResponseSerializer(APISerializer):
+    """Whether a Mon–Fri week can generate a weekly recap."""
+
+    week_friday: CharField = serializers.CharField()
+    week_label: CharField = serializers.CharField()
+    session_dates: ListField = serializers.ListField(child=serializers.CharField())
+    full_holiday_dates: ListField = serializers.ListField(child=serializers.CharField())
+    missing_session_dates: ListField = serializers.ListField(
+        child=serializers.CharField()
+    )
+    is_complete: BooleanField = serializers.BooleanField()
+    unlocked: BooleanField = serializers.BooleanField()
+    has_weekly_recap: BooleanField = serializers.BooleanField()
+
+
 class ChatResponseSerializer(APISerializer):
     """Chat turn result, including updated message history."""
 

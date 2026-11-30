@@ -83,6 +83,16 @@ class EarningsWatchlistModel(BaseModel):
             ),
         )
     )
+    current_announcement_datetime: models.DateTimeField[
+        datetime | None, datetime | None
+    ] = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Announcement time (UTC) for the latest reported results, kept when "
+            "upcoming rolls into current so session recaps can still match the day."
+        ),
+    )
     current_eps: models.FloatField[float | None, float | None] = models.FloatField(
         null=True,
         blank=True,
@@ -151,6 +161,15 @@ class EarningsWatchlistModel(BaseModel):
                 "Fiscal period end for the results before the latest. Empty when unknown."
             ),
         )
+    )
+    previous_announcement_datetime: models.DateTimeField[
+        datetime | None, datetime | None
+    ] = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Announcement time (UTC) for the results before the latest. Empty when unknown."
+        ),
     )
     previous_eps: models.FloatField[float | None, float | None] = models.FloatField(
         null=True,

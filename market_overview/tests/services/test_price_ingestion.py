@@ -3,10 +3,8 @@
 from datetime import date, timedelta
 from unittest.mock import MagicMock, Mock, patch
 
-import pytest
 from django.db.models import QuerySet
 from django.test import TestCase
-from rest_framework.exceptions import NotFound
 
 from core.services.calendar import get_local_today
 from core.services.orm import convert_query_to_dictionary_list
@@ -22,10 +20,14 @@ from market_overview.models.market_prices import (
     SpecialComment,
 )
 from market_overview.services.price_ingestion import (
+    BatchPriceIngestionItem,
+    BatchPriceIngestionResult,
     IngestionNotUpdatedResult,
     MarketData,
     ScrapingResult,
-    _get_specific_asset_market_data,
+    _list_batch_price_scrape_jobs,
+    _run_batch_price_scrape_job,
+    batch_ingest_specific_asset_market_prices,
     get_market_data,
     ingest_market_data,
 )
@@ -286,8 +288,13 @@ class TestGetMarketData(TestCase):
         ]
 
 
-class GetSpecificAssetMarketDataTest(TestCase):
-    """Test cases for _get_specific_asset_market_data function."""
+def _sync_map_concurrently(function: object, items: list[object]) -> list[object]:
+    """Run 'map_concurrently' sequentially for deterministic tests."""
+    return [function(item) for item in items]  # type: ignore[operator,misc]
+
+
+class BatchSpecificAssetMarketPricesTest(TestCase):
+    """Test cases for batch-specific-asset price ingestion."""
 
     def setUp(self) -> None:
         """Set up test fixtures."""
@@ -304,124 +311,151 @@ class GetSpecificAssetMarketDataTest(TestCase):
         self.start_date: date = date(year=2024, month=1, day=1)
         self.end_date: date = date(year=2024, month=1, day=10)
 
-    @patch(
-        target="market_overview.services.price_ingestion.SOURCE_SCRAP_MAP",
-        new_callable=dict,
-    )
-    def test_get_specific_asset_market_data_valid_range(
-        self, mock_source_map: MagicMock
-    ) -> None:
+    def test_list_batch_price_scrape_jobs_valid_range(self) -> None:
         """
         GIVEN a valid date range for a specific asset
-        WHEN getting specific asset market data
-        THEN only weekdays are processed and returned
+        WHEN listing batch price scrape jobs
+        THEN one job is created per weekday in the range
         """
-        mock_scraper: Mock = Mock()
-        mock_scraper.return_value = ScrapingResult(price=100.0, comment="")
-        mock_source_map[PriceSourceChoices.YAHOO] = mock_scraper
-
-        result: list[MarketData] = _get_specific_asset_market_data(
+        batch_item: BatchPriceIngestionItem = BatchPriceIngestionItem(
             short_name=self.asset.short_name,
             start_date=self.start_date,
             end_date=self.end_date,
         )
 
-        # Should only process weekdays (Mon-Fri)
-        # Jan 1, 2024 is a Monday, Jan 10 is a Wednesday
-        # That's 8 weekdays (excluding weekends)
-        assert len(result) > 0
-        assert len(result) <= 10  # Max 10 days
+        scrape_jobs = _list_batch_price_scrape_jobs(batch_ingestion_items=[batch_item])
 
-    @patch(
-        target="market_overview.services.price_ingestion.SOURCE_SCRAP_MAP",
-        new_callable=dict,
-    )
-    def test_get_specific_asset_market_data_start_equals_end(
-        self, mock_source_map: MagicMock
-    ) -> None:
+        weekday_targets: list[date] = [
+            job.target_date for job in scrape_jobs if job.target_date is not None
+        ]
+        assert len(weekday_targets) == 8
+        assert all(target_date.weekday() < 5 for target_date in weekday_targets)
+
+    def test_list_batch_price_scrape_jobs_start_equals_end(self) -> None:
         """
         GIVEN a start date equal to end date
-        WHEN getting specific asset market data
-        THEN a single day result is returned if it's a weekday
+        WHEN listing batch price scrape jobs
+        THEN a single weekday job is returned if the date is a weekday
         """
-        mock_scraper: Mock = Mock()
-        mock_scraper.return_value = ScrapingResult(price=100.0, comment="")
-        mock_source_map[PriceSourceChoices.YAHOO] = mock_scraper
-
-        result: list[MarketData] = _get_specific_asset_market_data(
+        batch_item: BatchPriceIngestionItem = BatchPriceIngestionItem(
             short_name=self.asset.short_name,
             start_date=self.start_date,
             end_date=self.start_date,
         )
 
-        if self.start_date.weekday() < 5:
-            assert len(result) == 1
-        else:
-            assert len(result) == 0
+        scrape_jobs = _list_batch_price_scrape_jobs(batch_ingestion_items=[batch_item])
 
-    def test_get_specific_asset_market_data_nonexistent_asset(self) -> None:
+        if self.start_date.weekday() < 5:
+            assert len(scrape_jobs) == 1
+            assert scrape_jobs[0].short_name == self.asset.short_name
+            assert scrape_jobs[0].asset == self.asset
+            assert scrape_jobs[0].target_date == self.start_date
+            assert scrape_jobs[0].error is None
+        else:
+            assert len(scrape_jobs) == 1
+            assert scrape_jobs[0].short_name == self.asset.short_name
+            assert scrape_jobs[0].asset == self.asset
+            assert scrape_jobs[0].target_date is None
+            assert scrape_jobs[0].error is None
+
+    def test_batch_ingest_nonexistent_asset(self) -> None:
         """
         GIVEN a non-existent asset short name
-        WHEN getting specific asset market data
-        THEN a NotFound exception is raised
+        WHEN batch ingesting specific asset market prices
+        THEN an error result is returned without raising
         """
-        with pytest.raises(expected_exception=NotFound):
-            _get_specific_asset_market_data(
+        batch_items: list[BatchPriceIngestionItem] = [
+            BatchPriceIngestionItem(
                 short_name="NONEXISTENT",
                 start_date=self.start_date,
                 end_date=self.end_date,
             )
+        ]
 
-    @patch(
-        target="market_overview.services.price_ingestion.SOURCE_SCRAP_MAP",
-        new_callable=dict,
-    )
-    def test_get_specific_asset_market_data_skips_weekends(
-        self, mock_source_map: MagicMock
-    ) -> None:
-        """
-        GIVEN a date range that includes a weekend
-        WHEN getting specific asset market data
-        THEN weekends are skipped and only weekdays are processed
-        """
-        friday: date = date(year=2024, month=1, day=5)
-        monday: date = date(year=2024, month=1, day=8)
-
-        mock_scraper: Mock = Mock()
-        mock_scraper.return_value = ScrapingResult(price=100.0, comment="")
-        mock_source_map[PriceSourceChoices.YAHOO] = mock_scraper
-
-        result: list[MarketData] = _get_specific_asset_market_data(
-            short_name=self.asset.short_name, start_date=friday, end_date=monday
+        result: list[BatchPriceIngestionResult] = (
+            batch_ingest_specific_asset_market_prices(batch_ingestion_items=batch_items)
         )
 
         assert result == [
-            MarketData(
-                asset=self.asset,
-                price=100.0,
-                date=friday,
-                comment="",
-            ),
-            MarketData(
-                asset=self.asset,
-                price=100.0,
-                date=monday,
-                comment="",
-            ),
+            BatchPriceIngestionResult(
+                short_name="NONEXISTENT",
+                status="error",
+                error="Asset: NONEXISTENT does not exist in database.",
+                asset_not_updated=[],
+                asset_not_updated_holiday=[],
+            )
         ]
+
+    @patch(target="market_overview.services.price_ingestion._scrape_asset_date_request")
+    @patch(target="market_overview.services.price_ingestion.map_concurrently")
+    def test_batch_ingest_skips_weekends(
+        self,
+        mock_map_concurrently: MagicMock,
+        mock_scrape_asset_date_request: MagicMock,
+    ) -> None:
+        """
+        GIVEN a date range that includes a weekend
+        WHEN batch ingesting specific asset market prices
+        THEN weekends are skipped and only weekdays are scraped
+        """
+        friday: date = date(year=2024, month=1, day=5)
+        monday: date = date(year=2024, month=1, day=8)
+        mock_map_concurrently.side_effect = _sync_map_concurrently
+
+        def _scrape_side_effect(request: object) -> MarketData:
+            asset_date_request = request
+            return MarketData(
+                asset=asset_date_request.asset,  # type: ignore[attr-defined]
+                price=100.0,
+                date=asset_date_request.target_date,  # type: ignore[attr-defined]
+                comment="",
+            )
+
+        mock_scrape_asset_date_request.side_effect = _scrape_side_effect
+        batch_items: list[BatchPriceIngestionItem] = [
+            BatchPriceIngestionItem(
+                short_name=self.asset.short_name,
+                start_date=friday,
+                end_date=monday,
+            )
+        ]
+
+        result: list[BatchPriceIngestionResult] = (
+            batch_ingest_specific_asset_market_prices(batch_ingestion_items=batch_items)
+        )
+
+        assert result == [
+            BatchPriceIngestionResult(
+                short_name="TEST",
+                status="success",
+                error=None,
+                asset_not_updated=[],
+                asset_not_updated_holiday=[],
+            )
+        ]
+        assert mock_scrape_asset_date_request.call_count == 2
+        scraped_dates: list[date] = [
+            call.kwargs["request"].target_date
+            for call in mock_scrape_asset_date_request.call_args_list
+        ]
+        assert scraped_dates == [friday, monday]
 
     @patch(target="market_overview.services.price_ingestion._is_holiday_at_location")
     @patch(
         target="market_overview.services.price_ingestion.SOURCE_SCRAP_MAP",
         new_callable=dict,
     )
-    def test_get_specific_asset_market_data_skips_holidays(
-        self, mock_source_map: MagicMock, mock_is_holiday: MagicMock
+    @patch(target="market_overview.services.price_ingestion.map_concurrently")
+    def test_batch_ingest_skips_holidays(
+        self,
+        mock_map_concurrently: MagicMock,
+        mock_source_map: MagicMock,
+        mock_is_holiday: MagicMock,
     ) -> None:
         """
         GIVEN a date range that includes a holiday
-        WHEN getting specific asset market data
-        THEN holidays are processed but return None price with holiday comment
+        WHEN batch ingesting specific asset market prices
+        THEN holidays are scraped but recorded in asset_not_updated_holiday
         """
         holiday_date: date = date(year=2024, month=1, day=3)
         HolidayModel.objects.create(
@@ -438,19 +472,34 @@ class GetSpecificAssetMarketDataTest(TestCase):
         mock_scraper: Mock = Mock()
         mock_scraper.return_value = ScrapingResult(price=100.0, comment="")
         mock_source_map[PriceSourceChoices.YAHOO] = mock_scraper
+        mock_map_concurrently.side_effect = _sync_map_concurrently
+        batch_items: list[BatchPriceIngestionItem] = [
+            BatchPriceIngestionItem(
+                short_name=self.asset.short_name,
+                start_date=self.start_date,
+                end_date=self.end_date,
+            )
+        ]
 
-        result: list[MarketData] = _get_specific_asset_market_data(
-            short_name=self.asset.short_name,
-            start_date=self.start_date,
-            end_date=self.end_date,
+        result: list[BatchPriceIngestionResult] = (
+            batch_ingest_specific_asset_market_prices(batch_ingestion_items=batch_items)
         )
 
-        # Find the holiday result in the list
-        holiday_result: MarketData | None = next(
-            (r for r in result if r["date"] == holiday_date), None
+        assert result == [
+            BatchPriceIngestionResult(
+                short_name="TEST",
+                status="success",
+                error=None,
+                asset_not_updated=[],
+                asset_not_updated_holiday=["TEST"],
+            )
+        ]
+        scrape_jobs = _list_batch_price_scrape_jobs(batch_ingestion_items=batch_items)
+        holiday_job = next(
+            job for job in scrape_jobs if job.target_date == holiday_date
         )
-        assert holiday_result is not None
-        assert holiday_result == MarketData(
+        holiday_row = _run_batch_price_scrape_job(job=holiday_job)
+        assert holiday_row.market_data == MarketData(
             asset=self.asset,
             price=None,
             date=holiday_date,

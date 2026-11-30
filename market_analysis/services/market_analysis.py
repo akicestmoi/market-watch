@@ -2,12 +2,13 @@
 
 import logging
 from datetime import date
+from enum import StrEnum
 from typing import NotRequired, TypedDict
 
 import redis.lock
 
 from core.services.locks import release_redis_lock, try_acquire_redis_lock
-from market_analysis.models import DailyRecapModel
+from market_analysis.models import DailyRecapModel, WeeklyRecapModel
 from market_analysis.services import article_extraction
 from market_analysis.services.article_extraction import (
     ArticleData,
@@ -19,9 +20,21 @@ from market_analysis.services.llm_market_recap.article_analysis import (
     ArticleAnalysisFailure,
     ArticleBatchAnalysisResult,
 )
+from market_analysis.services.llm_market_recap.weekly_recap import (
+    WeeklyRecapIncompleteError,
+    generate_weekly_recap,
+)
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 PIPELINE_LOCK_KEY_PREFIX: str = "market_analysis:pipeline:"
+
+
+class WeeklyRecapPipelineStatus(StrEnum):
+    """Outcome of the optional Friday weekly-recap step after a daily run."""
+
+    SUCCESS = "success"
+    INCOMPLETE = "incomplete"
+    FAILED = "failed"
 
 
 class MarketAnalysisResult(TypedDict):
@@ -38,6 +51,21 @@ class MarketAnalysisResult(TypedDict):
     cache_misses: NotRequired[int]
     recap_id: NotRequired[int]
     recap_title: NotRequired[str]
+    weekly_recap_id: NotRequired[int]
+    weekly_recap_title: NotRequired[str]
+    weekly_recap_status: NotRequired[WeeklyRecapPipelineStatus]
+    weekly_recap_message: NotRequired[str]
+    weekly_recap_missing_session_dates: NotRequired[list[str]]
+
+
+class _WeeklyPipelineOutcome(TypedDict):
+    """Friday weekly-recap attempt result merged into the daily pipeline outcome."""
+
+    weekly_recap_status: WeeklyRecapPipelineStatus
+    weekly_recap_id: NotRequired[int]
+    weekly_recap_title: NotRequired[str]
+    weekly_recap_message: NotRequired[str]
+    weekly_recap_missing_session_dates: NotRequired[list[str]]
 
 
 def _skip_daily_analysis_when_recap_exists(
@@ -130,6 +158,45 @@ def _generate_daily_recap_for_pipeline(
     return daily_recap_model
 
 
+def _try_generate_weekly_recap_after_friday_daily(
+    reporting_date: date,
+) -> _WeeklyPipelineOutcome | None:
+    """Best-effort weekly generate after a Friday daily; never fails the daily.
+
+    Returns None on non-Friday sessions so weekday pipelines stay daily-only.
+    """
+    if reporting_date.weekday() != 4:
+        return None
+    try:
+        weekly_recap: WeeklyRecapModel = generate_weekly_recap(
+            week_friday=reporting_date
+        )
+        return _WeeklyPipelineOutcome(
+            weekly_recap_status=WeeklyRecapPipelineStatus.SUCCESS,
+            weekly_recap_id=weekly_recap.pk,
+            weekly_recap_title=weekly_recap.title,
+        )
+    except WeeklyRecapIncompleteError as exc:
+        logger.warning("%s", exc)
+        return _WeeklyPipelineOutcome(
+            weekly_recap_status=WeeklyRecapPipelineStatus.INCOMPLETE,
+            weekly_recap_message=str(exc),
+            weekly_recap_missing_session_dates=[
+                missing_date.isoformat() for missing_date in exc.missing_session_dates
+            ],
+        )
+    except Exception as exc:
+        logger.exception(
+            "Weekly recap generation failed after Friday daily for %s: %s",
+            reporting_date.isoformat(),
+            exc,
+        )
+        return _WeeklyPipelineOutcome(
+            weekly_recap_status=WeeklyRecapPipelineStatus.FAILED,
+            weekly_recap_message=str(exc),
+        )
+
+
 def _build_pipeline_success_result(
     reporting_date: date,
     extracted_articles: ExtractedArticles,
@@ -138,9 +205,10 @@ def _build_pipeline_success_result(
     cache_hits: int,
     cache_misses: int,
     daily_recap: DailyRecapModel,
+    weekly_result: _WeeklyPipelineOutcome | None = None,
 ) -> MarketAnalysisResult:
     """Format the successful daily pipeline outcome for API and task callers."""
-    return MarketAnalysisResult(
+    result: MarketAnalysisResult = MarketAnalysisResult(
         status="success",
         reporting_date=reporting_date.isoformat(),
         sources=extracted_articles["sources"],
@@ -151,6 +219,20 @@ def _build_pipeline_success_result(
         recap_id=daily_recap.pk,
         recap_title=daily_recap.title,
     )
+    if weekly_result is None:
+        return result
+    result["weekly_recap_status"] = weekly_result["weekly_recap_status"]
+    if "weekly_recap_message" in weekly_result:
+        result["weekly_recap_message"] = weekly_result["weekly_recap_message"]
+    if "weekly_recap_id" in weekly_result:
+        result["weekly_recap_id"] = weekly_result["weekly_recap_id"]
+    if "weekly_recap_title" in weekly_result:
+        result["weekly_recap_title"] = weekly_result["weekly_recap_title"]
+    if "weekly_recap_missing_session_dates" in weekly_result:
+        result["weekly_recap_missing_session_dates"] = weekly_result[
+            "weekly_recap_missing_session_dates"
+        ]
+    return result
 
 
 def run_daily_analysis_pipeline(
@@ -159,7 +241,9 @@ def run_daily_analysis_pipeline(
 ) -> MarketAnalysisResult:
     """Extract news → analyze in memory → save recap with DB market context.
 
-    Skips when a recap already exists (unless `force` is True).
+    Skips when a recap already exists (unless `force` is True). On Friday, also
+    attempts a weekly recap after the daily succeeds (weekly failure is logged
+    and does not fail the daily).
     """
     skipped: MarketAnalysisResult | None = _skip_daily_analysis_when_recap_exists(
         reporting_date=reporting_date, force=force
@@ -184,6 +268,9 @@ def run_daily_analysis_pipeline(
         extracted_articles=extracted_articles,
         analyzed=analyzed,
     )
+    weekly_result: _WeeklyPipelineOutcome | None = (
+        _try_generate_weekly_recap_after_friday_daily(reporting_date=reporting_date)
+    )
 
     logger.info(
         "Market analysis pipeline finished successfully for %s",
@@ -197,6 +284,7 @@ def run_daily_analysis_pipeline(
         cache_hits=analyzed.get("cache_hits", 0),
         cache_misses=analyzed.get("cache_misses", 0),
         daily_recap=daily_recap,
+        weekly_result=weekly_result,
     )
 
 

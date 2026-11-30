@@ -6,7 +6,6 @@ from typing import NamedTuple, TypedDict
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
 
-import market_overview.services.sector_analysis as sector_analysis
 from core.services.calendar import get_market_watch_as_of_date
 from data_visualization.services.config import SECTOR_ANALYSIS_PAGE_REGIONS
 from data_visualization.services.sector_analysis import (
@@ -45,22 +44,19 @@ def _get_sector_analysis_page_selection(
     if location not in SECTOR_ANALYSIS_PAGE_REGIONS:
         location = LocationChoices.US
 
+    # Match other Market Watch pages: default target date is Paris T-1 business day.
     market_watch_as_of: date = get_market_watch_as_of_date()
-    latest_with_data: date | None = sector_analysis.get_latest_sector_analysis_date(
-        location=location
-    )
-    default_reference_date: date = latest_with_data or market_watch_as_of
 
     reference_date_raw: str | None = request.GET.get("reference_date")
     if reference_date_raw:
         reference_date: date = datetime.fromisoformat(reference_date_raw).date()
     else:
-        reference_date = default_reference_date
+        reference_date = market_watch_as_of
 
     return _SectorAnalysisPageSelection(
         location=location,
         reference_date=reference_date,
-        default_reference_date=default_reference_date,
+        default_reference_date=market_watch_as_of,
     )
 
 

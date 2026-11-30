@@ -50,6 +50,7 @@ INSTALLED_APPS: list[str] = [
     "rest_framework",
     "drf_spectacular",
     "core.apps.CoreConfig",
+    "management.apps.ManagementConfig",
     "market_overview.apps.MarketOverviewConfig",
     "data_visualization.apps.DataVisualizationConfig",
     "economic_overview.apps.EconomicOverviewConfig",
@@ -201,70 +202,76 @@ CELERY_BEAT_SCHEDULE: dict[str, dict[str, object]] = {
     # DATA INGESTION TASKS (Daily/Regular)
     # ========================================================================
     # These tasks fetch and ingest market data from external sources
-    # Market Data Ingestion - Runs 2 times daily on weekdays
-    # Note: ingestion tasks run every morning for previous 1 and 2 business days
+    # Market Data Ingestion - Runs 2 times daily every calendar day.
+    # As-of dates use previous business day (weekend runs target Friday).
     # Ingests asset prices (stocks, FX, crypto, commodities, rates)
     "scheduled-market-data-ingestion-morning": {
         "task": "market_overview.tasks.scheduled_market_data_ingestion",
-        "schedule": crontab(day_of_week="1-5", hour="8", minute="0"),
+        "schedule": crontab(hour="8", minute="0"),
         "kwargs": {"two_bdays_ago": False},
     },
     "scheduled-market-data-ingestion-two-bdays-ago": {
         "task": "market_overview.tasks.scheduled_market_data_ingestion",
-        "schedule": crontab(day_of_week="1-5", hour="8", minute="0"),
+        "schedule": crontab(hour="8", minute="0"),
         "kwargs": {"two_bdays_ago": True},
     },
     "scheduled-market-data-ingestion-afternoon": {
         "task": "market_overview.tasks.scheduled_market_data_ingestion",
-        "schedule": crontab(day_of_week="1-5", hour="14", minute="0"),
+        "schedule": crontab(hour="14", minute="0"),
     },
     # Bond auction calendars - refresh upcoming US / FR / JP announcements.
-    # Runs every weekday morning before the short results lookback.
+    # Runs every morning before the results lookback.
     "scheduled-bond-auction-calendar-ingestion": {
         "task": "market_overview.tasks.scheduled_bond_auction_calendar_ingestion",
-        "schedule": crontab(day_of_week="1-5", hour="8", minute="20"),
+        "schedule": crontab(hour="8", minute="20"),
     },
-    # Bond auction results - prior business day plus a short lookback for revisions.
-    # Runs every weekday morning after the calendar refresh.
+    # Bond auction results - T-1 / T-2 plus a multi-week lookback for lagged
+    # official workbooks. Date-scoped locks so both can run together.
     "scheduled-bond-auction-results-ingestion": {
         "task": "market_overview.tasks.scheduled_bond_auction_results_ingestion",
-        "schedule": crontab(day_of_week="1-5", hour="8", minute="30"),
+        "schedule": crontab(hour="8", minute="30"),
+        "kwargs": {"two_bdays_ago": False},
+    },
+    "scheduled-bond-auction-results-ingestion-two-bdays-ago": {
+        "task": "market_overview.tasks.scheduled_bond_auction_results_ingestion",
+        "schedule": crontab(hour="8", minute="30"),
+        "kwargs": {"two_bdays_ago": True},
     },
     # Sector analysis - rebuilds SPX / CAC / Nikkei sector moves from single names.
-    # Runs every weekday morning for the previous one and two business days.
+    # Runs every morning for the previous one and two business days.
     "scheduled-sector-analysis-ingestion-morning": {
         "task": "market_overview.tasks.scheduled_sector_analysis_ingestion",
-        "schedule": crontab(day_of_week="1-5", hour="8", minute="30"),
+        "schedule": crontab(hour="8", minute="30"),
         "kwargs": {"two_bdays_ago": False},
     },
     "scheduled-sector-analysis-ingestion-two-bdays-ago": {
         "task": "market_overview.tasks.scheduled_sector_analysis_ingestion",
-        "schedule": crontab(day_of_week="1-5", hour="8", minute="30"),
+        "schedule": crontab(hour="8", minute="30"),
         "kwargs": {"two_bdays_ago": True},
     },
     # Earnings watchlist - ingest (update, weights, T+1 roll) after sector analysis.
     "scheduled-earnings-watchlist-ingestion": {
         "task": "market_overview.tasks.scheduled_earnings_watchlist_ingestion",
-        "schedule": crontab(day_of_week="1-5", hour="8", minute="45"),
+        "schedule": crontab(hour="8", minute="45"),
     },
-    # STIR Futures Prices Ingestion - Runs every morning on weekdays
-    # Note: ingestion tasks run every morning for previous 1 and 2 business days
+    # STIR Futures Prices Ingestion - Runs every morning
+    # Note: ingestion tasks use previous 1 and 2 business days (weekend → Friday).
     # Ingests Short-Term Interest Rate futures prices (FedFunds, ESTR, TONA)
     "scheduled-stir-prices-ingestion-morning": {
         "task": "central_banks_overview.tasks.scheduled_stir_prices_ingestion",
-        "schedule": crontab(day_of_week="1-5", hour="8", minute="0"),
+        "schedule": crontab(hour="8", minute="0"),
         "kwargs": {"two_bdays_ago": False},
     },
     "scheduled-stir-prices-ingestion-two-bdays-ago": {
         "task": "central_banks_overview.tasks.scheduled_stir_prices_ingestion",
-        "schedule": crontab(day_of_week="1-5", hour="8", minute="0"),
+        "schedule": crontab(hour="8", minute="0"),
         "kwargs": {"two_bdays_ago": True},
     },
-    # Economic Data and Schedule Update - Runs daily on weekdays
+    # Economic Data and Schedule Update - Runs every morning
     # Ingests economic indicators and updates publication schedules
     "scheduled-economic-data-and-schedule-update": {
         "task": "economic_overview.tasks.scheduled_economic_data_and_schedule_update",
-        "schedule": crontab(day_of_week="1-5", hour="8", minute="0"),
+        "schedule": crontab(hour="8", minute="0"),
     },
     # Monthly run to update values of indicators without an official release
     # calendar. Runs on calendar day 1 at 08:15 (including weekends).
@@ -284,14 +291,14 @@ CELERY_BEAT_SCHEDULE: dict[str, dict[str, object]] = {
         "task": "economic_overview.tasks.scheduled_trade_ranking_ingest",
         "schedule": crontab(day_of_month="1", hour="8", minute="20"),
     },
-    # Central Bank Meetings and STIR Futures Cleanup - Runs daily on weekdays
+    # Central Bank Meetings and STIR Futures Cleanup - Runs every morning
     # Updates central bank meeting dates and cleans up old STIR futures prices
     "scheduled-update-cb-meetings-and-stir-futures-prices-cleanup": {
         "task": (
             "central_banks_overview.tasks."
             "scheduled_update_cb_info_and_stir_futures_prices_cleanup_after_meetings"
         ),
-        "schedule": crontab(day_of_week="1-5", hour="8", minute="0"),
+        "schedule": crontab(hour="8", minute="0"),
     },
     # ========================================================================
     # MAINTENANCE TASKS (Monthly)
@@ -391,6 +398,10 @@ SPECTACULAR_SETTINGS: dict[str, object] = {
         {
             "name": ApiTags.MARKET_ANALYSIS.value,
             "description": "Market analysis AI agent related endpoints",
+        },
+        {
+            "name": ApiTags.MANAGEMENT.value,
+            "description": "Operator cross-domain ingest and management endpoints",
         },
     ],
 }

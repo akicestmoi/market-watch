@@ -117,6 +117,26 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   });
 
+  // Render management endpoints
+  const managementContainer = document.getElementById("management-endpoints");
+  if (managementContainer && ENDPOINTS.management) {
+    Object.entries(ENDPOINTS.management).forEach(([subcategory, endpoints]) => {
+      const sortedEndpoints = sortEndpointsByMethod(endpoints);
+      const subcategorySection = createSubcategorySection(subcategory);
+      managementContainer.appendChild(subcategorySection.container);
+      sortedEndpoints.forEach((endpoint) => {
+        const card = createEndpointCard(endpoint, globalIndex, "management");
+        subcategorySection.grid.appendChild(card);
+        endpointMap.set(globalIndex, {
+          category: "management",
+          subcategory,
+          endpoint,
+        });
+        globalIndex++;
+      });
+    });
+  }
+
   // Render market data endpoints
   const marketContainer = document.getElementById("market-data-endpoints");
   Object.entries(ENDPOINTS.marketData).forEach(([subcategory, endpoints]) => {

@@ -261,36 +261,38 @@ def get_assets_without_prices(
 
 def _get_last_market_price_without_holidays_before_date(
     asset: AssetModel, date: date
-) -> MarketPriceModel:
-    """Get last market price without holidays before a given date."""
-    market_prices_without_holidays: MarketPriceModel | None = (
+) -> MarketPriceModel | None:
+    """Get last market price without holidays on or before a given date."""
+    return (
         MarketPriceModel.objects.filter(asset=asset, date__lte=date)
         .exclude(comment=SpecialComment.BANK_HOLIDAY)
         .order_by("-date")
         .first()
     )
-    if not market_prices_without_holidays:
-        raise ValueError(
-            f"No market price found for {asset.short_name} without holidays."
-        )
-    return market_prices_without_holidays
 
 
 def get_all_asset_prices_for_date_without_holidays(
     price_date: date,
 ) -> list[MarketPriceModel]:
-    """Return all asset prices for a date, substituting prior non-holiday prices."""
+    """Return asset prices for a date, substituting prior non-holiday prices.
+
+    Bank-holiday market prices with no prior non-holiday price (e.g. newly added
+    assets) are omitted so callers like market-recap can still render.
+    """
     queryset: QuerySet[MarketPriceModel] = MarketPriceModel.objects.filter(
         date=price_date
     ).select_related("asset")
     market_prices_without_holidays: list[MarketPriceModel] = []
     for market_price in queryset:
         if market_price.comment == SpecialComment.BANK_HOLIDAY:
-            market_prices_without_holidays.append(
+            prior_price: MarketPriceModel | None = (
                 _get_last_market_price_without_holidays_before_date(
                     asset=market_price.asset, date=price_date
                 )
             )
+            if prior_price is None:
+                continue
+            market_prices_without_holidays.append(prior_price)
         else:
             market_prices_without_holidays.append(market_price)
     return market_prices_without_holidays

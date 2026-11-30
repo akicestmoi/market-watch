@@ -101,6 +101,7 @@ include = [
     "data_visualization",
     "market_analysis",
     "central_banks_overview",
+    "management",
 ]
 exclude = [
     "**/migrations",
@@ -129,4 +130,5 @@ executionEnvironments = [
     { root = "data_visualization/tests", reportPrivateUsage = false, extraPaths = ["."] },
     { root = "market_analysis/tests", reportPrivateUsage = false, extraPaths = ["."] },
     { root = "central_banks_overview/tests", reportPrivateUsage = false, extraPaths = ["."] },
+    { root = "management/tests", reportPrivateUsage = false, extraPaths = ["."] },
 ]

@@ -44,6 +44,7 @@ from economic_overview.models.economic_indicators import (
 )
 from economic_overview.models.publication import PublicationScheduleModel
 from economic_overview.open_api.request_serializers import (
+    DayEconomicDataIngestionSerializer,
     DeleteEconomicDataSerializer,
     HistoricalEconomicDataIngestionSerializer,
     LatestEconomicDataIngestionSerializer,
@@ -51,6 +52,7 @@ from economic_overview.open_api.request_serializers import (
     SpecificEconomicDataIngestionSerializer,
 )
 from economic_overview.open_api.response_serializers import (
+    DayEconomicDataIngestionResponseSerializer,
     DeleteEconomicDataResponseSerializer,
     EconomicDataResponseSerializer,
     HistoricalEconomicDataIngestionResponseSerializer,
@@ -58,6 +60,7 @@ from economic_overview.open_api.response_serializers import (
     SpecificEconomicDataIngestionResponseSerializer,
 )
 from economic_overview.services.economic_data.ingest import (
+    EconomicPublicationDayIngestResult,
     SpecificEconomicDataNotUpdatedItem,
 )
 
@@ -274,6 +277,78 @@ class IngestLatestEconomicDataView(EconomicOverviewBaseView):
                         "indicator_not_updated": indicator_not_updated,
                         "schedule_not_updated": schedule_not_updated,
                     },
+                )
+            ),
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class _DayEconomicDataIngestionValidatedData(TypedDict):
+    """Validated data for 'DayEconomicDataIngestionSerializer'."""
+
+    date: date
+    update_schedule: bool
+
+
+class _DayEconomicDataIngestionResponseBody(TypedDict):
+    """JSON body returned by the publication-day economic ingest endpoint."""
+
+    message: str
+    date: str
+    updated_indicators: list[str]
+    indicator_not_updated: list[str]
+    schedule_not_updated: list[str]
+
+
+class IngestDayEconomicDataView(EconomicOverviewBaseView):
+    """Ingest economic indicators scheduled to publish on one calendar day."""
+
+    @open_api(
+        tags=[ApiTags.ECONOMIC_DATA],
+        summary="Ingest Economic Data",
+        description=(
+            "Ingest the latest value for every indicator whose publication "
+            "schedule falls on the given calendar day, then optionally roll "
+            "those publication schedules."
+        ),
+        request_serializer=DayEconomicDataIngestionSerializer,
+        response=CreatedOpenApiResponse(
+            response_serializer=DayEconomicDataIngestionResponseSerializer
+        ),
+        error_responses=[
+            BadRequestOpenApiResponse(message="Date is required"),
+            ConflictOpenApiResponse(
+                message="Economic data ingestion is already in progress."
+            ),
+        ],
+    )
+    def post(self, validated_data: _DayEconomicDataIngestionValidatedData) -> Response:
+        """Ingest indicators due on the requested publication day."""
+        publication_day: date = validated_data["date"]
+        update_schedule: bool = validated_data.get("update_schedule", True)
+        with acquire_redis_lock(
+            key=economic_indicators.get_lock_key_for_economic_data_ingestion(),
+            locked_detail="Economic data ingestion is already in progress.",
+        ):
+            ingest_result: EconomicPublicationDayIngestResult = (
+                economic_ingest.ingest_economic_data_for_publication_day(
+                    publication_day=publication_day,
+                    update_schedule=update_schedule,
+                )
+            )
+        response_body: _DayEconomicDataIngestionResponseBody = (
+            _DayEconomicDataIngestionResponseBody(
+                message="Economic data for publication day successfully ingested",
+                date=ingest_result["date"],
+                updated_indicators=ingest_result["updated_indicators"],
+                indicator_not_updated=ingest_result["indicator_not_updated"],
+                schedule_not_updated=ingest_result["schedule_not_updated"],
+            )
+        )
+        return Response(
+            data=get_serializer_payload(
+                serializer=DayEconomicDataIngestionResponseSerializer(
+                    instance=response_body,
                 )
             ),
             status=status.HTTP_201_CREATED,

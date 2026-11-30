@@ -2,7 +2,6 @@
 
 from datetime import date, datetime, timedelta
 
-import pytest
 from django.test import TestCase
 
 import core.services.orm as core_services
@@ -996,11 +995,13 @@ class TestMarketDataServices(TestCase):
             },
         ]
 
-    def test_get_all_asset_prices_for_date_without_holidays_error_raised(self) -> None:
+    def test_get_all_asset_prices_for_date_without_holidays_skips_new_holiday_only_asset(
+        self,
+    ) -> None:
         """
         GIVEN an asset that only has bank holiday prices on or before the date
         WHEN getting asset prices for that date without holidays
-        THEN a ValueError is raised
+        THEN that asset is omitted and other assets still return
         """
         holiday_date: date = self.price_date
         future_date: date = self.price_date + timedelta(days=5)
@@ -1024,12 +1025,22 @@ class TestMarketDataServices(TestCase):
             price=80.0,
         )
 
-        with pytest.raises(expected_exception=ValueError) as exc_info:
-            get_all_asset_prices_for_date_without_holidays(price_date=holiday_date)
+        result: list[object] = [
+            price.convert_to_dict()
+            for price in get_all_asset_prices_for_date_without_holidays(
+                price_date=holiday_date
+            )
+        ]
 
-        assert "No market price found for SECOND_ASSET without holidays" in str(
-            exc_info.value
-        )
+        assert result == [
+            {
+                "asset_id": 1,
+                "asset_short_name": "TEST",
+                "date": holiday_date,
+                "price": 100.0,
+                "comment": "",
+            },
+        ]
 
     def test_get_all_asset_prices_for_date_without_holidays_empty_date(self) -> None:
         """

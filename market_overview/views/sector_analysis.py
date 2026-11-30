@@ -24,9 +24,11 @@ from core.views import BaseAPIView
 from market_overview.models.common import EquityIndexChoices, LocationChoices
 from market_overview.open_api.request_serializers import (
     GetSectorAnalysisSerializer,
+    IngestHistoricalSectorAnalysisSerializer,
     IngestSectorAnalysisSerializer,
 )
 from market_overview.open_api.response_serializers import (
+    GenerateBaseSingleNameCatalogResponseSerializer,
     GetSectorAnalysisResponseSerializer,
     IngestSectorAnalysisResponseSerializer,
 )
@@ -43,7 +45,9 @@ class GenerateBaseSingleNameCatalogView(BaseAPIView):
             "Upsert every entry from 'single_names.json' into the Postgres "
             "single-name catalog used by sector-analysis ingest."
         ),
-        response=OkOpenApiResponse(),
+        response=OkOpenApiResponse(
+            response_serializer=GenerateBaseSingleNameCatalogResponseSerializer
+        ),
         error_responses=[
             BadRequestOpenApiResponse(message="Invalid single_names.json"),
         ],
@@ -57,10 +61,14 @@ class GenerateBaseSingleNameCatalogView(BaseAPIView):
         except ValueError as exc:
             raise ValidationError(detail=str(exc)) from exc
         return Response(
-            data={
-                "message": "Single-name catalog successfully generated.",
-                "catalog_entries": catalog_entry_count,
-            },
+            data=get_serializer_payload(
+                serializer=GenerateBaseSingleNameCatalogResponseSerializer(
+                    instance={
+                        "message": "Single-name catalog successfully generated.",
+                        "catalog_entries": catalog_entry_count,
+                    }
+                )
+            ),
             status=status.HTTP_200_OK,
         )
 
@@ -68,21 +76,99 @@ class GenerateBaseSingleNameCatalogView(BaseAPIView):
 class _IngestSectorAnalysisValidatedData(TypedDict):
     """Validated data for 'IngestSectorAnalysisSerializer'."""
 
+    date: date
+    equity_index: NotRequired[str]
+
+
+class _IngestHistoricalSectorAnalysisValidatedData(TypedDict):
+    """Validated data for 'IngestHistoricalSectorAnalysisSerializer'."""
+
     start_date: date
     end_date: date
     equity_index: NotRequired[str]
 
 
+def _ingest_sector_analysis_window(
+    start_date: date,
+    end_date: date,
+    equity_index_raw: str | None,
+) -> list[SectorAnalysisIngestionResult]:
+    """Ingest one or all equity indexes for an inclusive date window."""
+    try:
+        if equity_index_raw:
+            return sector_analysis.ingest_equity_index_subsector_daily_moves_for_date_range(
+                equity_index=EquityIndexChoices(value=equity_index_raw),
+                start_date=start_date,
+                end_date=end_date,
+            )
+        return sector_analysis.ingest_all_equity_index_subsector_daily_moves_for_date_range(
+            start_date=start_date,
+            end_date=end_date,
+        )
+    except ValueError as exc:
+        raise ValidationError(detail=str(exc)) from exc
+
+
+def _post_sector_analysis_ingest(
+    start_date: date,
+    end_date: date,
+    equity_index_raw: str | None,
+) -> Response:
+    """Lock, ingest, and return the sector-analysis ingest response."""
+    lock_key: str = sector_analysis.get_lock_key_for_sector_analysis_ingestion(
+        start_date=start_date,
+        end_date=end_date,
+    )
+    lock: redis.lock.Lock | None = try_acquire_redis_lock(key=lock_key)
+    if lock is None:
+        return Response(
+            data={
+                "message": (
+                    "Sector analysis ingestion already in progress for "
+                    f"{start_date.isoformat()} .. {end_date.isoformat()}."
+                )
+            },
+            status=status.HTTP_409_CONFLICT,
+        )
+    try:
+        results: list[SectorAnalysisIngestionResult] = _ingest_sector_analysis_window(
+            start_date=start_date,
+            end_date=end_date,
+            equity_index_raw=equity_index_raw,
+        )
+        window_label: str = (
+            start_date.isoformat()
+            if start_date == end_date
+            else f"{start_date.isoformat()} .. {end_date.isoformat()}"
+        )
+        return Response(
+            data=get_serializer_payload(
+                serializer=IngestSectorAnalysisResponseSerializer(
+                    instance={
+                        "message": (
+                            f"Sector analysis ingested successfully for {window_label}."
+                        ),
+                        "results": results,
+                    }
+                )
+            ),
+            status=status.HTTP_201_CREATED,
+        )
+    finally:
+        release_redis_lock(lock=lock, key=lock_key)
+
+
 class IngestSectorAnalysisView(BaseAPIView):
-    """Ingest sector-analysis subsector day moves for a date window."""
+    """Ingest sector-analysis subsector day moves for one trading day."""
 
     @open_api(
         tags=[ApiTags.SECTOR_ANALYSIS],
         summary="Ingest sector analysis",
         description=(
             "Scrape single-name closes and index-weight proxies, aggregate to "
-            "subsector weight / return / contribution, and store every trading "
-            "day in [start_date, end_date] inclusive."
+            "subsector weight / return / contribution, and store one trading day. "
+            "Requires the single-name catalog "
+            "(POST /markets/sector-analysis/generate-base-catalog)."
         ),
         request_serializer=IngestSectorAnalysisSerializer,
         response=CreatedOpenApiResponse(
@@ -90,61 +176,60 @@ class IngestSectorAnalysisView(BaseAPIView):
         ),
         error_responses=[
             BadRequestOpenApiResponse(
+                message="date is required | equity_index is not a valid choice | "
+                "Single-name catalog is empty"
+            ),
+            ConflictOpenApiResponse(
+                message="Sector analysis ingestion already in progress for this date."
+            ),
+        ],
+    )
+    def post(self, validated_data: _IngestSectorAnalysisValidatedData) -> Response:
+        """Ingest sector analysis for one date, optionally one equity index."""
+        target_date: date = validated_data["date"]
+        return _post_sector_analysis_ingest(
+            start_date=target_date,
+            end_date=target_date,
+            equity_index_raw=validated_data.get("equity_index"),
+        )
+
+
+class IngestHistoricalSectorAnalysisView(BaseAPIView):
+    """Ingest sector-analysis subsector day moves for a date window."""
+
+    @open_api(
+        tags=[ApiTags.SECTOR_ANALYSIS],
+        summary="Ingest historical sector analysis",
+        description=(
+            "Scrape single-name closes and index-weight proxies, aggregate to "
+            "subsector weight / return / contribution, and store every trading "
+            "day in [start_date, end_date] inclusive. Requires the single-name "
+            "catalog (POST /markets/sector-analysis/generate-base-catalog)."
+        ),
+        request_serializer=IngestHistoricalSectorAnalysisSerializer,
+        response=CreatedOpenApiResponse(
+            response_serializer=IngestSectorAnalysisResponseSerializer
+        ),
+        error_responses=[
+            BadRequestOpenApiResponse(
                 message="start_date is required | end_date is required | "
                 "end_date must be greater than or equal to start_date. | "
-                "equity_index is not a valid choice"
+                "equity_index is not a valid choice | Single-name catalog is empty"
             ),
             ConflictOpenApiResponse(
                 message="Sector analysis ingestion already in progress for this date window."
             ),
         ],
     )
-    def post(self, validated_data: _IngestSectorAnalysisValidatedData) -> Response:
+    def post(
+        self, validated_data: _IngestHistoricalSectorAnalysisValidatedData
+    ) -> Response:
         """Ingest sector analysis for a date window, optionally one equity index."""
-        start_date: date = validated_data["start_date"]
-        end_date: date = validated_data["end_date"]
-        equity_index_raw: str | None = validated_data.get("equity_index")
-        lock_key: str = sector_analysis.get_lock_key_for_sector_analysis_ingestion(
-            start_date=start_date,
-            end_date=end_date,
+        return _post_sector_analysis_ingest(
+            start_date=validated_data["start_date"],
+            end_date=validated_data["end_date"],
+            equity_index_raw=validated_data.get("equity_index"),
         )
-        lock: redis.lock.Lock | None = try_acquire_redis_lock(key=lock_key)
-        if lock is None:
-            return Response(
-                data={
-                    "message": (
-                        "Sector analysis ingestion already in progress for "
-                        f"{start_date.isoformat()} .. {end_date.isoformat()}."
-                    )
-                },
-                status=status.HTTP_409_CONFLICT,
-            )
-        try:
-            if equity_index_raw:
-                results: list[SectorAnalysisIngestionResult] = (
-                    sector_analysis.ingest_equity_index_subsector_daily_moves_for_date_range(
-                        equity_index=EquityIndexChoices(value=equity_index_raw),
-                        start_date=start_date,
-                        end_date=end_date,
-                    )
-                )
-            else:
-                results = sector_analysis.ingest_all_equity_index_subsector_daily_moves_for_date_range(
-                    start_date=start_date,
-                    end_date=end_date,
-                )
-            return Response(
-                data={
-                    "message": (
-                        "Sector analysis ingested successfully for "
-                        f"{start_date.isoformat()} .. {end_date.isoformat()}."
-                    ),
-                    "results": results,
-                },
-                status=status.HTTP_201_CREATED,
-            )
-        finally:
-            release_redis_lock(lock=lock, key=lock_key)
 
 
 class _GetSectorAnalysisValidatedData(TypedDict):

@@ -5,6 +5,7 @@ from django.urls import URLPattern, path
 from economic_overview.views.economic_data import (
     EconomicDataDetailedView,
     GenerateBaseEconomicIndicatorInformationView,
+    IngestDayEconomicDataView,
     IngestHistoricalEconomicDataView,
     IngestLatestEconomicDataView,
     IngestSpecificEconomicDataView,
@@ -24,6 +25,10 @@ urlpatterns: list[URLPattern] = [
         view=GenerateBaseEconomicIndicatorInformationView.as_view(),
     ),
     path(route="indicator/ingest", view=IngestLatestEconomicDataView.as_view()),
+    path(
+        route="indicator/ingest-for-day",
+        view=IngestDayEconomicDataView.as_view(),
+    ),
     path(
         route="indicator/ingest-historical",
         view=IngestHistoricalEconomicDataView.as_view(),

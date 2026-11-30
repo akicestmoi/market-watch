@@ -8,11 +8,15 @@ from freezegun import freeze_time
 from core.services.calendar import (
     convert_local_wall_time_to_utc,
     convert_to_display_timezone,
+    format_iso_week_label,
     get_first_business_day_of_month,
+    get_iso_week_friday,
     get_local_today,
     get_market_watch_as_of_date,
     get_previous_business_day,
     get_source_timezone,
+    is_weekly_recap_calendar_unlocked,
+    list_iso_week_session_dates,
 )
 
 
@@ -154,3 +158,65 @@ class TestMarketWatchAsOfDate(TestCase):
         assert get_first_business_day_of_month(
             as_of=date(year=2026, month=12, day=20)
         ) == date(year=2026, month=12, day=1)
+
+
+class TestIsoWeekCalendar(TestCase):
+    """ISO Mon–Fri week helpers used by weekly recaps and the recap UI."""
+
+    def test_get_iso_week_friday_from_midweek(self) -> None:
+        """
+        GIVEN a Wednesday
+        WHEN getting the ISO week Friday
+        THEN that week's Friday is returned
+        """
+        assert get_iso_week_friday(day=date(year=2025, month=12, day=10)) == date(
+            year=2025, month=12, day=12
+        )
+
+    def test_list_iso_week_session_dates(self) -> None:
+        """
+        GIVEN a Friday
+        WHEN listing session dates
+        THEN Mon–Fri of that week are returned
+        """
+        assert list_iso_week_session_dates(
+            week_friday=date(year=2025, month=12, day=12)
+        ) == [
+            date(year=2025, month=12, day=8),
+            date(year=2025, month=12, day=9),
+            date(year=2025, month=12, day=10),
+            date(year=2025, month=12, day=11),
+            date(year=2025, month=12, day=12),
+        ]
+
+    def test_is_weekly_recap_calendar_unlocked_on_saturday(self) -> None:
+        """
+        GIVEN calendar Saturday after the week's Friday
+        WHEN checking unlock
+        THEN the weekly recap is unlocked
+        """
+        assert (
+            is_weekly_recap_calendar_unlocked(
+                week_friday=date(year=2025, month=12, day=12),
+                today=date(year=2025, month=12, day=13),
+            )
+            is True
+        )
+        assert (
+            is_weekly_recap_calendar_unlocked(
+                week_friday=date(year=2025, month=12, day=12),
+                today=date(year=2025, month=12, day=12),
+            )
+            is False
+        )
+
+    def test_format_iso_week_label(self) -> None:
+        """
+        GIVEN a Friday
+        WHEN formatting the week label
+        THEN Mon–Fri dates are shown
+        """
+        assert (
+            format_iso_week_label(week_friday=date(year=2025, month=12, day=12))
+            == "08 Dec 2025 - 12 Dec 2025"
+        )

@@ -19,6 +19,20 @@ class LatestEconomicDataIngestionSerializer(APISerializer):
     )
 
 
+class DayEconomicDataIngestionSerializer(APISerializer):
+    """Ingest economic indicators scheduled to publish on one calendar day."""
+
+    date: DateField = serializers.DateField(
+        required=True,
+        help_text="Publication calendar day (Europe/Paris) to ingest.",
+    )
+    update_schedule: BooleanField = serializers.BooleanField(
+        required=False,
+        default=True,
+        help_text="Also roll publication schedules after ingesting.",
+    )
+
+
 class TradeRankingIngestionSerializer(APISerializer):
     """Trigger trade ranking ingest for one or both trade types."""
 
@@ -92,7 +106,7 @@ class SpecificEconomicDataIngestionSerializer(APIListSerializer):
     """Specific Economic Data Ingestion Serializer."""
 
     # djangorestframework-stubs: ListSerializer.child is invariant Field|BaseSerializer;
-    # djangorestframework-stubs: ListSerializer.child is invariant; no stub types our concrete child without an override mismatch.
+    # no stub types our concrete child without an override mismatch.
     child: SpecificEconomicDataIngestionSerializerItem = (  # pyright: ignore[reportIncompatibleVariableOverride]
         SpecificEconomicDataIngestionSerializerItem()
     )

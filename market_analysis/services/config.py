@@ -17,6 +17,17 @@ CENTRAL_BANKS_FOR_CONTEXT: tuple[CentralBankChoices, ...] = (
     CentralBankChoices.ECB,
     CentralBankChoices.BOJ,
 )
+# Bond-auction demand vs the prior completed auctions for the same tenor.
+AUCTION_STRENGTH_LOOKBACK_COUNT: int = 10
+AUCTION_STRENGTH_DEVIATION_RATIO: float = 0.15
+# Sector LLM context: top equity contributors per sector.
+SECTOR_CONTEXT_TOP_EQUITY_COUNT: int = 3
+# Forward calendar fed to the daily-recap LLM (anticipation / positioning).
+UPCOMING_EVENTS_LOOKAHEAD_DAYS: int = 7
+# Equity-index streak length before we surface a retracement-risk note.
+MARKET_STREAK_MIN_SESSIONS: int = 3
+# How many prior sessions to scan when measuring directional streaks.
+MARKET_STREAK_LOOKBACK_SESSIONS: int = 10
 
 # ---------------------------------------------------------------------------
 # News source registry

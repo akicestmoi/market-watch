@@ -150,6 +150,23 @@ function createFormField(param, prefix, isBody, endpoint = null) {
     inputHtml = `
             <input type="number" id="${fieldId}" name="${param.name}" ${required} placeholder="${param.placeholder || ""}" style="width: 100%; box-sizing: border-box;">
         `;
+  } else if (param.type === "date") {
+    // Prefill single-day as-of fields; leave optional range bounds empty so the
+    // API can apply its own lookback / forward window defaults.
+    const asOfFieldNames = new Set([
+      "date",
+      "reporting_date",
+      "as_of",
+      "price_date",
+      "reference_date",
+    ]);
+    const defaultDate =
+      param.required || asOfFieldNames.has(param.name)
+        ? (window.marketWatchAsOfDate || "")
+        : "";
+    inputHtml = `
+            <input type="date" id="${fieldId}" name="${param.name}" ${required} value="${defaultDate}" style="width: 100%; box-sizing: border-box;">
+        `;
   } else {
     inputHtml = `
             <input type="${param.type}" id="${fieldId}" name="${param.name}" ${required} placeholder="${param.placeholder || ""}" style="width: 100%; box-sizing: border-box;">
@@ -418,14 +435,18 @@ function generateFieldForValue(
       // Simple value - determine input type
       // Check if field name contains 'date' to use date picker
       const isDateField = fieldName.toLowerCase().includes("date");
+      const looksLikeIsoDate = Boolean(
+        value && String(value).match(/^\d{4}-\d{2}-\d{2}/)
+      );
       const inputType = typeof value === "number" ? "number" :
-        isDateField ? "date" :
-          (value && String(value).match(/^\d{4}-\d{2}-\d{2}/)) ? "date" : "text";
+        isDateField || looksLikeIsoDate ? "date" : "text";
 
-      // Use value only as placeholder hint, not as default value
+      // Date fields default to the Market Watch as-of (Paris T-1 business day).
+      const defaultDate = window.marketWatchAsOfDate || "";
+      const inputValue = inputType === "date" ? defaultDate : "";
       const placeholderHint = value || "";
       inputHtml = `
-            <input type="${inputType}" id="${fieldId}" name="${fieldName}" data-field-path="${fieldName}" value="" placeholder="${placeholderHint}" style="width: 100%; box-sizing: border-box;">
+            <input type="${inputType}" id="${fieldId}" name="${fieldName}" data-field-path="${fieldName}" value="${inputValue}" placeholder="${placeholderHint}" style="width: 100%; box-sizing: border-box;">
         `;
     }
   }

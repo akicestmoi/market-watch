@@ -1,13 +1,15 @@
 """Scrape and ingest economic indicator observations."""
 
 import logging
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import NamedTuple, Protocol, TypedDict
 
 from django.db.models import QuerySet
 from django.utils import timezone
 
 import core.services.orm as core_services
+import economic_overview.services.economic_data.indicators as economic_indicators
+import economic_overview.services.publication as publication
 from core.services.concurrency import map_concurrently
 from data_visualization.services.cache import bump_economic_display_cache
 from economic_overview.models.common import (
@@ -319,6 +321,56 @@ def ingest_latest_economic_data(
             economic_data_not_updated.append(indicator.full_name)
     bump_economic_display_cache()
     return economic_data_not_updated
+
+
+class EconomicPublicationDayIngestResult(TypedDict):
+    """Outcome of ingesting indicators scheduled to publish on one calendar day."""
+
+    date: str
+    updated_indicators: list[str]
+    indicator_not_updated: list[str]
+    schedule_not_updated: list[str]
+
+
+def ingest_economic_data_for_publication_day(
+    publication_day: date,
+    *,
+    update_schedule: bool = True,
+) -> EconomicPublicationDayIngestResult:
+    """Ingest indicators whose publication slot falls on 'publication_day'.
+
+    Selects schedules with 'current_publication_date' on that calendar day
+    (plus any calendar-mode indicators still missing a publication date), scrapes
+    their latest values, and optionally rolls publication schedules afterward.
+    """
+    due_before: date = publication_day + timedelta(days=1)
+    indicators: list[EconomicIndicatorInformationModel] = list(
+        economic_indicators.get_economic_indicators_to_update(
+            start_date=publication_day,
+            due_before=due_before,
+        )
+    )
+    if not indicators:
+        return EconomicPublicationDayIngestResult(
+            date=publication_day.isoformat(),
+            updated_indicators=[],
+            indicator_not_updated=[],
+            schedule_not_updated=[],
+        )
+    indicator_not_updated: list[str] = ingest_latest_economic_data(
+        indicators=indicators
+    )
+    schedule_not_updated: list[str] = []
+    if update_schedule:
+        schedule_not_updated = publication.update_publication_schedules(
+            indicators=indicators
+        )
+    return EconomicPublicationDayIngestResult(
+        date=publication_day.isoformat(),
+        updated_indicators=[indicator.full_name for indicator in indicators],
+        indicator_not_updated=indicator_not_updated,
+        schedule_not_updated=schedule_not_updated,
+    )
 
 
 class SpecificEconomicDataNotUpdatedItem(TypedDict):

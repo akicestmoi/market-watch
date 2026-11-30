@@ -3,6 +3,18 @@ const ENDPOINTS = {
   quickActions: {
     "Common Operations": [
       {
+        name: "Ingest All Data",
+        description:
+          "Ingest everything for one trading / publication day: market prices, STIR, sector analysis, earnings, bond auctions, and economic releases due that day.",
+        help: "Uses the Market Watch as-of date by default. Each step reports success, skipped (locked), or failed; remaining steps still run.",
+        method: "POST",
+        path: "/management/ingest",
+        body: [
+          { name: "date", type: "date", required: true },
+        ],
+        query: null,
+      },
+      {
         name: "Ingest Market Prices",
         description: "Ingest market prices gathered from various sources for a specific date.",
         method: "POST",
@@ -15,19 +27,49 @@ const ENDPOINTS = {
       {
         name: "Ingest Sector Analysis",
         description:
-          "Scrape single-name closes and index weights, then store sector / subsector day moves for every trading day in the window (SPX, CAC 40, Nikkei 225).",
-        help: "Set Start Date and End Date for the inclusive window. Equity Index can be left empty to ingest all three indexes.",
+          "Scrape single-name closes and index weights, then store sector / subsector day moves for one trading day (SPX, CAC 40, Nikkei 225).",
+        help: "Set Date for the trading day. Equity Index can be left empty to ingest all three indexes. Seed the single-name catalog from Sector Analysis endpoints first if it is empty.",
         method: "POST",
         path: "/markets/sector-analysis/ingest",
         body: [
-          { name: "start_date", type: "date", required: true },
-          { name: "end_date", type: "date", required: true },
+          { name: "date", type: "date", required: true },
           {
             name: "equity_index",
             type: "select",
             options: ["SPX", "CAC40", "NIKKEI225"],
             required: false,
           },
+        ],
+        query: null,
+      },
+      {
+        name: "Ingest Bond Auctions",
+        description:
+          "Scrape official US / FR / JP auction calendars and results for one auction day, then upsert stored auctions.",
+        help: "Set Date for the auction day (Market Watch as-of by default). Location can be left empty to ingest all three countries.",
+        method: "POST",
+        path: "/markets/bond-auctions/ingest",
+        body: [
+          { name: "date", type: "date", required: true },
+          {
+            name: "location",
+            type: "select",
+            options: ["US", "FR", "JP"],
+            required: false,
+          },
+        ],
+        query: null,
+      },
+      {
+        name: "Ingest Economic Data",
+        description:
+          "Ingest indicators whose publication schedule falls on the given calendar day, then optionally roll those schedules.",
+        help: "Use the Market Watch as-of / release day. Update Schedule can be left ticked to roll schedules after ingest.",
+        method: "POST",
+        path: "/economics/indicator/ingest-for-day",
+        body: [
+          { name: "date", type: "date", required: true },
+          { name: "update_schedule", type: "checkbox", required: false },
         ],
         query: null,
       },
@@ -73,6 +115,35 @@ const ENDPOINTS = {
         bodyAsList: true,
         body: [
           { name: "data", type: "json", required: true, example: "[{\"short_name\": \"EURUSD\", \"date\": \"\"}]" },
+        ],
+        query: null,
+      },
+    ],
+  },
+  management: {
+    Ingest: [
+      {
+        name: "Ingest All Data",
+        description:
+          "Ingest everything for one trading / publication day: market prices, STIR, sector analysis, earnings, bond auctions, and economic releases due that day.",
+        help: "Uses the Market Watch as-of date by default. Each step reports success, skipped (locked), or failed; remaining steps still run.",
+        method: "POST",
+        path: "/management/ingest",
+        body: [
+          { name: "date", type: "date", required: true },
+        ],
+        query: null,
+      },
+      {
+        name: "Ingest All Data (Historical)",
+        description:
+          "Run the full Market Watch ingest bundle for every calendar day from start_date through end_date inclusive.",
+        help: "Loops calendar days (including weekends). Each day uses the same per-step locks as single-day ingest; response lists per-day step results.",
+        method: "POST",
+        path: "/management/ingest-historical",
+        body: [
+          { name: "start_date", type: "date", required: true },
+          { name: "end_date", type: "date", required: true },
         ],
         query: null,
       },
@@ -263,19 +334,37 @@ const ENDPOINTS = {
       {
         name: "Ingest Bond Auctions",
         description:
-          "Scrape official US / FR / JP auction calendars and results, then upsert stored auctions.",
-        help: "Location can be left empty to ingest all three countries. Dates can be left empty for the short T+1 results lookback through the calendar forward window.",
+          "Scrape official US / FR / JP auction calendars and results for one auction day, then upsert stored auctions.",
+        help: "Set Date for the auction day (Market Watch as-of by default). Location can be left empty to ingest all three countries.",
         method: "POST",
         path: "/markets/bond-auctions/ingest",
         body: [
+          { name: "date", type: "date", required: true },
           {
             name: "location",
             type: "select",
             options: ["US", "FR", "JP"],
             required: false,
           },
-          { name: "start_date", type: "date", required: false },
-          { name: "end_date", type: "date", required: false },
+        ],
+        query: null,
+      },
+      {
+        name: "Ingest Historical Bond Auctions",
+        description:
+          "Scrape official US / FR / JP auction calendars and results over an inclusive auction-date window, then upsert stored auctions.",
+        help: "Set Start Date and End Date for the inclusive window. Location can be left empty to ingest all three countries.",
+        method: "POST",
+        path: "/markets/bond-auctions/ingest-historical",
+        body: [
+          { name: "start_date", type: "date", required: true },
+          { name: "end_date", type: "date", required: true },
+          {
+            name: "location",
+            type: "select",
+            options: ["US", "FR", "JP"],
+            required: false,
+          },
         ],
         query: null,
       },
@@ -310,10 +399,28 @@ const ENDPOINTS = {
       {
         name: "Ingest Sector Analysis",
         description:
+          "Scrape single-name closes and index weights, then store sector / subsector day moves for one trading day (SPX, CAC 40, Nikkei 225).",
+        help: "Set Date for the trading day. Equity Index can be left empty to ingest all three indexes. Requires the single-name catalog to be seeded first.",
+        method: "POST",
+        path: "/markets/sector-analysis/ingest",
+        body: [
+          { name: "date", type: "date", required: true },
+          {
+            name: "equity_index",
+            type: "select",
+            options: ["SPX", "CAC40", "NIKKEI225"],
+            required: false,
+          },
+        ],
+        query: null,
+      },
+      {
+        name: "Ingest Historical Sector Analysis",
+        description:
           "Scrape single-name closes and index weights, then store sector / subsector day moves for every trading day in the window (SPX, CAC 40, Nikkei 225).",
         help: "Set Start Date and End Date for the inclusive window. Equity Index can be left empty to ingest all three indexes. Requires the single-name catalog to be seeded first.",
         method: "POST",
-        path: "/markets/sector-analysis/ingest",
+        path: "/markets/sector-analysis/ingest-historical",
         body: [
           { name: "start_date", type: "date", required: true },
           { name: "end_date", type: "date", required: true },
@@ -396,6 +503,19 @@ const ENDPOINTS = {
         method: "POST",
         path: "/economics/indicator/ingest",
         body: [
+          { name: "update_schedule", type: "checkbox", required: false },
+        ],
+        query: null,
+      },
+      {
+        name: "Ingest Economic Data",
+        description:
+          "Ingest indicators whose publication schedule falls on the given calendar day, then optionally roll those schedules.",
+        help: "Use the Market Watch as-of / release day. Update Schedule defaults to on when omitted.",
+        method: "POST",
+        path: "/economics/indicator/ingest-for-day",
+        body: [
+          { name: "date", type: "date", required: true },
           { name: "update_schedule", type: "checkbox", required: false },
         ],
         query: null,
@@ -701,12 +821,34 @@ const ENDPOINTS = {
       {
         name: "Generate Daily Recap",
         description: "Run the pipeline in-process: collect → analyze → save recap (not queued).",
-        help: "Force can be left unchecked to skip when a recap already exists, or ticked to regenerate anyway.",
+        help: "Force can be left unchecked to skip when a recap already exists, or ticked to regenerate anyway. On Friday, also attempts a weekly recap after the daily succeeds.",
         method: "POST",
         path: "/analysis/recap/generate",
         body: [
           { name: "reporting_date", type: "date", required: true },
           { name: "force", type: "checkbox", required: false },
+        ],
+        query: null,
+      },
+      {
+        name: "Get Weekly Recap",
+        description: "Fetch the AI-generated weekly market recap for the week ending on week_friday.",
+        help: "week_friday must be a Friday. Unlocks on the calendar Saturday after that Friday. Returns 409 with missing session dates when daily recaps are incomplete.",
+        method: "GET",
+        path: "/analysis/weekly-recap",
+        body: null,
+        query: [
+          { name: "week_friday", type: "date", required: true },
+        ],
+      },
+      {
+        name: "Generate Weekly Recap",
+        description: "Generate the weekly market recap for the Mon–Fri week ending on week_friday.",
+        help: "Requires a daily recap for every Mon–Fri session unless US, France, and Japan are all on holiday that day. Always regenerates when called.",
+        method: "POST",
+        path: "/analysis/weekly-recap/generate",
+        body: [
+          { name: "week_friday", type: "date", required: true },
         ],
         query: null,
       },

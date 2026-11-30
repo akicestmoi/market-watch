@@ -138,7 +138,7 @@ def scheduled_sector_analysis_ingestion(
     """
     Scrape single-name moves and store sector / subsector day aggregates.
 
-    Runs on weekday mornings for the previous one or two business days.
+    Runs every calendar morning for the previous one or two business days.
     """
     match two_bdays_ago:
         case True:
@@ -197,7 +197,7 @@ def scheduled_earnings_watchlist_ingestion() -> _CeleryTaskResult:
     """
     Ingest Yahoo earnings (update, weights, and T+1 roll).
 
-    Runs on weekday mornings after sector-analysis ingestion.
+    Runs every calendar morning after sector-analysis ingestion.
     """
     as_of: date = get_market_watch_as_of_date()
     lock_key: str = get_lock_key_for_earnings_watchlist_ingestion()
@@ -232,7 +232,7 @@ def scheduled_bond_auction_calendar_ingestion() -> _CeleryTaskResult:
     """
     Refresh upcoming US / FR / JP auction calendars and announcements.
 
-    Runs every weekday morning before the results lookback ingest.
+    Runs every calendar morning before the results lookback ingest.
     """
     today: date = get_local_today()
     start_date: date = today
@@ -274,26 +274,40 @@ def scheduled_bond_auction_calendar_ingestion() -> _CeleryTaskResult:
 
 
 @shared_task
-def scheduled_bond_auction_results_ingestion() -> _CeleryTaskResult:
+def scheduled_bond_auction_results_ingestion(
+    two_bdays_ago: bool = False,
+) -> _CeleryTaskResult:
     """
-    Pull recent auction results for the prior business day plus a short lookback.
+    Pull recent auction results ending at T-1 (or T-2) plus a lag lookback.
 
-    Runs every weekday morning after the calendar ingest so official revisions stick.
+    Runs every calendar morning after the calendar ingest so official revisions stick.
+    MOF / Fiscal Data often lag auction day, so the window reaches back several
+    weeks from the chosen as-of date.
     """
-    as_of: date = get_market_watch_as_of_date()
+    match two_bdays_ago:
+        case True:
+            as_of: date = get_previous_business_day(as_of=get_market_watch_as_of_date())
+        case False:
+            as_of = get_market_watch_as_of_date()
     start_date: date = bond_auctions.get_lookback_start_for_bond_auction_results(
         as_of=as_of
     )
     end_date: date = as_of
-    lock_key: str = bond_auctions.get_lock_key_for_bond_auction_results_ingestion()
+    lock_key: str = bond_auctions.get_lock_key_for_bond_auction_results_ingestion(
+        as_of=as_of
+    )
     lock: redis.lock.Lock | None = try_acquire_redis_lock(key=lock_key)
     if lock is None:
         logger.warning(
-            msg="Skipping bond auction results ingestion: already in progress."
+            "Skipping bond auction results ingestion for %s: already in progress.",
+            as_of.isoformat(),
         )
         return _CeleryTaskResult(
             status="skipped",
-            message="Bond auction results ingestion already in progress.",
+            message=(
+                "Bond auction results ingestion already in progress for "
+                f"{as_of.isoformat()}."
+            ),
             date=as_of.isoformat(),
         )
     try:

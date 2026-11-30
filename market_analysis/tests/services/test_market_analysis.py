@@ -8,6 +8,7 @@ from django.test import TestCase
 from market_analysis.models import DailyRecapModel
 from market_analysis.services.market_analysis import (
     MarketAnalysisResult,
+    WeeklyRecapPipelineStatus,
     run_daily_analysis_pipeline,
     run_daily_analysis_pipeline_with_lock,
 )
@@ -101,6 +102,17 @@ class RunDailyAnalysisPipelineTests(TestCase):
             cache_misses=0,
             recap_id=daily_recap.pk,
             recap_title=daily_recap.title,
+            weekly_recap_status=WeeklyRecapPipelineStatus.INCOMPLETE,
+            weekly_recap_message=(
+                "Weekly recap for week ending 2025-12-12 is missing daily "
+                "recaps for: 2025-12-08, 2025-12-09, 2025-12-10, 2025-12-11."
+            ),
+            weekly_recap_missing_session_dates=[
+                "2025-12-08",
+                "2025-12-09",
+                "2025-12-10",
+                "2025-12-11",
+            ],
         )
         mock_extract.assert_called_once()
 

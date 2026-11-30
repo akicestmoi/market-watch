@@ -334,10 +334,11 @@ Project-owned Django apps (see `INSTALLED_APPS` in `core/settings.py`). URL moun
 | App | Package | URL prefix | Purpose (short) |
 |---|---|---|---|
 | Core | `core` | *(project root)* | Project kernel: settings, Celery, shared utilities, OpenAPI |
+| Management | `management` | `/management/` | Cross-domain day / historical ingest APIs; DB export/import commands |
 | Market Overview | `market_overview` | `/markets/` | Asset catalog, daily closes, holidays, price audit logs |
 | Economic Overview | `economic_overview` | `/economics/` | Macro indicators, economic data, publication calendars |
 | Central Banks | `central_banks_overview` | `/central-banks/` | CB meetings, STIR futures, implied rate-path probabilities |
-| Data Visualization | `data_visualization` | `/` (site root pages) | Operator UI: HTML recaps, charts, DB management |
+| Data Visualization | `data_visualization` | `/` (site root pages) | Operator UI: HTML recaps, charts, management console page |
 | Market Analysis | `market_analysis` | `/analysis/` | LLM T-1 news recap + interactive chat over verified data |
 
 **Dependency sketch:** `core` ← all · `market_overview` → viz + some CB scrapers + analysis trigger · `economic_overview` / `central_banks_overview` → viz · `data_visualization` → UI only · `market_analysis` → LLM recaps after market price ingestion.
@@ -353,6 +354,15 @@ Owns Django settings, Celery app bootstrap, Redis locks, abstract base models, O
 - **URLs:** mounts other apps; also `admin/`, `api/schema/`, `api/docs/` (Swagger via `drf_spectacular`).
 - **Management:** `trigger_task` to run scheduled Celery tasks manually (see [Celery Task Scheduling](#celery-task-scheduling)).
 - **Celery tasks:** none defined here (broker/app only).
+
+### Management (`management`)
+
+**Purpose:** operator orchestration across domain apps — not market/econ/CB facts themselves.
+
+- **Services:** `ingest` — same-day and historical calendar-day bundles (prices, STIR, sector, earnings, bond auctions, economics); `db_backup` — Postgres dump / restore used by Make targets.
+- **HTTP (`/management/`):** `ingest`, `ingest-historical`.
+- **Commands:** `management/commands/` — `db_export`, `db_import` (`make db-export` / `make db-import`).
+- **UI:** management console page / templates / JS stay in `data_visualization` and call these APIs.
 
 ### Market Overview (`market_overview`)
 

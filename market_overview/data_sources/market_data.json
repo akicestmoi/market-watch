@@ -22,6 +22,17 @@
     "source": "YAHOO"
   },
   {
+    "id": 78,
+    "asset_class": "STOCKS",
+    "location": "US",
+    "short_name": "NASDAQ100",
+    "full_name": "Nasdaq 100",
+    "maturity": null,
+    "asset_type": "EQUITY_INDEX",
+    "ticker": "^NDX",
+    "source": "YAHOO"
+  },
+  {
     "id": 3,
     "asset_class": "STOCKS",
     "location": "EU",

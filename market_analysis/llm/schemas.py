@@ -121,6 +121,63 @@ class DailyRecapOutput(BaseModel):
     )
 
 
+class WeeklyRecapOutput(BaseModel):
+    """LLM shape for the weekly Mon–Fri analysis saved on WeeklyRecapModel."""
+
+    title: str = Field(
+        ...,
+        max_length=300,
+        description=(
+            "Two lines: Mon–Fri range on line 1 as 'dd Mon YYYY - dd Mon YYYY', "
+            "then a newline, then the one-liner headline on line 2. Example: "
+            "'24 Nov 2025 - 28 Nov 2025\\nYields climbed as US data "
+            "repriced the Fed path'."
+        ),
+    )
+    main_summary: str = Field(
+        ...,
+        max_length=6000,
+        description=(
+            "High-level worldwide weekly mainline only (US/EUR/Japan + RoW). "
+            "Not a day-by-day paste."
+        ),
+    )
+    us_summary: str = Field(
+        ...,
+        max_length=8000,
+        description=(
+            "US zone weekly detail as markdown bullets '- Subtitle: content'; "
+            "assertive body. Do not include an Uncertainties bullet."
+        ),
+    )
+    eur_summary: str = Field(
+        ...,
+        max_length=8000,
+        description=(
+            "EUR-denominated euro-area weekly detail as bullets "
+            "'- Subtitle: content'. Do not include an Uncertainties bullet. "
+            "Watch DE–FR yield spreads when material."
+        ),
+    )
+    jp_summary: str = Field(
+        ...,
+        max_length=8000,
+        description=(
+            "Japan zone weekly detail as bullets '- Subtitle: content'. "
+            "Do not include an Uncertainties bullet."
+        ),
+    )
+    additional_summary: str = Field(
+        ...,
+        max_length=8000,
+        description=(
+            "Everything else notable across the week: commodities, crypto, "
+            "minor FX, geopolitics, non-EUR Europe, EM, etc. Bullets "
+            "'- Subtitle: content'. Do not include an Uncertainties bullet."
+        ),
+    )
+
+
 class ChatAnswerOutput(BaseModel):
     """LLM shape for a chat reply."""
 

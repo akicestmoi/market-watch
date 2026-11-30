@@ -481,6 +481,9 @@ class TestIngestEarningsWatchlist(TestCase):
         assert apple.current_revenue_expected == 156_000_000_000.0
         assert apple.current_eps == 2.10
         assert apple.current_revenue == 114_000_000_000.0
+        assert apple.current_announcement_datetime == datetime(
+            year=2026, month=10, day=30, hour=20, minute=30, tzinfo=UTC
+        )
         assert apple.upcoming_announcement_datetime == datetime(
             year=2027, month=1, day=28, hour=21, minute=0, tzinfo=UTC
         )

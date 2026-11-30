@@ -30,8 +30,15 @@ ECONOMIC_EVENTS_LOCATIONS: list[EconomicDataLocationChoices] = [
     EconomicDataLocationChoices.JP,
     EconomicDataLocationChoices.EU,
 ]
-# Focus week plus the next seven ISO weeks (Mon–Fri slots only).
-MAX_UPCOMING_EVENT_WEEKS: int = 8
+# Cached economic-events pager window (Mon–Fri slots only).
+# Two weeks before the focus week, then eight weeks starting at the focus week.
+ECONOMIC_EVENTS_PAST_WEEKS: int = 2
+ECONOMIC_EVENTS_FORWARD_WEEKS: int = 8
+ECONOMIC_EVENTS_CACHED_WEEKS: int = (
+    ECONOMIC_EVENTS_PAST_WEEKS + ECONOMIC_EVENTS_FORWARD_WEEKS
+)
+# Pager page that shows the focus week and the week after it (two weeks per page).
+ECONOMIC_EVENTS_INITIAL_WEEK_PAIR_INDEX: int = ECONOMIC_EVENTS_PAST_WEEKS // 2
 
 # ---------------------------------------------------------------------------
 # Economic recap

@@ -1,6 +1,6 @@
 """Tests for FX heatmap and probability-matrix shift LLM context builders."""
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
@@ -29,6 +29,10 @@ from economic_overview.models.economic_indicators import (
     IndicatorDisplayModeChoices,
 )
 from economic_overview.models.publication import PublicationScheduleModel
+from market_analysis.services.llm_market_recap.auction_context import (
+    AuctionContextEntry,
+    build_auction_context,
+)
 from market_analysis.services.llm_market_recap.central_bank_context import (
     CentralBankContextEntry,
     ProbabilityMatrixShiftContextEntry,
@@ -37,6 +41,10 @@ from market_analysis.services.llm_market_recap.central_bank_context import (
     _ProbabilityStepEntry,
     build_central_bank_context,
     build_probability_matrix_shift_context,
+)
+from market_analysis.services.llm_market_recap.earnings_context import (
+    EarningsContextEntry,
+    build_earnings_context,
 )
 from market_analysis.services.llm_market_recap.economic_context import (
     EconomicContextEntry,
@@ -49,6 +57,38 @@ from market_analysis.services.llm_market_recap.market_context import (
     _FxCurrencyStrength,
     get_fx_heatmap_context,
 )
+from market_analysis.services.llm_market_recap.market_technical_context import (
+    MarketTechnicalContextEntry,
+    build_market_technical_context,
+)
+from market_analysis.services.llm_market_recap.sector_context import (
+    SectorContextEntry,
+    SectorTopEquityEntry,
+    build_sector_context,
+)
+from market_analysis.services.llm_market_recap.upcoming_calendar_context import (
+    HolidayClosureStretch,
+    UpcomingCalendarContext,
+    UpcomingEventContextEntry,
+    build_upcoming_calendar_context,
+)
+from market_overview.models.bond_auctions import (
+    BondAuctionBondTypeChoices,
+    BondAuctionModel,
+    BondAuctionStatusChoices,
+    BondAuctionTenorBucketChoices,
+)
+from market_overview.models.common import EquityIndexChoices, LocationChoices
+from market_overview.models.earnings import EarningsWatchlistModel
+from market_overview.models.holidays import HolidayModel
+from market_overview.models.market_prices import (
+    AssetClassChoices,
+    AssetModel,
+    AssetTypeChoices,
+    MarketPriceModel,
+    PriceSourceChoices,
+)
+from market_overview.models.sector_analysis import IndexSubsectorDailyMoveModel
 
 
 class TestFxHeatmapContext(TestCase):
@@ -511,6 +551,242 @@ class TestEconomicContext(TestCase):
             )
         ]
 
+    def test_build_economic_context_allows_amount_unit_without_currency(
+        self,
+    ) -> None:
+        """
+        GIVEN an employment stock in thousands with no base_currency
+        WHEN building economic context
+        THEN Raw display uses bare magnitude ('k') and does not raise
+        """
+        as_of: date = date(year=2025, month=12, day=16)
+        publication_datetime: datetime = datetime(
+            year=2025, month=12, day=16, hour=7, minute=30, second=0, tzinfo=UTC
+        )
+        indicator: EconomicIndicatorInformationModel = (
+            EconomicIndicatorInformationModel.objects.create(
+                id=9002,
+                location=EconomicDataLocationChoices.FR,
+                category=EconomicDataCategoryChoices.HOUSEHOLD,
+                subcategory=EconomicDataSubcategoryChoices.LABOUR,
+                series_label="Employment Level",
+                full_name="INSEE Quarterly Employment Level",
+                technical_name="fr_employment",
+                frequency=EconomicPublicationFrequencyChoices.QUARTERLY,
+                source=EconomicDataSourceChoices.INSEE,
+                ticker="001796852",
+                base_unit=IndicatorBaseUnitChoices.K,
+                base_currency="",
+                default_mode=IndicatorDisplayModeChoices.ANNUAL,
+            )
+        )
+        PublicationScheduleModel.objects.create(
+            indicator=indicator,
+            current_publication_date=publication_datetime,
+        )
+        for period, data_value in (
+            (date(year=2025, month=10, day=1), 28_500.0),
+            (date(year=2025, month=7, day=1), 28_400.0),
+            (date(year=2024, month=10, day=1), 28_000.0),
+        ):
+            EconomicDataModel.objects.create(
+                indicator=indicator,
+                period=period,
+                data_value=data_value,
+            )
+
+        result: list[EconomicContextEntry] = build_economic_context(as_of=as_of)
+        assert result == [
+            EconomicContextEntry(
+                name="INSEE Quarterly Employment Level",
+                location=EconomicDataLocationChoices.FR,
+                category=EconomicDataCategoryChoices.HOUSEHOLD,
+                subcategory=EconomicDataSubcategoryChoices.LABOUR,
+                frequency=EconomicPublicationFrequencyChoices.QUARTERLY,
+                period="2025-10-01",
+                period_display="25Q4",
+                default_mode="YoY",
+                base_unit="K",
+                base_currency="",
+                raw_current_value=28500.0,
+                raw_previous_value=28400.0,
+                values_by_mode=[
+                    _EconomicContextModeValues(
+                        mode=IndicatorDisplayModeChoices.RAW,
+                        is_default=False,
+                        current_value=28500.0,
+                        previous_value=28400.0,
+                        change_value=100.0,
+                        display_current_value="28.50 m",
+                        display_previous_value="28.40 m",
+                        display_change_value="0.10 m",
+                    ),
+                    _EconomicContextModeValues(
+                        mode=IndicatorDisplayModeChoices.MONTH,
+                        is_default=False,
+                        current_value=None,
+                        previous_value=None,
+                        change_value=None,
+                        display_current_value="",
+                        display_previous_value="",
+                        display_change_value="",
+                    ),
+                    _EconomicContextModeValues(
+                        mode=IndicatorDisplayModeChoices.QUARTER,
+                        is_default=False,
+                        current_value=0.35211267605633806,
+                        previous_value=None,
+                        change_value=None,
+                        display_current_value="0.35 %",
+                        display_previous_value="",
+                        display_change_value="",
+                    ),
+                    _EconomicContextModeValues(
+                        mode=IndicatorDisplayModeChoices.ANNUALIZED_QUARTER,
+                        is_default=False,
+                        current_value=1.415907182237408,
+                        previous_value=None,
+                        change_value=None,
+                        display_current_value="1.42 %",
+                        display_previous_value="",
+                        display_change_value="",
+                    ),
+                    _EconomicContextModeValues(
+                        mode=IndicatorDisplayModeChoices.ANNUAL,
+                        is_default=True,
+                        current_value=1.7857142857142856,
+                        previous_value=None,
+                        change_value=None,
+                        display_current_value="1.79 %",
+                        display_previous_value="",
+                        display_change_value="",
+                    ),
+                    _EconomicContextModeValues(
+                        mode=IndicatorDisplayModeChoices.VS_GDP,
+                        is_default=False,
+                        current_value=28500.0,
+                        previous_value=28400.0,
+                        change_value=100.0,
+                        display_current_value="28 500.00 %",
+                        display_previous_value="28 400.00 %",
+                        display_change_value="100.00 %",
+                    ),
+                    _EconomicContextModeValues(
+                        mode=IndicatorDisplayModeChoices.YTD_RAW,
+                        is_default=False,
+                        current_value=28500.0,
+                        previous_value=28400.0,
+                        change_value=100.0,
+                        display_current_value="28.50 m",
+                        display_previous_value="28.40 m",
+                        display_change_value="100.00 k",
+                    ),
+                    _EconomicContextModeValues(
+                        mode=IndicatorDisplayModeChoices.YTD_YOY,
+                        is_default=False,
+                        current_value=28500.0,
+                        previous_value=28400.0,
+                        change_value=100.0,
+                        display_current_value="28 500.00 %",
+                        display_previous_value="28 400.00 %",
+                        display_change_value="100.00 %",
+                    ),
+                    _EconomicContextModeValues(
+                        mode=IndicatorDisplayModeChoices.YTD_VS_GDP,
+                        is_default=False,
+                        current_value=28500.0,
+                        previous_value=28400.0,
+                        change_value=100.0,
+                        display_current_value="28 500.00 %",
+                        display_previous_value="28 400.00 %",
+                        display_change_value="100.00 %",
+                    ),
+                    _EconomicContextModeValues(
+                        mode=IndicatorDisplayModeChoices.REL_QOQ,
+                        is_default=False,
+                        current_value=28500.0,
+                        previous_value=28400.0,
+                        change_value=100.0,
+                        display_current_value="28 500.00 %",
+                        display_previous_value="28 400.00 %",
+                        display_change_value="100.00 %",
+                    ),
+                    _EconomicContextModeValues(
+                        mode=IndicatorDisplayModeChoices.REL_YOY,
+                        is_default=False,
+                        current_value=28500.0,
+                        previous_value=28400.0,
+                        change_value=100.0,
+                        display_current_value="28 500.00 %",
+                        display_previous_value="28 400.00 %",
+                        display_change_value="100.00 %",
+                    ),
+                    _EconomicContextModeValues(
+                        mode=IndicatorDisplayModeChoices.CONTR_QOQ,
+                        is_default=False,
+                        current_value=28500.0,
+                        previous_value=28400.0,
+                        change_value=100.0,
+                        display_current_value="28 500.00 %",
+                        display_previous_value="28 400.00 %",
+                        display_change_value="100.00 %",
+                    ),
+                    _EconomicContextModeValues(
+                        mode=IndicatorDisplayModeChoices.CONTR_YOY,
+                        is_default=False,
+                        current_value=28500.0,
+                        previous_value=28400.0,
+                        change_value=100.0,
+                        display_current_value="28 500.00 %",
+                        display_previous_value="28 400.00 %",
+                        display_change_value="100.00 %",
+                    ),
+                    _EconomicContextModeValues(
+                        mode=IndicatorDisplayModeChoices.YTD_REL_QOQ,
+                        is_default=False,
+                        current_value=28500.0,
+                        previous_value=28400.0,
+                        change_value=100.0,
+                        display_current_value="28 500.00 %",
+                        display_previous_value="28 400.00 %",
+                        display_change_value="100.00 %",
+                    ),
+                    _EconomicContextModeValues(
+                        mode=IndicatorDisplayModeChoices.YTD_REL_YOY,
+                        is_default=False,
+                        current_value=28500.0,
+                        previous_value=28400.0,
+                        change_value=100.0,
+                        display_current_value="28 500.00 %",
+                        display_previous_value="28 400.00 %",
+                        display_change_value="100.00 %",
+                    ),
+                    _EconomicContextModeValues(
+                        mode=IndicatorDisplayModeChoices.YTD_CONTR_QOQ,
+                        is_default=False,
+                        current_value=28500.0,
+                        previous_value=28400.0,
+                        change_value=100.0,
+                        display_current_value="28 500.00 %",
+                        display_previous_value="28 400.00 %",
+                        display_change_value="100.00 %",
+                    ),
+                    _EconomicContextModeValues(
+                        mode=IndicatorDisplayModeChoices.YTD_CONTR_YOY,
+                        is_default=False,
+                        current_value=28500.0,
+                        previous_value=28400.0,
+                        change_value=100.0,
+                        display_current_value="28 500.00 %",
+                        display_previous_value="28 400.00 %",
+                        display_change_value="100.00 %",
+                    ),
+                ],
+                comment=None,
+                publication_date="2025-12-16T07:30:00+00:00",
+            )
+        ]
+
 
 class TestCentralBankContext(TestCase):
     """Tests for central-bank LLM context including decision-day rates."""
@@ -596,3 +872,363 @@ class TestCentralBankContext(TestCase):
                 ],
             ),
         ]
+
+
+class TestAuctionContext(TestCase):
+    """Tests for bond-auction LLM context strength assessments."""
+
+    def test_build_auction_context_flags_weak_cover_and_wide_tail(self) -> None:
+        """
+        GIVEN a completed FR auction with weak bid-to-cover and wide tail vs priors
+        WHEN building auction context
+        THEN demand_assessment is weak
+        """
+        as_of: date = date(year=2026, month=3, day=10)
+        for offset in range(1, 11):
+            BondAuctionModel.objects.create(
+                location=LocationChoices.FR.value,
+                auction_date=as_of - timedelta(days=offset * 30),
+                maturity_date=as_of + timedelta(days=3650),
+                security_identifier=f"FR-PRIOR-{offset}",
+                announced_tenor_label="10-Year",
+                tenor_bucket=BondAuctionTenorBucketChoices.TEN_YEAR.value,
+                bond_type=BondAuctionBondTypeChoices.BOND.value,
+                status=BondAuctionStatusChoices.COMPLETED.value,
+                bid_to_cover=2.0,
+                yield_tail_bps=1.0,
+            )
+        BondAuctionModel.objects.create(
+            location=LocationChoices.FR.value,
+            auction_date=as_of,
+            maturity_date=as_of + timedelta(days=3650),
+            security_identifier="FR-TODAY",
+            announced_tenor_label="10-Year",
+            tenor_bucket=BondAuctionTenorBucketChoices.TEN_YEAR.value,
+            bond_type=BondAuctionBondTypeChoices.BOND.value,
+            status=BondAuctionStatusChoices.COMPLETED.value,
+            bid_to_cover=1.5,
+            yield_tail_bps=1.5,
+        )
+
+        result: list[AuctionContextEntry] = build_auction_context(as_of=as_of)
+        assert result == [
+            AuctionContextEntry(
+                location=LocationChoices.FR.value,
+                auction_date="2026-03-10",
+                tenor_bucket=BondAuctionTenorBucketChoices.TEN_YEAR.value,
+                announced_tenor_label="10-Year",
+                security_identifier="FR-TODAY",
+                bid_to_cover=1.5,
+                bid_to_cover_avg_prior=2.0,
+                bid_to_cover_vs_avg_pct=-25.0,
+                bid_to_cover_assessment="weak",
+                spread_metric="yield_tail_bps",
+                spread_bps=1.5,
+                spread_avg_prior_bps=1.0,
+                spread_vs_avg_pct=50.0,
+                spread_assessment="weak",
+                demand_assessment="weak",
+            )
+        ]
+
+
+class TestEarningsContext(TestCase):
+    """Tests for earnings LLM context surprise and weight."""
+
+    def test_build_earnings_context_uses_current_announcement_after_roll(self) -> None:
+        """
+        GIVEN a rolled watchlist entry with current_announcement on as_of and a beat
+        WHEN building earnings context
+        THEN surprise_assessment is beat and weight is included
+        """
+        as_of: date = date(year=2026, month=10, day=30)
+        EarningsWatchlistModel.objects.create(
+            company="Apple",
+            ticker="AAPL",
+            equity_index=EquityIndexChoices.SPX.value,
+            weight_pct=7.5,
+            upcoming_announcement_datetime=datetime(
+                year=2027, month=1, day=28, hour=21, minute=0, tzinfo=UTC
+            ),
+            upcoming_eps_expected=3.05,
+            current_announcement_datetime=datetime(
+                year=2026, month=10, day=30, hour=20, minute=30, tzinfo=UTC
+            ),
+            current_reporting_period_end=date(year=2026, month=9, day=30),
+            current_eps=2.10,
+            current_eps_expected=1.98,
+            current_revenue=114_000_000_000.0,
+            current_revenue_expected=110_000_000_000.0,
+        )
+
+        result: list[EarningsContextEntry] = build_earnings_context(as_of=as_of)
+        assert result == [
+            EarningsContextEntry(
+                company="Apple",
+                ticker="AAPL",
+                location="US",
+                equity_index=EquityIndexChoices.SPX.value,
+                weight_pct=7.5,
+                announcement_datetime="2026-10-30T20:30:00+00:00",
+                eps_actual=2.10,
+                eps_expected=1.98,
+                eps_surprise=0.12,
+                revenue_actual=114_000_000_000.0,
+                revenue_expected=110_000_000_000.0,
+                surprise_assessment="beat",
+                equity_day_return_pct=None,
+            )
+        ]
+
+
+class TestSectorContext(TestCase):
+    """Tests for sector LLM context with top equities."""
+
+    def test_build_sector_context_aggregates_subsectors_and_top_equities(self) -> None:
+        """
+        GIVEN two SPX subsector moves under one sector
+        WHEN building sector context
+        THEN the sector aggregates and keeps the top equity by contribution
+        """
+        as_of: date = date(year=2026, month=3, day=10)
+        IndexSubsectorDailyMoveModel.objects.create(
+            date=as_of,
+            equity_index=EquityIndexChoices.SPX.value,
+            sector="Information Technology",
+            subsector="Semiconductors",
+            weight=8.0,
+            daily_return=2.0,
+            contribution=0.16,
+            top_movers=[
+                {
+                    "company": "Nvidia",
+                    "ticker": "NVDA",
+                    "weight": 5.0,
+                    "daily_return": 3.0,
+                    "contribution": 0.15,
+                }
+            ],
+        )
+        IndexSubsectorDailyMoveModel.objects.create(
+            date=as_of,
+            equity_index=EquityIndexChoices.SPX.value,
+            sector="Information Technology",
+            subsector="Software",
+            weight=4.0,
+            daily_return=-1.0,
+            contribution=-0.04,
+            top_movers=[
+                {
+                    "company": "Microsoft",
+                    "ticker": "MSFT",
+                    "weight": 4.0,
+                    "daily_return": -1.0,
+                    "contribution": -0.04,
+                }
+            ],
+        )
+
+        result: list[SectorContextEntry] = build_sector_context(as_of=as_of)
+        assert result == [
+            SectorContextEntry(
+                location=LocationChoices.US.value,
+                equity_index=EquityIndexChoices.SPX.value,
+                sector="Information Technology",
+                weight=12.0,
+                daily_return=1.0,
+                contribution=0.12,
+                top_equities=[
+                    SectorTopEquityEntry(
+                        company="Nvidia",
+                        ticker="NVDA",
+                        weight=5.0,
+                        daily_return=3.0,
+                        contribution=0.15,
+                    ),
+                    SectorTopEquityEntry(
+                        company="Microsoft",
+                        ticker="MSFT",
+                        weight=4.0,
+                        daily_return=-1.0,
+                        contribution=-0.04,
+                    ),
+                ],
+            )
+        ]
+
+
+class TestUpcomingCalendarContext(TestCase):
+    """Tests for forward calendar and holiday / weekend positioning notes."""
+
+    def test_build_upcoming_calendar_flags_friday_and_thanksgiving_break(
+        self,
+    ) -> None:
+        """
+        GIVEN a Friday session with US Thanksgiving the following Thursday
+        WHEN building upcoming calendar context
+        THEN weekend note and a Thanksgiving closure stretch are present
+        """
+        as_of: date = date(year=2025, month=11, day=21)  # Friday
+        thanksgiving: date = date(year=2025, month=11, day=27)
+        HolidayModel.objects.create(
+            date=thanksgiving,
+            name="Thanksgiving Day",
+            location=LocationChoices.US.value,
+        )
+
+        result: UpcomingCalendarContext = build_upcoming_calendar_context(as_of=as_of)
+        assert result == UpcomingCalendarContext(
+            as_of="2025-11-21",
+            window_start="2025-11-22",
+            window_end="2025-11-28",
+            lookahead_days=7,
+            weekday="Friday",
+            is_friday=True,
+            days_until_weekend=0,
+            events=[
+                UpcomingEventContextEntry(
+                    date="2025-11-27",
+                    time_str="Holiday",
+                    name="Thanksgiving Day",
+                    location="United States",
+                    event_type="holiday",
+                    period="",
+                    is_holiday=True,
+                )
+            ],
+            holiday_closure_stretches=[
+                HolidayClosureStretch(
+                    location="United States",
+                    start_date="2025-11-27",
+                    end_date="2025-11-27",
+                    closed_calendar_days=1,
+                    holiday_names=["Thanksgiving Day"],
+                    precedes_reporting_session=False,
+                )
+            ],
+            positioning_notes=[
+                "Reporting session is Friday; weekend positioning can dampen risk "
+                "appetite into the close.",
+                "United States markets close for Thanksgiving Day (1 calendar days, "
+                "from 2025-11-27 through 2025-11-27); sessions before the break can "
+                "see position adjustment / de-risking.",
+            ],
+        )
+
+    def test_build_upcoming_calendar_includes_cb_decision_anticipation_note(
+        self,
+    ) -> None:
+        """
+        GIVEN an FOMC decision within the next 7 days
+        WHEN building upcoming calendar context
+        THEN positioning_notes mention the policy decision ahead
+        """
+        as_of: date = date(year=2025, month=12, day=10)
+        CentralBankMeetingModel.objects.create(
+            central_bank=CentralBankChoices.FRB,
+            date=datetime(
+                year=2025, month=12, day=17, hour=19, minute=0, second=0, tzinfo=UTC
+            ),
+        )
+
+        result: UpcomingCalendarContext = build_upcoming_calendar_context(as_of=as_of)
+        assert result == UpcomingCalendarContext(
+            as_of="2025-12-10",
+            window_start="2025-12-11",
+            window_end="2025-12-17",
+            lookahead_days=7,
+            weekday="Wednesday",
+            is_friday=False,
+            days_until_weekend=2,
+            events=[
+                UpcomingEventContextEntry(
+                    date="2025-12-17",
+                    time_str="20:00",
+                    name="Federal Reserve (FRB) Rates Decision",
+                    location="United States",
+                    event_type="economic",
+                    period="",
+                    is_holiday=False,
+                )
+            ],
+            holiday_closure_stretches=[],
+            positioning_notes=[
+                "Major policy decisions ahead (2025-12-17 Federal Reserve (FRB) "
+                "Rates Decision); markets often quiet or adjust positioning in the "
+                "sessions before."
+            ],
+        )
+
+
+class TestMarketTechnicalContext(TestCase):
+    """Tests for equity-index market technical LLM context."""
+
+    def test_build_market_technical_context_flags_multi_day_bullish_run(self) -> None:
+        """
+        GIVEN an equity index with four consecutive up sessions
+        WHEN building market technical context
+        THEN a bullish entry with streak_sessions=4 is returned
+        """
+        as_of: date = date(year=2026, month=3, day=10)
+        asset: AssetModel = AssetModel.objects.create(
+            short_name="SPX",
+            full_name="S&P 500",
+            asset_id=9101,
+            asset_class=AssetClassChoices.STOCKS,
+            asset_type=AssetTypeChoices.EQUITY_INDEX,
+            ticker="^GSPC",
+            source=PriceSourceChoices.YAHOO,
+        )
+        # Newest-first path: 100 → 101 → 102 → 103 → 104 over five closes = 4 up days.
+        for offset, price in (
+            (4, 100.0),
+            (3, 101.0),
+            (2, 102.0),
+            (1, 103.0),
+            (0, 104.0),
+        ):
+            MarketPriceModel.objects.create(
+                asset=asset,
+                date=as_of - timedelta(days=offset),
+                price=price,
+            )
+
+        result: list[MarketTechnicalContextEntry] = build_market_technical_context(
+            as_of=as_of
+        )
+        assert result == [
+            MarketTechnicalContextEntry(
+                short_name="SPX",
+                ticker="^GSPC",
+                direction="bullish",
+                streak_sessions=4,
+                streak_return_pct=4.0,
+                as_of_date="2026-03-10",
+                streak_start_date="2026-03-06",
+            )
+        ]
+
+    def test_build_market_technical_context_ignores_short_runs(self) -> None:
+        """
+        GIVEN an equity index with only two consecutive up sessions
+        WHEN building market technical context
+        THEN no technical entry is returned
+        """
+        as_of: date = date(year=2026, month=3, day=10)
+        asset: AssetModel = AssetModel.objects.create(
+            short_name="CAC",
+            full_name="CAC 40",
+            asset_id=9102,
+            asset_class=AssetClassChoices.STOCKS,
+            asset_type=AssetTypeChoices.EQUITY_INDEX,
+            ticker="^FCHI",
+            source=PriceSourceChoices.YAHOO,
+        )
+        for offset, price in ((2, 100.0), (1, 101.0), (0, 102.0)):
+            MarketPriceModel.objects.create(
+                asset=asset,
+                date=as_of - timedelta(days=offset),
+                price=price,
+            )
+
+        assert build_market_technical_context(as_of=as_of) == []

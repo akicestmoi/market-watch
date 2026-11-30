@@ -20,18 +20,29 @@ from market_analysis.models import ArticleRegionChoices, DailyRecapModel
 from market_analysis.services.article_extraction import ArticleExtractionResult
 
 from .article_analysis import AnalyzedArticle, ArticleAnalysisFailure
+from .auction_context import AuctionContextEntry, build_auction_context
 from .central_bank_context import (
     CentralBankContextEntry,
     ProbabilityMatrixShiftContextEntry,
     build_central_bank_context,
     build_probability_matrix_shift_context,
 )
+from .earnings_context import EarningsContextEntry, build_earnings_context
 from .economic_context import EconomicContextEntry, build_economic_context
 from .market_context import (
     FxHeatmapContext,
     MarketContextEntry,
     build_market_context,
     get_fx_heatmap_context,
+)
+from .market_technical_context import (
+    MarketTechnicalContextEntry,
+    build_market_technical_context,
+)
+from .sector_context import SectorContextEntry, build_sector_context
+from .upcoming_calendar_context import (
+    UpcomingCalendarContext,
+    build_upcoming_calendar_context,
 )
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -93,6 +104,11 @@ class _DailyRecapLlmContext(TypedDict):
     central_bank_context: list[CentralBankContextEntry]
     fx_heatmap_context: FxHeatmapContext
     probability_matrix_shift_context: list[ProbabilityMatrixShiftContextEntry]
+    auction_context: list[AuctionContextEntry]
+    earnings_context: list[EarningsContextEntry]
+    sector_context: list[SectorContextEntry]
+    upcoming_calendar_context: UpcomingCalendarContext
+    market_technical_context: list[MarketTechnicalContextEntry]
 
 
 def _gather_daily_recap_llm_context(reporting_date: date) -> _DailyRecapLlmContext:
@@ -110,16 +126,38 @@ def _gather_daily_recap_llm_context(reporting_date: date) -> _DailyRecapLlmConte
     probability_matrix_shift_context: list[ProbabilityMatrixShiftContextEntry] = (
         build_probability_matrix_shift_context(as_of=reporting_date)
     )
+    auction_context: list[AuctionContextEntry] = build_auction_context(
+        as_of=reporting_date
+    )
+    earnings_context: list[EarningsContextEntry] = build_earnings_context(
+        as_of=reporting_date
+    )
+    sector_context: list[SectorContextEntry] = build_sector_context(
+        as_of=reporting_date
+    )
+    upcoming_calendar_context: UpcomingCalendarContext = (
+        build_upcoming_calendar_context(as_of=reporting_date)
+    )
+    market_technical_context: list[MarketTechnicalContextEntry] = (
+        build_market_technical_context(as_of=reporting_date)
+    )
     logger.info(
         "Daily recap context ready for %s "
         "(market_entries=%s, economic_entries=%s, central_bank_entries=%s, "
-        "fx_heatmap_currencies=%s, probability_matrix_banks=%s)",
+        "fx_heatmap_currencies=%s, probability_matrix_banks=%s, "
+        "auction_entries=%s, earnings_entries=%s, sector_entries=%s, "
+        "upcoming_events=%s, market_technical_entries=%s)",
         reporting_date.isoformat(),
         len(market_context),
         len(economic_context),
         len(central_bank_context),
         len(fx_heatmap_context["currency_strength"]),
         len(probability_matrix_shift_context),
+        len(auction_context),
+        len(earnings_context),
+        len(sector_context),
+        len(upcoming_calendar_context["events"]),
+        len(market_technical_context),
     )
     return _DailyRecapLlmContext(
         market_context=market_context,
@@ -127,6 +165,11 @@ def _gather_daily_recap_llm_context(reporting_date: date) -> _DailyRecapLlmConte
         central_bank_context=central_bank_context,
         fx_heatmap_context=fx_heatmap_context,
         probability_matrix_shift_context=probability_matrix_shift_context,
+        auction_context=auction_context,
+        earnings_context=earnings_context,
+        sector_context=sector_context,
+        upcoming_calendar_context=upcoming_calendar_context,
+        market_technical_context=market_technical_context,
     )
 
 
@@ -151,27 +194,19 @@ def _list_recap_source_urls(analyses: list[AnalyzedArticle]) -> list[RecapSource
     ]
 
 
-def _build_daily_recap_generation_prompt(
-    reporting_date: date,
-    analyses: list[AnalyzedArticle],
-    pipeline_issues: _PipelineIssues,
+def _format_daily_recap_market_prompt_sections(
     llm_context: _DailyRecapLlmContext,
 ) -> str:
-    """Assemble the daily recap LLM prompt from authoritative DB context."""
-    market_context: list[MarketContextEntry] = llm_context["market_context"]
-    economic_context: list[EconomicContextEntry] = llm_context["economic_context"]
-    central_bank_context: list[CentralBankContextEntry] = llm_context[
-        "central_bank_context"
-    ]
-    fx_heatmap_context: FxHeatmapContext = llm_context["fx_heatmap_context"]
-    probability_matrix_shift_context: list[ProbabilityMatrixShiftContextEntry] = (
-        llm_context["probability_matrix_shift_context"]
-    )
+    """Format market, technical, economic, and central-bank prompt sections."""
     return (
-        f"Reporting date (T-1 session): {reporting_date.isoformat()}\n\n"
-        f"{format_skills_as_prompt_block()}\n\n"
         "Verified market prices from the database (authoritative):\n"
-        f"{json.dumps(obj=market_context, ensure_ascii=False)}\n\n"
+        f"{json.dumps(obj=llm_context['market_context'], ensure_ascii=False)}\n\n"
+        "Equity-index directional streaks (authoritative — consecutive same-sign "
+        "DoD sessions ending on the reporting date; length >= 3 only. A multi-day "
+        "bullish or bearish run can make position adjustment / partial "
+        "retracement a plausible contributor if the session reverses; use "
+        "probabilistically per skill §3c, never as an inevitable forecast):\n"
+        f"{json.dumps(obj=llm_context['market_technical_context'], ensure_ascii=False)}\n\n"
         "Economic indicators from the database (authoritative). Each indicator "
         "includes values_by_mode for Raw, MoM, QoQ, QoQy, "
         "and YoY. The indicator's main mode is "
@@ -180,23 +215,67 @@ def _build_daily_recap_generation_prompt(
         "Use that main mode when stating the DB value unless the article "
         "clearly uses another convention — then match that mode before "
         "comparing:\n"
-        f"{json.dumps(obj=economic_context, ensure_ascii=False)}\n\n"
+        f"{json.dumps(obj=llm_context['economic_context'], ensure_ascii=False)}\n\n"
         "Central bank context from the database / Central Banks page "
         "(authoritative — figures: effective rates, CB macro values, next "
         "meeting; on a decision day, is_decision_day=true and decision_rates "
         "holds that day's key rates with previous/change — use those "
         "to state the decision and compare vs prior pricing; otherwise use "
         "figures only when they materially help the policy outlook):\n"
-        f"{json.dumps(obj=central_bank_context, ensure_ascii=False)}\n\n"
+        f"{json.dumps(obj=llm_context['central_bank_context'], ensure_ascii=False)}"
+    )
+
+
+def _format_daily_recap_session_prompt_sections(
+    llm_context: _DailyRecapLlmContext,
+) -> str:
+    """Format FX, probability, auction, earnings, and sector prompt sections."""
+    return (
         "FX heatmap DoD % changes and per-currency RMS move magnitude "
         "(quadratic mean of pairwise % changes; always >= 0 — use pairwise "
         "cells for direction; use only when FX strength/weakness helps "
         "explain the session):\n"
-        f"{json.dumps(obj=fx_heatmap_context, ensure_ascii=False)}\n\n"
+        f"{json.dumps(obj=llm_context['fx_heatmap_context'], ensure_ascii=False)}\n\n"
         "Central-bank probability matrices and DoD probability shifts "
         "(what the market is pricing — use only when policy-path repricing "
         "helps explain the session):\n"
-        f"{json.dumps(obj=probability_matrix_shift_context, ensure_ascii=False)}\n\n"
+        f"{json.dumps(obj=llm_context['probability_matrix_shift_context'], ensure_ascii=False)}\n\n"
+        "Bond auction results on the reporting date (authoritative — bid-to-cover "
+        "and spread vs the prior 10 completed auctions for the same tenor; "
+        "strong demand can support lower yields at that point, weak demand the "
+        "opposite; on auction day the tenor may soften from increased supply "
+        "even before the result — use only when auctions help explain the "
+        "curve):\n"
+        f"{json.dumps(obj=llm_context['auction_context'], ensure_ascii=False)}\n\n"
+        "Earnings announcements on the reporting date (authoritative — EPS "
+        "actual vs expected, surprise_assessment, index weight_pct, and "
+        "equity_day_return_pct when known; heavier weight means larger "
+        "potential index impact; use only when earnings help explain equity "
+        "moves):\n"
+        f"{json.dumps(obj=llm_context['earnings_context'], ensure_ascii=False)}\n\n"
+        "Sector analysis on the reporting date (authoritative — sector weight, "
+        "daily_return, contribution, and top_equities with their moves; use to "
+        "cross-check article sector claims):\n"
+        f"{json.dumps(obj=llm_context['sector_context'], ensure_ascii=False)}"
+    )
+
+
+def _format_daily_recap_closing_prompt_sections(
+    *,
+    upcoming_calendar_context: UpcomingCalendarContext,
+    analyses: list[AnalyzedArticle],
+    pipeline_issues: _PipelineIssues,
+) -> str:
+    """Format upcoming calendar, analyses, pipeline issues, and output instructions."""
+    return (
+        "Upcoming calendar for the next 7 days after the reporting date "
+        "(authoritative — economic releases, CB decisions, earnings, auctions, "
+        "and holidays; markets often anticipate. positioning_notes and "
+        "holiday_closure_stretches flag weekend / long-holiday de-risking "
+        "windows such as Thanksgiving, Christmas, Golden Week, or summer "
+        "breaks — use probabilistically per skill §3c when timing fits; do "
+        "not invent catalysts not listed):\n"
+        f"{json.dumps(obj=upcoming_calendar_context, ensure_ascii=False)}\n\n"
         "In-memory analyzed news for this run:\n"
         # Cap prompt size; the first 40 analyses are the newest ones in this run.
         f"{json.dumps(obj=analyses[:40], ensure_ascii=False)}\n\n"
@@ -209,6 +288,28 @@ def _build_daily_recap_generation_prompt(
         "unresolved DB-vs-article discrepancies under Uncertainties in the "
         "relevant zone (or additional_summary); omit Uncertainties when a "
         "zone has none material."
+    )
+
+
+def _build_daily_recap_generation_prompt(
+    reporting_date: date,
+    analyses: list[AnalyzedArticle],
+    pipeline_issues: _PipelineIssues,
+    llm_context: _DailyRecapLlmContext,
+) -> str:
+    """Assemble the daily recap LLM prompt from authoritative DB context."""
+    return (
+        f"Reporting date (T-1 session): {reporting_date.isoformat()}\n\n"
+        f"{format_skills_as_prompt_block()}\n\n"
+        f"{_format_daily_recap_market_prompt_sections(llm_context=llm_context)}\n\n"
+        f"{_format_daily_recap_session_prompt_sections(llm_context=llm_context)}\n\n"
+        f"{
+            _format_daily_recap_closing_prompt_sections(
+                upcoming_calendar_context=llm_context['upcoming_calendar_context'],
+                analyses=analyses,
+                pipeline_issues=pipeline_issues,
+            )
+        }"
     )
 
 

@@ -1,14 +1,14 @@
 """Ingest closing prices from external market data sources."""
 
 import logging
+from collections import defaultdict
 from datetime import date, timedelta
-from typing import Literal, Protocol, TypedDict
+from typing import Literal, NamedTuple, Protocol, TypedDict
 
 import core.services.orm as core_services
 from core.services.calendar import get_market_watch_as_of_date
-from core.services.concurrency import map_concurrently
+from core.services.concurrency import get_scraper_max_workers, map_concurrently
 from market_overview.models.common import LocationChoices
-from market_overview.models.holidays import HolidayModel
 from market_overview.models.market_prices import (
     AssetModel,
     MarketPriceModel,
@@ -16,6 +16,7 @@ from market_overview.models.market_prices import (
     PriceUpdateLogModel,
     SpecialComment,
 )
+from market_overview.services import holidays
 from market_overview.services.scrapers.bb_jgb import get_jgb_yield_from_bb
 from market_overview.services.scrapers.boj_mutan import get_mutan_rate_from_boj
 from market_overview.services.scrapers.bundesbank import get_bund_yield_from_bundesbank
@@ -70,7 +71,7 @@ class MarketData(TypedDict):
 
 def _is_holiday_at_location(target_date: date, location: LocationChoices) -> bool:
     """Check if target date is a holiday at a given location."""
-    return HolidayModel.objects.filter(date=target_date, location=location).exists()
+    return holidays.is_holiday_at_location(target_date=target_date, location=location)
 
 
 def _get_market_data(
@@ -115,15 +116,46 @@ def _get_market_data(
     )
 
 
+class _AssetDateScrapeRequest(NamedTuple):
+    """One asset + target date to scrape."""
+
+    asset: AssetModel
+    target_date: date
+
+
+def _scrape_asset_date_request(request: _AssetDateScrapeRequest) -> MarketData:
+    """Scrape one asset on one date (thread-pool worker entrypoint)."""
+    logger.info(
+        "Scraping asset: %s for date: %s",
+        request.asset.short_name,
+        request.target_date.isoformat(),
+    )
+    return _get_market_data(asset=request.asset, target_date=request.target_date)
+
+
+def _list_weekday_dates(start_date: date, end_date: date) -> list[date]:
+    """Return inclusive Mon–Fri dates from 'start_date' through 'end_date'."""
+    return [
+        start_date + timedelta(days=offset)
+        for offset in range((end_date - start_date).days + 1)
+        if (start_date + timedelta(days=offset)).weekday() < 5
+    ]
+
+
 def get_market_data(target_date: date) -> list[MarketData]:
     """Get market data for every asset, scraping sources in parallel."""
     assets: list[AssetModel] = list(AssetModel.objects.all())
-
-    def _scrape_asset(asset: AssetModel) -> MarketData:
-        logger.info(msg=f"Scraping asset: {asset.short_name}")
-        return _get_market_data(asset=asset, target_date=target_date)
-
-    return map_concurrently(function=_scrape_asset, items=assets)
+    logger.info(
+        "Scraping %s assets for %s with up to %s workers",
+        len(assets),
+        target_date.isoformat(),
+        get_scraper_max_workers(),
+    )
+    scrape_requests: list[_AssetDateScrapeRequest] = [
+        _AssetDateScrapeRequest(asset=asset, target_date=target_date)
+        for asset in assets
+    ]
+    return map_concurrently(function=_scrape_asset_date_request, items=scrape_requests)
 
 
 class IngestionNotUpdatedResult(TypedDict):
@@ -183,50 +215,119 @@ class BatchPriceIngestionResult(TypedDict):
     asset_not_updated_holiday: list[str]
 
 
-def _get_specific_asset_market_data(
+class _BatchPriceScrapeJob(NamedTuple):
+    """One flattened asset/date scrape, or a missing-asset error marker."""
+
+    short_name: str
+    asset: AssetModel | None
+    target_date: date | None
+    error: str | None
+
+
+class _BatchPriceScrapeRow(NamedTuple):
+    """Result of one flattened batch scrape job."""
+
+    short_name: str
+    market_data: MarketData | None
+    error: str | None
+
+
+def _list_batch_price_scrape_jobs(
+    batch_ingestion_items: list[BatchPriceIngestionItem],
+) -> list[_BatchPriceScrapeJob]:
+    """Flatten batch items into one scrape job per weekday (or an error marker)."""
+    scrape_jobs: list[_BatchPriceScrapeJob] = []
+    for item in batch_ingestion_items:
+        short_name: str = item["short_name"]
+        asset: AssetModel | None = AssetModel.objects.filter(
+            short_name=short_name
+        ).first()
+        if asset is None:
+            scrape_jobs.append(
+                _BatchPriceScrapeJob(
+                    short_name=short_name,
+                    asset=None,
+                    target_date=None,
+                    error=f"Asset: {short_name} does not exist in database.",
+                )
+            )
+            continue
+        end_date_or_none: date | None = item.get("end_date")
+        target_end_date: date = (
+            end_date_or_none
+            if end_date_or_none is not None
+            else get_market_watch_as_of_date()
+        )
+        weekday_dates: list[date] = _list_weekday_dates(
+            start_date=item["start_date"], end_date=target_end_date
+        )
+        if not weekday_dates:
+            # Keep a success marker so empty ranges still return a result entry.
+            scrape_jobs.append(
+                _BatchPriceScrapeJob(
+                    short_name=short_name,
+                    asset=asset,
+                    target_date=None,
+                    error=None,
+                )
+            )
+            continue
+        for target_date in weekday_dates:
+            scrape_jobs.append(
+                _BatchPriceScrapeJob(
+                    short_name=short_name,
+                    asset=asset,
+                    target_date=target_date,
+                    error=None,
+                )
+            )
+    return scrape_jobs
+
+
+def _run_batch_price_scrape_job(job: _BatchPriceScrapeJob) -> _BatchPriceScrapeRow:
+    """Run one flattened batch scrape job in a worker thread."""
+    if job.error is not None:
+        return _BatchPriceScrapeRow(
+            short_name=job.short_name, market_data=None, error=job.error
+        )
+    if job.asset is None or job.target_date is None:
+        return _BatchPriceScrapeRow(
+            short_name=job.short_name, market_data=None, error=None
+        )
+    return _BatchPriceScrapeRow(
+        short_name=job.short_name,
+        market_data=_scrape_asset_date_request(
+            request=_AssetDateScrapeRequest(
+                asset=job.asset, target_date=job.target_date
+            )
+        ),
+        error=None,
+    )
+
+
+def _build_batch_price_ingestion_result(
     short_name: str,
-    start_date: date,
-    end_date: date,
-) -> list[MarketData]:
-    """Get specific asset market data."""
-    asset: AssetModel = AssetModel.objects.get(short_name=short_name)
-    delta_days: int = (end_date - start_date).days
-    date_range: list[date] = [
-        start_date + timedelta(days=i)
-        for i in range(delta_days + 1)
-        if (start_date + timedelta(days=i)).weekday() < 5
-    ]
-
-    def _scrape_date(target_date: date) -> MarketData:
-        logger.info(msg=f"Scraping asset: {asset.short_name} for date: {target_date}")
-        return _get_market_data(asset=asset, target_date=target_date)
-
-    return map_concurrently(function=_scrape_date, items=date_range)
-
-
-def _ingest_specific_asset_market_prices(
-    short_name: str,
-    start_date: date,
-    end_date: date | None = None,
+    scrape_rows: list[_BatchPriceScrapeRow],
 ) -> BatchPriceIngestionResult:
-    """Ingest market prices for a specific asset over a date range."""
-    target_end_date: date = end_date if end_date else get_market_watch_as_of_date()
-    if not AssetModel.objects.filter(short_name=short_name).exists():
+    """Upsert scraped rows for one asset and build the batch result payload."""
+    error_row: _BatchPriceScrapeRow | None = next(
+        (row for row in scrape_rows if row.error is not None),
+        None,
+    )
+    if error_row is not None:
         return BatchPriceIngestionResult(
             short_name=short_name,
             status="error",
-            error=f"Asset: {short_name} does not exist in database.",
+            error=error_row.error,
             asset_not_updated=[],
             asset_not_updated_holiday=[],
         )
-
-    market_data: list[MarketData] = _get_specific_asset_market_data(
-        short_name=short_name, start_date=start_date, end_date=target_end_date
-    )
+    market_data: list[MarketData] = [
+        row.market_data for row in scrape_rows if row.market_data is not None
+    ]
     ingestion_result: IngestionNotUpdatedResult = ingest_market_data(
         market_data=market_data
     )
-
     return BatchPriceIngestionResult(
         short_name=short_name,
         status="success",
@@ -239,14 +340,27 @@ def _ingest_specific_asset_market_prices(
 def batch_ingest_specific_asset_market_prices(
     batch_ingestion_items: list[BatchPriceIngestionItem],
 ) -> list[BatchPriceIngestionResult]:
-    """Batch ingest market prices for multiple assets."""
-    results: list[BatchPriceIngestionResult] = []
-    for item in batch_ingestion_items:
-        result: BatchPriceIngestionResult = _ingest_specific_asset_market_prices(
+    """Batch ingest market prices for multiple assets, scraping in parallel."""
+    scrape_jobs: list[_BatchPriceScrapeJob] = _list_batch_price_scrape_jobs(
+        batch_ingestion_items=batch_ingestion_items
+    )
+    logger.info(
+        "Batch price scrape: %s jobs across %s assets with up to %s workers",
+        len(scrape_jobs),
+        len(batch_ingestion_items),
+        get_scraper_max_workers(),
+    )
+    scrape_rows: list[_BatchPriceScrapeRow] = map_concurrently(
+        function=_run_batch_price_scrape_job, items=scrape_jobs
+    )
+    # Usage of dict: short_name -> scrape rows for that asset, in job order.
+    rows_by_short_name: dict[str, list[_BatchPriceScrapeRow]] = defaultdict(list)
+    for row in scrape_rows:
+        rows_by_short_name[row.short_name].append(row)
+    return [
+        _build_batch_price_ingestion_result(
             short_name=item["short_name"],
-            start_date=item["start_date"],
-            end_date=item.get("end_date"),
+            scrape_rows=rows_by_short_name[item["short_name"]],
         )
-        results.append(result)
-
-    return results
+        for item in batch_ingestion_items
+    ]

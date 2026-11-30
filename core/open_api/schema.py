@@ -39,6 +39,7 @@ class ApiTags(StrEnum):
     MARKET_ANALYSIS = "Market Analysis"
     SECTOR_ANALYSIS = "Sector Analysis"
     BOND_AUCTIONS = "Bond Auctions"
+    MANAGEMENT = "Management"
 
 
 # Stock OpenAPI example messages for known client-error status codes.

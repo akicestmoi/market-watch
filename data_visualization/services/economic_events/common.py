@@ -6,8 +6,8 @@ from typing import NotRequired, TypedDict
 
 from core.services.calendar import convert_to_display_timezone
 from data_visualization.services.config import (
+    ECONOMIC_EVENTS_CACHED_WEEKS,
     ECONOMIC_EVENTS_LOCATIONS,
-    MAX_UPCOMING_EVENT_WEEKS,
 )
 
 # Codes / label ranks for the Economic Events country allowlist (US → FR → JP → EU).
@@ -61,8 +61,13 @@ def get_lookback_start_in_utc(start_date: date) -> datetime:
 
 
 def get_window_end_for_upcoming_events(start_date: date) -> date:
-    """Inclusive Friday of the last week shown from 'start_date' (a Monday)."""
-    last_week_start: date = start_date + timedelta(weeks=MAX_UPCOMING_EVENT_WEEKS - 1)
+    """Return the inclusive Friday of the last cached week from 'start_date'.
+
+    'start_date' must be the Monday of the first week in the cached window.
+    """
+    last_week_start: date = start_date + timedelta(
+        weeks=ECONOMIC_EVENTS_CACHED_WEEKS - 1
+    )
     return last_week_start + timedelta(days=4)
 
 

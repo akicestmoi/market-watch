@@ -10,6 +10,7 @@ from market_overview.views.assets import (
 from market_overview.views.bond_auctions import (
     GetBondAuctionsView,
     IngestBondAuctionsView,
+    IngestHistoricalBondAuctionsView,
 )
 from market_overview.views.earnings import (
     GetEarningsWatchlistView,
@@ -31,6 +32,7 @@ from market_overview.views.market_prices import (
 from market_overview.views.sector_analysis import (
     GenerateBaseSingleNameCatalogView,
     GetSectorAnalysisView,
+    IngestHistoricalSectorAnalysisView,
     IngestSectorAnalysisView,
 )
 
@@ -66,10 +68,18 @@ urlpatterns: list[URLPattern] = [
         view=GenerateBaseSingleNameCatalogView.as_view(),
     ),
     path(route="sector-analysis/ingest", view=IngestSectorAnalysisView.as_view()),
+    path(
+        route="sector-analysis/ingest-historical",
+        view=IngestHistoricalSectorAnalysisView.as_view(),
+    ),
     path(route="sector-analysis", view=GetSectorAnalysisView.as_view()),
     path(route="earnings/ingest", view=IngestEarningsWatchlistView.as_view()),
     path(route="earnings/refresh", view=RefreshEarningsWatchlistView.as_view()),
     path(route="earnings", view=GetEarningsWatchlistView.as_view()),
     path(route="bond-auctions/ingest", view=IngestBondAuctionsView.as_view()),
+    path(
+        route="bond-auctions/ingest-historical",
+        view=IngestHistoricalBondAuctionsView.as_view(),
+    ),
     path(route="bond-auctions", view=GetBondAuctionsView.as_view()),
 ]

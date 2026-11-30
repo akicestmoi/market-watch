@@ -5,7 +5,6 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from django.test import TestCase
-from rest_framework.exceptions import NotFound
 
 from central_banks_overview.models import (
     CentralBankChoices,
@@ -96,7 +95,7 @@ class TestCentralBankInferenceServices(TestCase):
         WHEN getting effective rate
         THEN the correct rate is returned
         """
-        result: float = get_central_bank_effective_rate(
+        result: float | None = get_central_bank_effective_rate(
             central_bank=CentralBankChoices.FRB, target_date=self.test_date
         )
         assert result == 3.64
@@ -124,20 +123,34 @@ class TestCentralBankInferenceServices(TestCase):
         )
         assert result == 3.5
 
-    def test_get_central_bank_effective_rate_no_price_error(self) -> None:
+    def test_get_central_bank_effective_rate_missing_price_returns_none(self) -> None:
         """
         GIVEN no market price for central bank target rate on target date
         WHEN getting effective rate
-        THEN a NotFound error is raised
+        THEN None is returned so callers can fall back
         """
         MarketPriceModel.objects.all().delete()
-        with pytest.raises(NotFound) as exc_info:
+        assert (
             get_central_bank_effective_rate(
                 central_bank=CentralBankChoices.FRB, target_date=self.test_date
             )
-        assert exc_info.value.detail == (
-            "No MarketPriceModel found matching "
-            f"{{'date': {self.test_date!r}, 'asset__short_name': 'EFFR'}}"
+            is None
+        )
+
+    def test_get_central_bank_effective_rate_null_price_returns_none(self) -> None:
+        """
+        GIVEN a MarketPrice row with null price (holiday / T+1 lag)
+        WHEN getting effective rate
+        THEN None is returned so callers can fall back
+        """
+        MarketPriceModel.objects.filter(
+            date=self.test_date, asset__short_name="EFFR"
+        ).update(price=None)
+        assert (
+            get_central_bank_effective_rate(
+                central_bank=CentralBankChoices.FRB, target_date=self.test_date
+            )
+            is None
         )
 
     def test_get_fall_back_rate_no_prices_error(self) -> None:

@@ -30,6 +30,43 @@ body {
     flex-wrap: wrap;
 }
 
+.header-week {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.header-week-pager {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    background: rgba(224, 242, 254, 0.92);
+    border-radius: 0.5rem;
+    padding: 0.35rem 0.6rem;
+}
+
+.header-week-label {
+    font-weight: 600;
+    color: #0f172a;
+    white-space: nowrap;
+}
+
+.header-week-nav {
+    border: none;
+    background: transparent;
+    color: #1e3a8a;
+    font-size: 1.4rem;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 0.25rem;
+}
+
+.header-week-nav:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
 .header-form {
     display: flex;
     justify-content: flex-end;
@@ -243,6 +280,7 @@ body {
     font-size: 1.05rem;
     font-weight: 600;
     color: #0f172a;
+    white-space: pre-line;
 }
 
 .daily-recap-section {
@@ -875,6 +913,75 @@ table thead {
 
 .btn-cancel:hover {
     background: #cbd5e1;
+}
+
+.weekly-recap-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.5);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 10005;
+    backdrop-filter: blur(2px);
+    padding: 1rem;
+}
+
+.weekly-recap-overlay.active {
+    display: flex;
+}
+
+.weekly-recap-card {
+    background-color: #f8fafc;
+    border: 1px solid #93c5fd;
+    border-radius: 0.75rem;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.28);
+    width: min(860px, 96vw);
+    max-height: min(90vh, 900px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.weekly-recap-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1rem 1.25rem;
+    background: linear-gradient(180deg, #e0f2fe 0%, #fff 100%);
+    border-bottom: 1px solid #bae6fd;
+}
+
+.weekly-recap-header h2 {
+    margin: 0;
+    font-size: 1.15rem;
+    color: #0c4a6e;
+}
+
+.weekly-recap-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.weekly-recap-close {
+    background: transparent;
+    border: 0;
+    font-size: 1.5rem;
+    line-height: 1;
+    color: #64748b;
+    cursor: pointer;
+}
+
+.weekly-recap-body {
+    padding: 1rem 1.25rem 1.5rem;
+    overflow-y: auto;
+    background-color: #e8f4fc;
+}
+
+.weekly-recap-detail {
+    margin-top: 0.75rem;
 }
 
 

@@ -8,26 +8,36 @@
                     <button type="button"
                         class="upcoming-event-type-toggle active"
                         data-event-type="economic"
+                        data-label="Economic Data"
                         aria-pressed="true">
                         Economic Data
                     </button>
                     <button type="button"
                         class="upcoming-event-type-toggle active"
                         data-event-type="earnings"
+                        data-label="Earnings"
                         aria-pressed="true">
                         Earnings
                     </button>
                     <button type="button"
                         class="upcoming-event-type-toggle active"
                         data-event-type="auction"
+                        data-label="Bond Auctions"
                         aria-pressed="true">
                         Bond Auctions
+                    </button>
+                    <button type="button"
+                        class="upcoming-event-type-toggle active"
+                        data-event-type="holiday"
+                        data-label="Holiday"
+                        aria-pressed="true">
+                        Holiday
                     </button>
                 </div>
                 {% if upcoming_weeks|length > 2 %}
                 <div class="upcoming-week-pager" id="upcomingWeekPager">
                     <button type="button" class="upcoming-week-pager-btn" id="upcomingWeekPrev"
-                        aria-label="Previous two weeks" disabled>&lsaquo;</button>
+                        aria-label="Previous two weeks">&lsaquo;</button>
                     <span class="upcoming-week-pager-label" id="upcomingWeekPagerLabel"></span>
                     <button type="button" class="upcoming-week-pager-btn" id="upcomingWeekNext"
                         aria-label="Next two weeks">&rsaquo;</button>
@@ -35,11 +45,12 @@
                 {% endif %}
             </div>
         </div>
-        <div class="upcoming-releases-body" id="upcomingReleasesBody">
+        <div class="upcoming-releases-body" id="upcomingReleasesBody"
+            data-initial-page="{{ initial_week_pair_index }}">
             {% if upcoming_weeks %}
                 {% for week in upcoming_weeks %}
                     {% if forloop.counter0|divisibleby:2 %}
-                    <div class="upcoming-week-pair upcoming-weeks-columns"{% if not forloop.first %} hidden{% endif %}>
+                    <div class="upcoming-week-pair upcoming-weeks-columns" hidden>
                     {% endif %}
                     <div class="upcoming-week-column{% if week.is_current_week %} is-current-week{% endif %}"
                         data-week-start="{{ week.week_start }}">

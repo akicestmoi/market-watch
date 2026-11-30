@@ -8,7 +8,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.test import APITestCase
 
-from core.services.calendar import get_local_today, get_market_watch_as_of_date
+from core.services.calendar import get_local_today
 from market_overview.models.common import LocationChoices
 from market_overview.models.market_prices import (
     AssetClassChoices,
@@ -162,22 +162,28 @@ class TestMarketPricesIngestionViews(APITestCase):
         }
 
     @patch(
-        target="market_overview.services.price_ingestion._get_specific_asset_market_data"
+        target=(
+            "market_overview.views.market_prices.price_ingestion."
+            "batch_ingest_specific_asset_market_prices"
+        )
     )
-    @patch(target="market_overview.services.price_ingestion.ingest_market_data")
     def test_ingest_specific_asset_prices_success(
-        self, mock_ingest: MagicMock, mock_get_data: MagicMock
+        self, mock_batch_ingest: MagicMock
     ) -> None:
         """
         GIVEN a valid asset short name and date range
         WHEN ingesting specific asset market prices
         THEN the asset prices are successfully ingested
         """
-        mock_get_data.return_value = []
-        mock_ingest.return_value = {
-            "asset_not_updated": [],
-            "asset_not_updated_holiday": [],
-        }
+        mock_batch_ingest.return_value = [
+            BatchPriceIngestionResult(
+                short_name="TEST",
+                status="success",
+                error=None,
+                asset_not_updated=[],
+                asset_not_updated_holiday=[],
+            )
+        ]
 
         response: Response = self.client.post(
             path=f"{self.base_url}{self.INGEST_SPECIFIC_ASSET_MARKET_PRICES_URL}",
@@ -237,24 +243,14 @@ class TestMarketPricesIngestionViews(APITestCase):
             ],
         }
 
-    @patch(
-        target="market_overview.services.price_ingestion._get_specific_asset_market_data"
-    )
-    @patch(target="market_overview.services.price_ingestion.ingest_market_data")
     def test_ingest_specific_asset_prices_start_date_after_end_date(
-        self, mock_get_data: MagicMock, mock_ingest: MagicMock
+        self,
     ) -> None:
         """
         GIVEN a start date that is after the end date
         WHEN ingesting specific asset market prices
         THEN a 400 Bad Request error is returned
         """
-        mock_get_data.return_value = []
-        mock_ingest.return_value = {
-            "asset_not_updated": [],
-            "asset_not_updated_holiday": [],
-        }
-
         response: Response = self.client.post(
             path=f"{self.base_url}{self.INGEST_SPECIFIC_ASSET_MARKET_PRICES_URL}",
             data=[
@@ -306,32 +302,28 @@ class TestMarketPricesIngestionViews(APITestCase):
         }
 
     @patch(
-        target="market_overview.services.price_ingestion._get_specific_asset_market_data"
+        target=(
+            "market_overview.views.market_prices.price_ingestion."
+            "batch_ingest_specific_asset_market_prices"
+        )
     )
-    @patch(target="market_overview.services.price_ingestion.ingest_market_data")
     def test_ingest_specific_asset_prices_with_asset_not_updated(
-        self, mock_ingest: MagicMock, mock_get_data: MagicMock
+        self, mock_batch_ingest: MagicMock
     ) -> None:
         """
         GIVEN market data where some dates have prices and some do not
         WHEN ingesting specific asset market prices
         THEN the dates without prices are listed in asset_not_updated
         """
-        mock_get_data.return_value = [
-            MarketData(
-                asset=self.asset, price=None, date=self.start_date, comment="No price"
-            ),
-            MarketData(
-                asset=self.asset,
-                price=100.0,
-                date=self.start_date + timedelta(days=1),
-                comment="",
-            ),
+        mock_batch_ingest.return_value = [
+            BatchPriceIngestionResult(
+                short_name="TEST",
+                status="success",
+                error=None,
+                asset_not_updated=["TEST"],
+                asset_not_updated_holiday=[],
+            )
         ]
-        mock_ingest.return_value = {
-            "asset_not_updated": ["TEST"],
-            "asset_not_updated_holiday": [],
-        }
 
         response: Response = self.client.post(
             path=f"{self.base_url}{self.INGEST_SPECIFIC_ASSET_MARKET_PRICES_URL}",
@@ -360,18 +352,20 @@ class TestMarketPricesIngestionViews(APITestCase):
         }
 
     @patch(
-        target="market_overview.services.price_ingestion._get_specific_asset_market_data"
+        target=(
+            "market_overview.views.market_prices.price_ingestion."
+            "batch_ingest_specific_asset_market_prices"
+        )
     )
-    @patch(target="market_overview.services.price_ingestion.ingest_market_data")
     def test_ingest_specific_asset_prices_multiple_assets(
-        self, mock_ingest: MagicMock, mock_get_data: MagicMock
+        self, mock_batch_ingest: MagicMock
     ) -> None:
         """
         GIVEN multiple valid assets with date ranges
         WHEN ingesting specific asset market prices
         THEN all asset prices are successfully ingested
         """
-        asset2: AssetModel = AssetModel.objects.create(
+        AssetModel.objects.create(
             short_name="TEST2",
             full_name="Test Asset 2",
             asset_id=2,
@@ -379,34 +373,22 @@ class TestMarketPricesIngestionViews(APITestCase):
             asset_type=AssetTypeChoices.EQUITY_INDEX,
         )
 
-        def mock_get_data_side_effect(
-            short_name: str, start_date: date, end_date: date
-        ):
-            """Return mock market prices keyed by asset short_name."""
-            if short_name == "TEST":
-                return [
-                    MarketData(
-                        asset=self.asset,
-                        price=100.0,
-                        date=start_date,
-                        comment="",
-                    )
-                ]
-            else:
-                return [
-                    MarketData(
-                        asset=asset2,
-                        price=200.0,
-                        date=start_date,
-                        comment="",
-                    )
-                ]
-
-        mock_get_data.side_effect = mock_get_data_side_effect
-        mock_ingest.return_value = {
-            "asset_not_updated": [],
-            "asset_not_updated_holiday": [],
-        }
+        mock_batch_ingest.return_value = [
+            BatchPriceIngestionResult(
+                short_name="TEST",
+                status="success",
+                error=None,
+                asset_not_updated=[],
+                asset_not_updated_holiday=[],
+            ),
+            BatchPriceIngestionResult(
+                short_name="TEST2",
+                status="success",
+                error=None,
+                asset_not_updated=[],
+                asset_not_updated_holiday=[],
+            ),
+        ]
 
         response: Response = self.client.post(
             path=f"{self.base_url}{self.INGEST_SPECIFIC_ASSET_MARKET_PRICES_URL}",
@@ -445,25 +427,51 @@ class TestMarketPricesIngestionViews(APITestCase):
                 ),
             ],
         }
-        assert mock_get_data.call_count == 2
+        mock_batch_ingest.assert_called_once_with(
+            batch_ingestion_items=[
+                {
+                    "short_name": "TEST",
+                    "start_date": self.start_date,
+                    "end_date": self.end_date,
+                },
+                {
+                    "short_name": "TEST2",
+                    "start_date": self.start_date,
+                    "end_date": self.end_date,
+                },
+            ]
+        )
 
     @patch(
-        target="market_overview.services.price_ingestion._get_specific_asset_market_data"
+        target=(
+            "market_overview.views.market_prices.price_ingestion."
+            "batch_ingest_specific_asset_market_prices"
+        )
     )
-    @patch(target="market_overview.services.price_ingestion.ingest_market_data")
     def test_ingest_specific_asset_prices_partial_failure(
-        self, mock_ingest: MagicMock, mock_get_data: MagicMock
+        self, mock_batch_ingest: MagicMock
     ) -> None:
         """
         GIVEN multiple assets where one exists and one doesn't
         WHEN ingesting specific asset market prices
         THEN the existing asset is processed and the non-existent one returns an error
         """
-        mock_get_data.return_value = []
-        mock_ingest.return_value = {
-            "asset_not_updated": [],
-            "asset_not_updated_holiday": [],
-        }
+        mock_batch_ingest.return_value = [
+            BatchPriceIngestionResult(
+                short_name="TEST",
+                status="success",
+                error=None,
+                asset_not_updated=[],
+                asset_not_updated_holiday=[],
+            ),
+            BatchPriceIngestionResult(
+                short_name="NONEXISTENT",
+                status="error",
+                error="Asset: NONEXISTENT does not exist in database.",
+                asset_not_updated=[],
+                asset_not_updated_holiday=[],
+            ),
+        ]
 
         response: Response = self.client.post(
             path=f"{self.base_url}{self.INGEST_SPECIFIC_ASSET_MARKET_PRICES_URL}",
@@ -504,29 +512,28 @@ class TestMarketPricesIngestionViews(APITestCase):
         }
 
     @patch(
-        target="market_overview.services.price_ingestion._get_specific_asset_market_data"
+        target=(
+            "market_overview.views.market_prices.price_ingestion."
+            "batch_ingest_specific_asset_market_prices"
+        )
     )
-    @patch(target="market_overview.services.price_ingestion.ingest_market_data")
     def test_ingest_specific_asset_prices_without_end_date(
-        self, mock_ingest: MagicMock, mock_get_data: MagicMock
+        self, mock_batch_ingest: MagicMock
     ) -> None:
         """
         GIVEN a valid asset with only start_date (no end_date)
         WHEN ingesting specific asset market prices
         THEN the asset price is ingested for the start_date only
         """
-        mock_get_data.return_value = [
-            MarketData(
-                asset=self.asset,
-                price=100.0,
-                date=self.start_date,
-                comment="",
+        mock_batch_ingest.return_value = [
+            BatchPriceIngestionResult(
+                short_name="TEST",
+                status="success",
+                error=None,
+                asset_not_updated=[],
+                asset_not_updated_holiday=[],
             )
         ]
-        mock_ingest.return_value = {
-            "asset_not_updated": [],
-            "asset_not_updated_holiday": [],
-        }
 
         response: Response = self.client.post(
             path=f"{self.base_url}{self.INGEST_SPECIFIC_ASSET_MARKET_PRICES_URL}",
@@ -552,10 +559,14 @@ class TestMarketPricesIngestionViews(APITestCase):
                 )
             ],
         }
-        mock_get_data.assert_called_once_with(
-            short_name="TEST",
-            start_date=self.start_date,
-            end_date=get_market_watch_as_of_date(),
+        mock_batch_ingest.assert_called_once_with(
+            batch_ingestion_items=[
+                {
+                    "short_name": "TEST",
+                    "start_date": self.start_date,
+                    "end_date": None,
+                },
+            ]
         )
 
     def test_ingest_specific_asset_prices_empty_list(self) -> None:

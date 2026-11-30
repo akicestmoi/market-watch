@@ -7,6 +7,10 @@ from django.test import TestCase
 from django.utils import timezone as django_timezone
 from freezegun import freeze_time
 
+from data_visualization.services.config import (
+    ECONOMIC_EVENTS_CACHED_WEEKS,
+    ECONOMIC_EVENTS_PAST_WEEKS,
+)
 from data_visualization.services.economic_events.bond_auctions import (
     get_upcoming_bond_auction_events,
 )
@@ -22,6 +26,8 @@ from data_visualization.services.economic_events.earnings import (
 )
 from data_visualization.services.economic_events.events_recap import (
     UpcomingWeekGroup,
+    _format_day_label,
+    _format_week_label,
     _get_upcoming_events,
     group_upcoming_events_by_week,
 )
@@ -53,6 +59,51 @@ from market_overview.models.earnings import EarningsWatchlistModel
 from market_overview.models.holidays import HolidayModel
 
 
+def _empty_week_day_slots(
+    week_start: date, today: date, events_by_date: dict[str, list[UpcomingEvent]]
+) -> list[UpcomingEventGroup]:
+    """Build Mon–Fri day slots for test expectations."""
+    week_day_slots: list[UpcomingEventGroup] = []
+    for day_offset in range(5):
+        day: date = week_start + timedelta(days=day_offset)
+        day_key: str = day.isoformat()
+        week_day_slots.append(
+            UpcomingEventGroup(
+                date=day_key,
+                date_display=_format_day_label(day=day),
+                events=events_by_date.get(day_key, []),
+                is_today=day == today,
+            )
+        )
+    return week_day_slots
+
+
+def _expected_cached_weeks(
+    *,
+    today: date,
+    focus_week_start: date,
+    events_by_date: dict[str, list[UpcomingEvent]],
+) -> list[UpcomingWeekGroup]:
+    """Build the full past-2 + forward-8 week expectation for grouping tests."""
+    window_week_start: date = focus_week_start - timedelta(
+        weeks=ECONOMIC_EVENTS_PAST_WEEKS
+    )
+    upcoming_week_groups: list[UpcomingWeekGroup] = []
+    for week_offset in range(ECONOMIC_EVENTS_CACHED_WEEKS):
+        week_start: date = window_week_start + timedelta(weeks=week_offset)
+        upcoming_week_groups.append(
+            UpcomingWeekGroup(
+                week_start=week_start.isoformat(),
+                week_label=_format_week_label(week_start=week_start),
+                is_current_week=week_start == focus_week_start,
+                days=_empty_week_day_slots(
+                    week_start=week_start, today=today, events_by_date=events_by_date
+                ),
+            )
+        )
+    return upcoming_week_groups
+
+
 class TestGroupUpcomingEventsByWeek(TestCase):
     """Tests for ISO-week paging of upcoming events (two weeks per page)."""
 
@@ -60,7 +111,7 @@ class TestGroupUpcomingEventsByWeek(TestCase):
         """
         GIVEN day-level upcoming events spanning the focus and next weeks
         WHEN grouping by week
-        THEN those weeks are returned with all Mon–Fri day slots
+        THEN the cached past-2 + forward-8 window is returned with those events
         """
         today: date = date(
             year=2025, month=12, day=16
@@ -99,91 +150,23 @@ class TestGroupUpcomingEventsByWeek(TestCase):
                 events=[next_week_event],
             ),
         ]
-        result: list[UpcomingWeekGroup] = group_upcoming_events_by_week(
+        upcoming_week_groups: list[UpcomingWeekGroup] = group_upcoming_events_by_week(
             upcoming_events=upcoming, today=today
         )
-        assert result == [
-            UpcomingWeekGroup(
-                week_start="2025-12-15",
-                week_label="15 Dec 2025 – 19 Dec 2025",
-                is_current_week=True,
-                days=[
-                    UpcomingEventGroup(
-                        date="2025-12-15",
-                        date_display="Monday 15 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-16",
-                        date_display="Tuesday 16 December 2025",
-                        events=[this_week_event],
-                        is_today=True,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-17",
-                        date_display="Wednesday 17 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-18",
-                        date_display="Thursday 18 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-19",
-                        date_display="Friday 19 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                ],
-            ),
-            UpcomingWeekGroup(
-                week_start="2025-12-22",
-                week_label="22 Dec 2025 – 26 Dec 2025",
-                is_current_week=False,
-                days=[
-                    UpcomingEventGroup(
-                        date="2025-12-22",
-                        date_display="Monday 22 December 2025",
-                        events=[next_week_event],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-23",
-                        date_display="Tuesday 23 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-24",
-                        date_display="Wednesday 24 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-25",
-                        date_display="Thursday 25 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-26",
-                        date_display="Friday 26 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                ],
-            ),
-        ]
+        assert upcoming_week_groups == _expected_cached_weeks(
+            today=today,
+            focus_week_start=date(year=2025, month=12, day=15),
+            events_by_date={
+                "2025-12-16": [this_week_event],
+                "2025-12-22": [next_week_event],
+            },
+        )
 
     def test_group_upcoming_events_focus_week_after_friday(self) -> None:
         """
         GIVEN today is Saturday and only next-week events exist
         WHEN grouping by week
-        THEN the focus week is next Monday–Friday and the following week is included
+        THEN the focus week is next Monday and the cached window is built from there
         """
         today: date = date(year=2025, month=12, day=20)  # Saturday
         next_week_event: UpcomingEvent = UpcomingEvent(
@@ -204,85 +187,14 @@ class TestGroupUpcomingEventsByWeek(TestCase):
                 events=[next_week_event],
             ),
         ]
-        result: list[UpcomingWeekGroup] = group_upcoming_events_by_week(
+        upcoming_week_groups: list[UpcomingWeekGroup] = group_upcoming_events_by_week(
             upcoming_events=upcoming, today=today
         )
-        assert result == [
-            UpcomingWeekGroup(
-                week_start="2025-12-22",
-                week_label="22 Dec 2025 – 26 Dec 2025",
-                is_current_week=True,
-                days=[
-                    UpcomingEventGroup(
-                        date="2025-12-22",
-                        date_display="Monday 22 December 2025",
-                        events=[next_week_event],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-23",
-                        date_display="Tuesday 23 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-24",
-                        date_display="Wednesday 24 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-25",
-                        date_display="Thursday 25 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-26",
-                        date_display="Friday 26 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                ],
-            ),
-            UpcomingWeekGroup(
-                week_start="2025-12-29",
-                week_label="29 Dec 2025 – 02 Jan 2026",
-                is_current_week=False,
-                days=[
-                    UpcomingEventGroup(
-                        date="2025-12-29",
-                        date_display="Monday 29 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-30",
-                        date_display="Tuesday 30 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-31",
-                        date_display="Wednesday 31 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2026-01-01",
-                        date_display="Thursday 1 January 2026",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2026-01-02",
-                        date_display="Friday 2 January 2026",
-                        events=[],
-                        is_today=False,
-                    ),
-                ],
-            ),
-        ]
+        assert upcoming_week_groups == _expected_cached_weeks(
+            today=today,
+            focus_week_start=date(year=2025, month=12, day=22),
+            events_by_date={"2025-12-22": [next_week_event]},
+        )
 
     def test_group_upcoming_events_includes_empty_weekdays(self) -> None:
         """
@@ -309,91 +221,20 @@ class TestGroupUpcomingEventsByWeek(TestCase):
                 events=[wednesday_event],
             ),
         ]
-        result: list[UpcomingWeekGroup] = group_upcoming_events_by_week(
+        upcoming_week_groups: list[UpcomingWeekGroup] = group_upcoming_events_by_week(
             upcoming_events=upcoming, today=today
         )
-        assert result == [
-            UpcomingWeekGroup(
-                week_start="2025-12-15",
-                week_label="15 Dec 2025 – 19 Dec 2025",
-                is_current_week=True,
-                days=[
-                    UpcomingEventGroup(
-                        date="2025-12-15",
-                        date_display="Monday 15 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-16",
-                        date_display="Tuesday 16 December 2025",
-                        events=[],
-                        is_today=True,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-17",
-                        date_display="Wednesday 17 December 2025",
-                        events=[wednesday_event],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-18",
-                        date_display="Thursday 18 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-19",
-                        date_display="Friday 19 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                ],
-            ),
-            UpcomingWeekGroup(
-                week_start="2025-12-22",
-                week_label="22 Dec 2025 – 26 Dec 2025",
-                is_current_week=False,
-                days=[
-                    UpcomingEventGroup(
-                        date="2025-12-22",
-                        date_display="Monday 22 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-23",
-                        date_display="Tuesday 23 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-24",
-                        date_display="Wednesday 24 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-25",
-                        date_display="Thursday 25 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-26",
-                        date_display="Friday 26 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                ],
-            ),
-        ]
+        assert upcoming_week_groups == _expected_cached_weeks(
+            today=today,
+            focus_week_start=date(year=2025, month=12, day=15),
+            events_by_date={"2025-12-17": [wednesday_event]},
+        )
 
-    def test_group_upcoming_events_extends_and_pads_even_weeks(self) -> None:
+    def test_group_upcoming_events_includes_cached_forward_weeks(self) -> None:
         """
-        GIVEN events three weeks out
+        GIVEN an event three weeks after the focus Monday
         WHEN grouping by week
-        THEN weeks run through that week and the count is even for paging
+        THEN that week is present inside the fixed forward cache
         """
         today: date = date(year=2025, month=12, day=16)
         far_event: UpcomingEvent = UpcomingEvent(
@@ -414,165 +255,20 @@ class TestGroupUpcomingEventsByWeek(TestCase):
                 events=[far_event],
             ),
         ]
-        result: list[UpcomingWeekGroup] = group_upcoming_events_by_week(
+        upcoming_week_groups: list[UpcomingWeekGroup] = group_upcoming_events_by_week(
             upcoming_events=upcoming, today=today
         )
-        assert result == [
-            UpcomingWeekGroup(
-                week_start="2025-12-15",
-                week_label="15 Dec 2025 – 19 Dec 2025",
-                is_current_week=True,
-                days=[
-                    UpcomingEventGroup(
-                        date="2025-12-15",
-                        date_display="Monday 15 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-16",
-                        date_display="Tuesday 16 December 2025",
-                        events=[],
-                        is_today=True,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-17",
-                        date_display="Wednesday 17 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-18",
-                        date_display="Thursday 18 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-19",
-                        date_display="Friday 19 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                ],
-            ),
-            UpcomingWeekGroup(
-                week_start="2025-12-22",
-                week_label="22 Dec 2025 – 26 Dec 2025",
-                is_current_week=False,
-                days=[
-                    UpcomingEventGroup(
-                        date="2025-12-22",
-                        date_display="Monday 22 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-23",
-                        date_display="Tuesday 23 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-24",
-                        date_display="Wednesday 24 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-25",
-                        date_display="Thursday 25 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-26",
-                        date_display="Friday 26 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                ],
-            ),
-            UpcomingWeekGroup(
-                week_start="2025-12-29",
-                week_label="29 Dec 2025 – 02 Jan 2026",
-                is_current_week=False,
-                days=[
-                    UpcomingEventGroup(
-                        date="2025-12-29",
-                        date_display="Monday 29 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-30",
-                        date_display="Tuesday 30 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-31",
-                        date_display="Wednesday 31 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2026-01-01",
-                        date_display="Thursday 1 January 2026",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2026-01-02",
-                        date_display="Friday 2 January 2026",
-                        events=[],
-                        is_today=False,
-                    ),
-                ],
-            ),
-            UpcomingWeekGroup(
-                week_start="2026-01-05",
-                week_label="05 Jan 2026 – 09 Jan 2026",
-                is_current_week=False,
-                days=[
-                    UpcomingEventGroup(
-                        date="2026-01-05",
-                        date_display="Monday 5 January 2026",
-                        events=[far_event],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2026-01-06",
-                        date_display="Tuesday 6 January 2026",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2026-01-07",
-                        date_display="Wednesday 7 January 2026",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2026-01-08",
-                        date_display="Thursday 8 January 2026",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2026-01-09",
-                        date_display="Friday 9 January 2026",
-                        events=[],
-                        is_today=False,
-                    ),
-                ],
-            ),
-        ]
+        assert upcoming_week_groups == _expected_cached_weeks(
+            today=today,
+            focus_week_start=date(year=2025, month=12, day=15),
+            events_by_date={"2026-01-05": [far_event]},
+        )
 
-    def test_group_upcoming_events_caps_at_eight_weeks(self) -> None:
+    def test_group_upcoming_events_omits_events_beyond_forward_cache(self) -> None:
         """
-        GIVEN an event more than eight weeks after the focus Monday
+        GIVEN an event after the last cached forward week
         WHEN grouping by week
-        THEN at most eight weeks are returned and the far event is omitted
+        THEN the fixed window is returned and that far event is omitted
         """
         today: date = date(year=2025, month=12, day=16)
         far_event: UpcomingEvent = UpcomingEvent(
@@ -593,85 +289,14 @@ class TestGroupUpcomingEventsByWeek(TestCase):
                 events=[far_event],
             ),
         ]
-        result: list[UpcomingWeekGroup] = group_upcoming_events_by_week(
+        upcoming_week_groups: list[UpcomingWeekGroup] = group_upcoming_events_by_week(
             upcoming_events=upcoming, today=today
         )
-        assert result == [
-            UpcomingWeekGroup(
-                week_start="2025-12-15",
-                week_label="15 Dec 2025 – 19 Dec 2025",
-                is_current_week=True,
-                days=[
-                    UpcomingEventGroup(
-                        date="2025-12-15",
-                        date_display="Monday 15 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-16",
-                        date_display="Tuesday 16 December 2025",
-                        events=[],
-                        is_today=True,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-17",
-                        date_display="Wednesday 17 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-18",
-                        date_display="Thursday 18 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-19",
-                        date_display="Friday 19 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                ],
-            ),
-            UpcomingWeekGroup(
-                week_start="2025-12-22",
-                week_label="22 Dec 2025 – 26 Dec 2025",
-                is_current_week=False,
-                days=[
-                    UpcomingEventGroup(
-                        date="2025-12-22",
-                        date_display="Monday 22 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-23",
-                        date_display="Tuesday 23 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-24",
-                        date_display="Wednesday 24 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-25",
-                        date_display="Thursday 25 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                    UpcomingEventGroup(
-                        date="2025-12-26",
-                        date_display="Friday 26 December 2025",
-                        events=[],
-                        is_today=False,
-                    ),
-                ],
-            ),
-        ]
+        assert upcoming_week_groups == _expected_cached_weeks(
+            today=today,
+            focus_week_start=date(year=2025, month=12, day=15),
+            events_by_date={},
+        )
 
 
 @freeze_time(time_to_freeze="2025-12-16")
@@ -729,12 +354,16 @@ class TestUpcomingEvents(TestCase):
         mock_cb.return_value = {}
         mock_holidays.return_value = {}
 
-        result: list[UpcomingEventGroup] = _get_upcoming_events()
-        assert result == [
-            {
-                "date": "2025-12-17",
-                "date_display": "Wednesday 17 December 2025",
-                "events": [
+        window_start: date = date(year=2025, month=12, day=1)
+        upcoming_events: list[UpcomingEventGroup] = _get_upcoming_events(
+            start_date=window_start,
+            end_date=get_window_end_for_upcoming_events(start_date=window_start),
+        )
+        assert upcoming_events == [
+            UpcomingEventGroup(
+                date="2025-12-17",
+                date_display="Wednesday 17 December 2025",
+                events=[
                     UpcomingEvent(
                         name="Test Indicator",
                         location="France",
@@ -745,7 +374,7 @@ class TestUpcomingEvents(TestCase):
                         period="",
                     )
                 ],
-            }
+            )
         ]
 
     def test_get_upcoming_events_from_publication_schedules(self) -> None:
@@ -852,7 +481,7 @@ class TestUpcomingEvents(TestCase):
         """
         GIVEN quarterly data through Q1 and a later publication slot
         WHEN listing upcoming publication events
-        THEN the event is labeled with Q2 (next period after the latest print)
+        THEN the event is labeled with Q2 (next period after the latest observation)
         """
         today: date = date(year=2025, month=12, day=16)
         end_date: date = get_window_end_for_upcoming_events(start_date=today)
@@ -894,13 +523,13 @@ class TestUpcomingEvents(TestCase):
     @patch(
         target="data_visualization.services.economic_events.events_recap.get_local_today"
     )
-    def test_get_upcoming_events_starts_from_focus_week_monday(
+    def test_get_upcoming_events_starts_from_cached_window_monday(
         self, mock_get_local_today: MagicMock
     ) -> None:
         """
         GIVEN today is mid-week and a release fell earlier in the same week
-        WHEN building upcoming events for the Economic Events page
-        THEN that earlier-week release is included (not only today+)
+        WHEN building the Economic Events page week groups
+        THEN that earlier-week release is included in the cached window
         """
         mock_get_local_today.return_value = date(
             year=2025, month=12, day=18
@@ -908,36 +537,45 @@ class TestUpcomingEvents(TestCase):
         monday_release: datetime = datetime(
             year=2025, month=12, day=15, hour=9, minute=0, second=0, tzinfo=UTC
         )
+        current_publication: datetime = datetime(
+            year=2026, month=1, day=15, hour=9, minute=0, second=0, tzinfo=UTC
+        )
         PublicationScheduleModel.objects.create(
             indicator=self.indicator,
             previous_publication_date=monday_release,
-            current_publication_date=datetime(
-                year=2026, month=1, day=15, hour=9, minute=0, second=0, tzinfo=UTC
-            ),
+            current_publication_date=current_publication,
             next_publication_date=datetime(
                 year=2026, month=2, day=15, hour=9, minute=0, second=0, tzinfo=UTC
             ),
         )
 
-        result: list[UpcomingEventGroup] = _get_upcoming_events()
-        monday_group: UpcomingEventGroup = next(
-            group for group in result if group["date"] == "2025-12-15"
+        monday_event: UpcomingEvent = UpcomingEvent(
+            name="Test Indicator",
+            location="France",
+            publication_date=monday_release,
+            time_str="10:00",
+            is_holiday=False,
+            event_type=UpcomingEventType.ECONOMIC,
+            period="",
         )
-        assert monday_group == {
-            "date": "2025-12-15",
-            "date_display": "Monday 15 December 2025",
-            "events": [
-                UpcomingEvent(
-                    name="Test Indicator",
-                    location="France",
-                    publication_date=monday_release,
-                    time_str="10:00",
-                    is_holiday=False,
-                    event_type=UpcomingEventType.ECONOMIC,
-                    period="",
-                )
-            ],
-        }
+        january_event: UpcomingEvent = UpcomingEvent(
+            name="Test Indicator",
+            location="France",
+            publication_date=current_publication,
+            time_str="10:00",
+            is_holiday=False,
+            event_type=UpcomingEventType.ECONOMIC,
+            period="",
+        )
+        upcoming_week_groups: list[UpcomingWeekGroup] = group_upcoming_events_by_week()
+        assert upcoming_week_groups == _expected_cached_weeks(
+            today=date(year=2025, month=12, day=18),
+            focus_week_start=date(year=2025, month=12, day=15),
+            events_by_date={
+                "2025-12-15": [monday_event],
+                "2026-01-15": [january_event],
+            },
+        )
 
     def test_get_upcoming_holidays_events(self) -> None:
         """

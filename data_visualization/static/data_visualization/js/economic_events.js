@@ -6,6 +6,25 @@ function getUpcomingWeekPairs() {
   return Array.from(body.querySelectorAll(".upcoming-week-pair"));
 }
 
+function getUpcomingWeekPairLabel(pair) {
+  const weekLabels = Array.from(pair.querySelectorAll(".upcoming-week-label")).map(
+    (labelEl) => labelEl.textContent.trim()
+  );
+  if (weekLabels.length === 0) {
+    return "";
+  }
+  if (weekLabels.length === 1) {
+    return weekLabels[0];
+  }
+  const rangeStart = weekLabels[0].split(" – ")[0];
+  const rangeEndParts = weekLabels[weekLabels.length - 1].split(" – ");
+  const rangeEnd = rangeEndParts[rangeEndParts.length - 1];
+  if (!rangeStart || !rangeEnd) {
+    return weekLabels.join(" – ");
+  }
+  return `${rangeStart} – ${rangeEnd}`;
+}
+
 function updateUpcomingWeekPager(activePageIndex) {
   const pairs = getUpcomingWeekPairs();
   const prevBtn = document.getElementById("upcomingWeekPrev");
@@ -20,7 +39,7 @@ function updateUpcomingWeekPager(activePageIndex) {
   });
 
   if (pageLabel) {
-    pageLabel.textContent = `Weeks ${activePageIndex * 2 + 1}–${activePageIndex * 2 + 2} of ${pairs.length * 2}`;
+    pageLabel.textContent = getUpcomingWeekPairLabel(pairs[activePageIndex]);
   }
   if (prevBtn) {
     prevBtn.disabled = activePageIndex <= 0;
@@ -30,13 +49,23 @@ function updateUpcomingWeekPager(activePageIndex) {
   }
 }
 
+function getInitialUpcomingWeekPairIndex(pairCount) {
+  const body = document.getElementById("upcomingReleasesBody");
+  const rawInitialPage = body ? body.getAttribute("data-initial-page") : null;
+  const parsedInitialPage = rawInitialPage == null ? 0 : Number.parseInt(rawInitialPage, 10);
+  if (!Number.isFinite(parsedInitialPage) || parsedInitialPage < 0) {
+    return 0;
+  }
+  return Math.min(parsedInitialPage, Math.max(pairCount - 1, 0));
+}
+
 function initializeUpcomingEventsPager() {
   const pairs = getUpcomingWeekPairs();
   if (!pairs.length) {
     return;
   }
 
-  let activePageIndex = 0;
+  let activePageIndex = getInitialUpcomingWeekPairIndex(pairs.length);
   const prevBtn = document.getElementById("upcomingWeekPrev");
   const nextBtn = document.getElementById("upcomingWeekNext");
 
@@ -70,12 +99,22 @@ function getEnabledEventTypes() {
       return;
     }
     enabledTypes.add(eventType);
-    // Holidays follow the Economic Data toggle.
-    if (eventType === "economic") {
-      enabledTypes.add("holiday");
-    }
   });
   return enabledTypes;
+}
+
+function updateEventTypeToggleLabels() {
+  document.querySelectorAll(".upcoming-event-type-toggle").forEach((button) => {
+    const eventType = button.getAttribute("data-event-type");
+    const label = button.getAttribute("data-label");
+    if (!eventType || !label) {
+      return;
+    }
+    const count = document.querySelectorAll(
+      `.upcoming-event-row[data-event-type="${eventType}"]`
+    ).length;
+    button.textContent = count > 0 ? `${label} (${count})` : label;
+  });
 }
 
 function setElementFilteredOut(element, isFilteredOut) {
@@ -127,6 +166,7 @@ function initializeUpcomingEventTypeToggles() {
     });
   });
 
+  updateEventTypeToggleLabels();
   updateUpcomingEventTypeVisibility();
 }
 

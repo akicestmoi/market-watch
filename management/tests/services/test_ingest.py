@@ -1,0 +1,214 @@
+"""Tests for the Market Watch day / historical ingest orchestrator."""
+
+from datetime import date
+from unittest.mock import MagicMock, patch
+
+from django.test import SimpleTestCase
+
+from core.services.locks import ResourceLocked
+from management.services.ingest import (
+    DayIngestRunResult,
+    DayIngestStepName,
+    DayIngestStepResult,
+    DayIngestStepStatus,
+    HistoricalIngestRunResult,
+    _BondAuctionsStepDetail,
+    _EarningsStepDetail,
+    _EconomicsStepDetail,
+    _SectorAnalysisStepDetail,
+    _StirStepDetail,
+    ingest_market_watch_date_range,
+    ingest_market_watch_day,
+)
+
+
+class TestIngestMarketWatchDay(SimpleTestCase):
+    """Unit tests for 'ingest_market_watch_day' step orchestration."""
+
+    @patch(target="management.services.ingest._ingest_economics_step")
+    @patch(target="management.services.ingest._ingest_bond_auctions_step")
+    @patch(target="management.services.ingest._ingest_earnings_step")
+    @patch(target="management.services.ingest._ingest_sector_analysis_step")
+    @patch(target="management.services.ingest._ingest_stir_step")
+    @patch(target="management.services.ingest._ingest_market_prices_step")
+    @patch(target="management.services.ingest.acquire_redis_lock")
+    def test_ingest_market_watch_day_continues_after_locked_step(
+        self,
+        mock_acquire_redis_lock: MagicMock,
+        mock_prices: MagicMock,
+        mock_stir: MagicMock,
+        mock_sector: MagicMock,
+        mock_earnings: MagicMock,
+        mock_auctions: MagicMock,
+        mock_economics: MagicMock,
+    ) -> None:
+        """
+        GIVEN market prices are locked and later steps succeed
+        WHEN running day ingest
+        THEN prices are skipped and remaining steps still run
+        """
+
+        class _LockContext:
+            def __enter__(self) -> bool:
+                raise ResourceLocked(detail="Market price ingestion is locked.")
+
+            def __exit__(
+                self,
+                exc_type: type[BaseException] | None,
+                exc: BaseException | None,
+                traceback: object,
+            ) -> None:
+                return None
+
+        class _OkLockContext:
+            def __enter__(self) -> bool:
+                return True
+
+            def __exit__(
+                self,
+                exc_type: type[BaseException] | None,
+                exc: BaseException | None,
+                traceback: object,
+            ) -> None:
+                return None
+
+        lock_call_count: list[int] = [0]
+
+        def _lock_side_effect(**kwargs: object) -> _LockContext | _OkLockContext:
+            lock_call_count[0] += 1
+            if lock_call_count[0] == 1:
+                return _LockContext()
+            return _OkLockContext()
+
+        mock_acquire_redis_lock.side_effect = _lock_side_effect
+        stir_detail: _StirStepDetail = _StirStepDetail(
+            scraped_count=0, ingested_count=0
+        )
+        sector_detail: _SectorAnalysisStepDetail = _SectorAnalysisStepDetail(results=[])
+        earnings_detail: _EarningsStepDetail = _EarningsStepDetail(
+            as_of="2025-12-15",
+            earnings_results_count=0,
+            weight_results_count=0,
+            tickers_failed=[],
+        )
+        auctions_detail: _BondAuctionsStepDetail = _BondAuctionsStepDetail(
+            start_date="2025-12-15",
+            end_date="2025-12-15",
+            results=[],
+        )
+        economics_detail: _EconomicsStepDetail = _EconomicsStepDetail(
+            updated_indicators=[],
+            indicator_not_updated=[],
+            schedule_not_updated=[],
+        )
+        mock_stir.return_value = stir_detail
+        mock_sector.return_value = sector_detail
+        mock_earnings.return_value = earnings_detail
+        mock_auctions.return_value = auctions_detail
+        mock_economics.return_value = economics_detail
+
+        result: DayIngestRunResult = ingest_market_watch_day(
+            target_date=date(year=2025, month=12, day=15)
+        )
+
+        assert result == DayIngestRunResult(
+            date="2025-12-15",
+            steps=[
+                DayIngestStepResult(
+                    name=DayIngestStepName.MARKET_PRICES,
+                    status=DayIngestStepStatus.SKIPPED,
+                    detail={},
+                    error="Market price ingestion is locked.",
+                ),
+                DayIngestStepResult(
+                    name=DayIngestStepName.STIR,
+                    status=DayIngestStepStatus.SUCCESS,
+                    detail=stir_detail,
+                    error=None,
+                ),
+                DayIngestStepResult(
+                    name=DayIngestStepName.SECTOR_ANALYSIS,
+                    status=DayIngestStepStatus.SUCCESS,
+                    detail=sector_detail,
+                    error=None,
+                ),
+                DayIngestStepResult(
+                    name=DayIngestStepName.EARNINGS,
+                    status=DayIngestStepStatus.SUCCESS,
+                    detail=earnings_detail,
+                    error=None,
+                ),
+                DayIngestStepResult(
+                    name=DayIngestStepName.BOND_AUCTIONS,
+                    status=DayIngestStepStatus.SUCCESS,
+                    detail=auctions_detail,
+                    error=None,
+                ),
+                DayIngestStepResult(
+                    name=DayIngestStepName.ECONOMICS,
+                    status=DayIngestStepStatus.SUCCESS,
+                    detail=economics_detail,
+                    error=None,
+                ),
+            ],
+        )
+        assert mock_prices.call_count == 0
+        assert mock_stir.call_count == 1
+        assert mock_sector.call_count == 1
+        assert mock_earnings.call_count == 1
+        assert mock_auctions.call_count == 1
+        assert mock_economics.call_count == 1
+
+
+class TestIngestMarketWatchDateRange(SimpleTestCase):
+    """Unit tests for calendar-day historical ingest."""
+
+    @patch(target="management.services.ingest.ingest_market_watch_day")
+    def test_ingest_market_watch_date_range_loops_calendar_days(
+        self, mock_day_ingest: MagicMock
+    ) -> None:
+        """
+        GIVEN an inclusive three-day window including a weekend day
+        WHEN running historical ingest
+        THEN every calendar day is ingested once and returned in order
+        """
+        mock_day_ingest.side_effect = [
+            DayIngestRunResult(date="2025-12-13", steps=[]),
+            DayIngestRunResult(date="2025-12-14", steps=[]),
+            DayIngestRunResult(date="2025-12-15", steps=[]),
+        ]
+
+        result: HistoricalIngestRunResult = ingest_market_watch_date_range(
+            start_date=date(year=2025, month=12, day=13),
+            end_date=date(year=2025, month=12, day=15),
+        )
+
+        assert result == HistoricalIngestRunResult(
+            start_date="2025-12-13",
+            end_date="2025-12-15",
+            days=[
+                DayIngestRunResult(date="2025-12-13", steps=[]),
+                DayIngestRunResult(date="2025-12-14", steps=[]),
+                DayIngestRunResult(date="2025-12-15", steps=[]),
+            ],
+        )
+        assert mock_day_ingest.call_count == 3
+        assert [
+            call.kwargs["target_date"] for call in mock_day_ingest.call_args_list
+        ] == [
+            date(year=2025, month=12, day=13),
+            date(year=2025, month=12, day=14),
+            date(year=2025, month=12, day=15),
+        ]
+
+    def test_ingest_market_watch_date_range_rejects_inverted_window(self) -> None:
+        """
+        GIVEN end_date before start_date
+        WHEN running historical ingest
+        THEN ValueError is raised
+        """
+        with self.assertRaises(expected_exception=ValueError):
+            ingest_market_watch_date_range(
+                start_date=date(year=2025, month=12, day=15),
+                end_date=date(year=2025, month=12, day=14),
+            )

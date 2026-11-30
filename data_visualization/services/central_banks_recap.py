@@ -34,7 +34,6 @@ from economic_overview.models.economic_indicators import (
     EconomicPublicationFrequencyChoices,
     IndicatorDisplayModeChoices,
 )
-from market_overview.models.market_prices import MarketPriceModel
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -189,12 +188,11 @@ def list_central_bank_recap_figures(
 
     'Next Meeting' always uses the Market Watch as-of date.
     """
-    try:
-        effective_rate: float = get_central_bank_effective_rate(
-            central_bank=central_bank,
-            target_date=reference_date,
-        )
-    except MarketPriceModel.DoesNotExist, ValueError:
+    effective_rate: float | None = get_central_bank_effective_rate(
+        central_bank=central_bank,
+        target_date=reference_date,
+    )
+    if effective_rate is None:
         logger.warning(
             msg=(
                 f"No effective rate found for {central_bank} on {reference_date}. "

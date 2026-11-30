@@ -108,10 +108,12 @@ body {
 
 .upcoming-week-pager-label {
     font-weight: 600;
-    font-size: 0.85rem;
+    font-size: 0.8rem;
     color: #1e293b;
-    min-width: 8rem;
+    min-width: 12rem;
+    max-width: 18rem;
     text-align: center;
+    line-height: 1.3;
 }
 
 .upcoming-releases-body {

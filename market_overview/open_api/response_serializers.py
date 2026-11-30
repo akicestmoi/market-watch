@@ -33,8 +33,10 @@ class GetAssetNamesResponseSerializer(APIListSerializer):
     """Get Asset Names Response Serializer."""
 
     # djangorestframework-stubs: ListSerializer.child is invariant Field|BaseSerializer;
-    # djangorestframework-stubs: ListSerializer.child is invariant; no stub types our concrete child without an override mismatch.
-    child: AssetNamesResponseSerializerItem = AssetNamesResponseSerializerItem()  # pyright: ignore[reportIncompatibleVariableOverride]
+    # no stub types our concrete child without an override mismatch.
+    child: AssetNamesResponseSerializerItem = (  # pyright: ignore[reportIncompatibleVariableOverride]
+        AssetNamesResponseSerializerItem()
+    )
 
 
 class MarketPriceIngestionResponseSerializer(APISerializer):
@@ -197,6 +199,13 @@ class IngestSectorAnalysisResponseSerializer(APISerializer):
     results: ListField = serializers.ListField(
         child=SectorAnalysisIngestionResultSerializer()
     )
+
+
+class GenerateBaseSingleNameCatalogResponseSerializer(APISerializer):
+    """Single-name catalog seed response."""
+
+    message: CharField = serializers.CharField()
+    catalog_entries: IntegerField = serializers.IntegerField()
 
 
 class SubsectorTopMoverResponseSerializer(APISerializer):

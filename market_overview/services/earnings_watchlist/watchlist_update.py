@@ -27,6 +27,7 @@ logger: logging.Logger = logging.getLogger(name=__name__)
 # Usage of tuple: ordered stems for current_/previous_ reported-result fields.
 _REPORTED_FIELD_NAMES: tuple[str, ...] = (
     "reporting_period_end",
+    "announcement_datetime",
     "eps",
     "eps_expected",
     "revenue_expected",
@@ -104,6 +105,7 @@ def _get_reported_field_updates(
         return {f"{prefix}{field_name}": None for field_name in _REPORTED_FIELD_NAMES}
     return {
         f"{prefix}reporting_period_end": information.reporting_period_end,
+        f"{prefix}announcement_datetime": information.announcement_datetime,
         f"{prefix}eps": information.eps_actual,
         f"{prefix}eps_expected": information.eps_expected,
         f"{prefix}revenue_expected": information.revenue_expected,
@@ -122,6 +124,9 @@ def _get_reported_information_from_earnings_watchlist(
     reporting_period_end: date | None = getattr(
         earnings_watchlist, f"{prefix}reporting_period_end"
     )
+    announcement_datetime: datetime | None = getattr(
+        earnings_watchlist, f"{prefix}announcement_datetime"
+    )
     eps_actual: float | None = getattr(earnings_watchlist, f"{prefix}eps")
     eps_expected: float | None = getattr(earnings_watchlist, f"{prefix}eps_expected")
     revenue_expected: float | None = getattr(
@@ -135,6 +140,7 @@ def _get_reported_information_from_earnings_watchlist(
     ebitda: float | None = getattr(earnings_watchlist, f"{prefix}ebitda")
     if (
         reporting_period_end is None
+        and announcement_datetime is None
         and eps_actual is None
         and eps_expected is None
         and revenue_expected is None
@@ -145,7 +151,7 @@ def _get_reported_information_from_earnings_watchlist(
     ):
         return None
     return YahooEarningsInformation(
-        announcement_datetime=None,
+        announcement_datetime=announcement_datetime,
         reporting_period_end=reporting_period_end,
         is_reported=True,
         eps_actual=eps_actual,
@@ -194,7 +200,7 @@ def _get_reported_information_from_upcoming(
 ) -> YahooEarningsInformation:
     """Map a rolled upcoming schedule into the latest reported-results shape."""
     return YahooEarningsInformation(
-        announcement_datetime=None,
+        announcement_datetime=upcoming.announcement_datetime,
         reporting_period_end=upcoming.reporting_period_end,
         is_reported=True,
         eps_actual=None,
@@ -221,7 +227,9 @@ def _merge_reported_actuals(
     ):
         return shell
     return YahooEarningsInformation(
-        announcement_datetime=None,
+        announcement_datetime=(
+            shell.announcement_datetime or reported.announcement_datetime
+        ),
         reporting_period_end=(
             reported.reporting_period_end or shell.reporting_period_end
         ),

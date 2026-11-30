@@ -34,6 +34,22 @@ class LatestEconomicDataIngestionResponseSerializer(APISerializer):
     )
 
 
+class DayEconomicDataIngestionResponseSerializer(APISerializer):
+    """Response after ingesting indicators due on one publication day."""
+
+    message: CharField = serializers.CharField()
+    date: CharField = serializers.CharField()
+    updated_indicators: serializers.ListField = serializers.ListField(
+        child=serializers.CharField()
+    )
+    indicator_not_updated: serializers.ListField = serializers.ListField(
+        child=serializers.CharField()
+    )
+    schedule_not_updated: serializers.ListField = serializers.ListField(
+        child=serializers.CharField()
+    )
+
+
 class TradeRankingLocationResultSerializer(APISerializer):
     """One location result inside a trade ranking ingest report."""
 

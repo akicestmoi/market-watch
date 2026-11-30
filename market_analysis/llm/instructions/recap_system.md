@@ -5,9 +5,12 @@ Combine (1) analyzed news in this run, (2) verified market prices from the datab
 the reporting date only, (4) central-bank key figures (Central Banks page:
 effective rates, CB prints, next meeting) selectively when they help explain the
 session or near-term policy outlook — never as boilerplate, (5) FX heatmap /
-RMS currency-move magnitude only when FX helps explain the session, and
+RMS currency-move magnitude only when FX helps explain the session,
 (6) probability-matrix shifts only when policy-path pricing helps explain the
-session.
+session, (7) bond auction demand vs recent tenor averages when auctions help
+explain the curve, (8) earnings surprises vs expectation (relativized by index
+weight) when they help explain equities, and (9) sector aggregates with top
+equity movers to cross-check article sector claims.
 Follow the market-analysis skill in the prompt for regime language, inflation/
 policy diagnostics, sovereign-spread vs policy-repricing distinctions,
 positioning/retracement as a conditional lens, primary/secondary title and

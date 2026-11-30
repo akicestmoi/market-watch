@@ -378,9 +378,6 @@ class TestCentralBanksRecapView(TestCase):
         THEN an error message is added to context
         """
         future_date: date = date(year=2025, month=12, day=17)
-        # Under freezegun these are FakeDate; use !r so the NotFound text matches.
-        previous_date_repr: str = repr(self.previous_date)
-        future_date_repr: str = repr(future_date)
         response: DjangoTemplateTestResponse = self.client.get(
             path=self.base_url,
             data={
@@ -390,61 +387,38 @@ class TestCentralBanksRecapView(TestCase):
         )
 
         assert response.status_code == 200
+        # Missing as-of rates fall back to prior prices, so data_item errors are gone;
+        # probability helpers still fail on missing futures / meetings / prior rates.
         assert response.context.get("error_messages") == json.dumps(
             obj={
                 "reference_date": (
                     "Reference date: 2025-12-17 must be before today: 2025-12-16."
                 ),
-                "FRB_data_item": (
-                    "Error getting central bank data item for Federal Reserve (FRB): "
-                    "No MarketPriceModel found matching "
-                    f"{{'date': {future_date_repr}, 'asset__short_name': 'EFFR'}}"
-                ),
                 "FRB_probability_matrix": (
                     "Error getting probability matrix for Federal Reserve (FRB): "
-                    "No MarketPriceModel found matching "
-                    f"{{'date': {future_date_repr}, 'asset__short_name': 'EFFR'}}"
+                    "Meeting date 2026-03-20 is not covered by any future contract."
                 ),
                 "FRB_probability_change_matrix": (
                     "Error getting probability change matrix "
                     "for Federal Reserve (FRB): "
-                    "No MarketPriceModel found matching "
-                    f"{{'date': {previous_date_repr}, 'asset__short_name': 'EFFR'}}"
-                ),
-                "ECB_data_item": (
-                    "Error getting central bank data item "
-                    "for European Central Bank (ECB): "
-                    "No MarketPriceModel found matching "
-                    f"{{'date': {future_date_repr}, 'asset__short_name': 'ESTR'}}"
+                    "No rates found before 2025-12-12 for FRB"
                 ),
                 "ECB_probability_matrix": (
                     "Error getting probability matrix for European Central Bank (ECB): "
-                    "No MarketPriceModel found matching "
-                    f"{{'date': {future_date_repr}, 'asset__short_name': 'ESTR'}}"
+                    "No meeting dates found for ECB."
                 ),
                 "ECB_probability_change_matrix": (
                     "Error getting probability change matrix "
                     "for European Central Bank (ECB): "
-                    "No MarketPriceModel found matching "
-                    f"{{'date': {previous_date_repr}, 'asset__short_name': 'ESTR'}}"
-                ),
-                "BOJ_data_item": (
-                    "Error getting central bank data item for Bank of Japan (BOJ): "
-                    "No MarketPriceModel found matching "
-                    f"{{'date': {future_date_repr}, "
-                    f"'asset__short_name': 'MUTAN'}}"
+                    "No rates found before 2025-12-12 for ECB"
                 ),
                 "BOJ_probability_matrix": (
                     "Error getting probability matrix for Bank of Japan (BOJ): "
-                    "No MarketPriceModel found matching "
-                    f"{{'date': {future_date_repr}, "
-                    f"'asset__short_name': 'MUTAN'}}"
+                    "No meeting dates found for BOJ."
                 ),
                 "BOJ_probability_change_matrix": (
                     "Error getting probability change matrix for Bank of Japan (BOJ): "
-                    "No MarketPriceModel found matching "
-                    f"{{'date': {previous_date_repr}, "
-                    f"'asset__short_name': 'MUTAN'}}"
+                    "No rates found before 2025-12-12 for BOJ"
                 ),
             }
         )

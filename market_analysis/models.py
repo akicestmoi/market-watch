@@ -1,4 +1,4 @@
-"""Persisted market-analysis models (DailyRecap) and news-source enums."""
+"""Market analysis models (DailyRecap, WeeklyRecap) and news-source enums."""
 
 from datetime import date
 
@@ -110,3 +110,68 @@ class DailyRecapModel(BaseModel):
 
     def __str__(self) -> str:
         return f"Recap {self.reporting_date}: {self.title[:60]}"
+
+
+class WeeklyRecapModel(BaseModel):
+    """AI-generated weekly financial news analysis for one Mon–Fri market week."""
+
+    week_friday: models.DateField[date, date] = models.DateField(
+        unique=True,
+        help_text="Friday that ends the Mon–Fri week this weekly recap covers.",
+    )
+    title: models.CharField[str, str] = models.CharField(
+        max_length=300,
+        help_text="Short headline for the weekly recap.",
+    )
+    main_summary: models.TextField[str, str] = models.TextField(
+        help_text="Short worldwide weekly summary (not a detailed country wrap)."
+    )
+    us_summary: models.TextField[str, str] = models.TextField(
+        blank=True,
+        default="",
+        help_text="US-focused weekly market wrap section; empty when not covered.",
+    )
+    eur_summary: models.TextField[str, str] = models.TextField(
+        blank=True,
+        default="",
+        help_text=(
+            "Euro-area / Europe-focused weekly market wrap section; "
+            "empty when not covered."
+        ),
+    )
+    jp_summary: models.TextField[str, str] = models.TextField(
+        blank=True,
+        default="",
+        help_text="Japan-focused weekly market wrap section; empty when not covered.",
+    )
+    additional_summary: models.TextField[str, str] = models.TextField(
+        blank=True,
+        default="",
+        help_text="Extra weekly items such as commodities, crypto, or other regions.",
+    )
+    source_urls: models.JSONField = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="List of article URLs used as inputs for this weekly recap.",
+    )
+    model_name: models.CharField[str, str] = models.CharField(
+        max_length=100,
+        help_text="LLM model id that generated this weekly recap.",
+    )
+    prompt_version: models.CharField[str, str] = models.CharField(
+        max_length=64,
+        blank=True,
+        default="",
+        help_text=(
+            "Version of the writing instructions used, so we can reproduce the run."
+        ),
+    )
+
+    # django-stubs: nested Meta options are invariant vs Model.Meta; no alternate stub found.
+    class Meta:  # pyright: ignore[reportIncompatibleVariableOverride]
+        """Weekly recap model metadata (newest week Friday first)."""
+
+        ordering: list[str] = ["-week_friday", "-date_added"]
+
+    def __str__(self) -> str:
+        return f"Weekly recap {self.week_friday}: {self.title[:60]}"

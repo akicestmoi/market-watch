@@ -17,6 +17,20 @@
     <!-- Header -->
     <div class="header">
         <div class="header-bar">
+            <div class="header-week" id="headerWeek">
+                <div class="header-week-pager">
+                    <button type="button" class="header-week-nav" id="previousWeekBtn"
+                        aria-label="Previous week">&lsaquo;</button>
+                    <span class="header-week-label" id="weekLabel">{{ week_label }}</span>
+                    <button type="button" class="header-week-nav" id="nextWeekBtn"
+                        aria-label="Next week">&rsaquo;</button>
+                </div>
+                <button type="button" class="btn-primary" id="weeklyRecapBtn"
+                    {% if not weekly_recap_unlocked %}disabled{% endif %}
+                    title="{% if weekly_recap_unlocked %}Open weekly recap{% else %}Unlocks on the Saturday after this week's Friday{% endif %}">
+                    Weekly recap
+                </button>
+            </div>
             <div class="header-form">
                 <form method="get" class="header-date-form">
                     <label for="reference_date">Target Date:</label>
@@ -144,9 +158,33 @@
         </div>
     </div>
 
+    <!-- Weekly Recap Modal -->
+    <div class="weekly-recap-overlay" id="weeklyRecapOverlay" aria-hidden="true">
+        <div class="weekly-recap-card" role="dialog" aria-modal="true" aria-labelledby="weeklyRecapTitle">
+            <div class="weekly-recap-header">
+                <h2 id="weeklyRecapTitle">Weekly Market Recap</h2>
+                <div class="weekly-recap-actions">
+                    <button type="button" class="btn-primary" id="regenerateWeeklyRecapBtn">
+                        Regenerate weekly recap
+                    </button>
+                    <button type="button" class="weekly-recap-close" id="weeklyRecapClose" aria-label="Close">&times;</button>
+                </div>
+            </div>
+            <div class="weekly-recap-body" id="weeklyRecapBody">
+                <div id="weeklyRecapContent">Loading…</div>
+                <div class="weekly-recap-detail" id="weeklyRecapDetail"></div>
+            </div>
+        </div>
+    </div>
+
     <script>
         window.defaultReferenceDate = "{{ default_reference_date }}";
         window.defaultPreviousDate = "{{ default_previous_date }}";
+        window.weekFriday = "{{ week_friday }}";
+        window.previousWeekFriday = "{{ previous_week_friday }}";
+        window.nextWeekFriday = "{{ next_week_friday }}";
+        window.weeklyRecapUnlocked = {{ weekly_recap_unlocked|yesno:"true,false" }};
+        window.parisToday = "{{ paris_today }}";
         window.fxMatrixOrder = {{ fx_matrix_order | safe }};
         {% if fx_matrix %}
         window.fxMatrix = {{ fx_matrix | safe }};
@@ -165,6 +203,7 @@
     <script src="{% static 'data_visualization/js/market_recap/agent_chat_storage.js' %}"></script>
     <script src="{% static 'data_visualization/js/market_recap/header_controls.js' %}"></script>
     <script src="{% static 'data_visualization/js/market_recap/daily_recap.js' %}"></script>
+    <script src="{% static 'data_visualization/js/market_recap/weekly_recap.js' %}"></script>
     <script src="{% static 'data_visualization/js/market_recap/agent_chat.js' %}"></script>
     <script src="{% static 'data_visualization/js/market_recap/init.js' %}"></script>
 </body>

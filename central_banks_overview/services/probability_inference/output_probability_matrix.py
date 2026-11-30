@@ -43,19 +43,20 @@ type _ProbabilityByMeetingDate = dict[date, float]
 
 def get_central_bank_effective_rate(
     central_bank: CentralBankChoices, target_date: date
-) -> float:
-    """Get effective rate for a central bank."""
+) -> float | None:
+    """Return the overnight effective rate for 'central_bank' on 'target_date'.
+
+    Returns None when the market price is missing or has a null price (common
+    for holidays and T+1 publication lag). Callers should then use
+    'get_fall_back_rate'.
+    """
     short_name: str = TARGET_RATE_SHORT_NAME_BY_CENTRAL_BANK[central_bank]
-    market_price: MarketPriceModel = MarketPriceModel.objects.get(
+    market_price: MarketPriceModel | None = MarketPriceModel.objects.filter(
         date=target_date, asset__short_name=short_name
-    )
-    if not isinstance(market_price.price, (int, float)):
-        raise ValueError(
-            f"No effective rate for {central_bank} on {target_date} "
-            f"(short_name={short_name!r})."
-        )
-    price: float = float(market_price.price)
-    return price
+    ).first()
+    if market_price is None or not isinstance(market_price.price, (int, float)):
+        return None
+    return float(market_price.price)
 
 
 def get_fall_back_rate(central_bank: CentralBankChoices, target_date: date) -> float:
@@ -298,13 +299,16 @@ def _get_probability_matrix_for_central_bank_from_lookups(
     meeting-date / futures checks.
     """
     logger.info(f"Processing probability matrix for {central_bank}")
-    initial_base_rate: float = get_central_bank_effective_rate(
+    initial_base_rate: float | None = get_central_bank_effective_rate(
         central_bank=central_bank, target_date=target_date
     )
-    if not initial_base_rate:
+    if initial_base_rate is None:
         logger.warning(
-            f"No effective rate found for {central_bank} on {target_date}. "
-            "Using fall back rate."
+            "No effective rate found for %s on %s (short_name=%r). "
+            "Using fall back rate.",
+            central_bank,
+            target_date,
+            TARGET_RATE_SHORT_NAME_BY_CENTRAL_BANK[central_bank],
         )
         initial_base_rate = get_fall_back_rate(
             central_bank=central_bank, target_date=target_date

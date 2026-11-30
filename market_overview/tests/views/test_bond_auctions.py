@@ -43,9 +43,69 @@ class TestBondAuctionViews(APITestCase):
         mock_acquire: MagicMock,
     ) -> None:
         """
-        GIVEN an unlocked bond-auction ingest request for the US
+        GIVEN an unlocked as-of bond-auction ingest request for the US
         WHEN POST /markets/bond-auctions/ingest is called
-        THEN the service runs and a 201 body with per-location tallies is returned
+        THEN the service runs for that single day and returns 201
+        """
+        mock_acquire.return_value = LOCK_ACQUIRED
+        mock_ingest.return_value = BondAuctionIngestionRunResult(
+            start_date="2026-01-15",
+            end_date="2026-01-15",
+            results=[
+                BondAuctionIngestionResult(
+                    location="US",
+                    auctions_upserted=2,
+                    start_date="2026-01-15",
+                    end_date="2026-01-15",
+                )
+            ],
+        )
+
+        response: Response = self.client.post(
+            path="/markets/bond-auctions/ingest",
+            data={
+                "location": "US",
+                "date": "2026-01-15",
+            },
+            format="json",
+        )
+
+        assert response.status_code == 201
+        assert response.json() == _IngestBondAuctionsResponse(
+            message="Bond auctions ingested successfully.",
+            start_date="2026-01-15",
+            end_date="2026-01-15",
+            results=[
+                BondAuctionIngestionResult(
+                    location="US",
+                    auctions_upserted=2,
+                    start_date="2026-01-15",
+                    end_date="2026-01-15",
+                )
+            ],
+        )
+        mock_ingest.assert_called_once_with(
+            location=LocationChoices.US,
+            start_date=date(year=2026, month=1, day=15),
+            end_date=date(year=2026, month=1, day=15),
+        )
+        mock_release.assert_called_once()
+
+    @patch(target="market_overview.views.bond_auctions.try_acquire_redis_lock")
+    @patch(target="market_overview.views.bond_auctions.release_redis_lock")
+    @patch(
+        target="market_overview.views.bond_auctions.bond_auctions.ingest_bond_auctions"
+    )
+    def test_ingest_historical_bond_auctions(
+        self,
+        mock_ingest: MagicMock,
+        mock_release: MagicMock,
+        mock_acquire: MagicMock,
+    ) -> None:
+        """
+        GIVEN an unlocked historical bond-auction window for the US
+        WHEN POST /markets/bond-auctions/ingest-historical is called
+        THEN the service runs for that window and returns 201
         """
         mock_acquire.return_value = LOCK_ACQUIRED
         mock_ingest.return_value = BondAuctionIngestionRunResult(
@@ -62,7 +122,7 @@ class TestBondAuctionViews(APITestCase):
         )
 
         response: Response = self.client.post(
-            path="/markets/bond-auctions/ingest",
+            path="/markets/bond-auctions/ingest-historical",
             data={
                 "location": "US",
                 "start_date": "2026-01-01",
@@ -103,7 +163,7 @@ class TestBondAuctionViews(APITestCase):
 
         response: Response = self.client.post(
             path="/markets/bond-auctions/ingest",
-            data={},
+            data={"date": "2026-01-15"},
             format="json",
         )
 

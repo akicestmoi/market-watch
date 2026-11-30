@@ -5,7 +5,7 @@ from datetime import date
 from enum import StrEnum
 from typing import NamedTuple
 
-from core.services.calendar import get_local_today
+from core.services.calendar import get_market_watch_as_of_date
 from data_visualization.services.config import (
     ECONOMIC_RECAP_AS_OF_YEAR_START,
     ECONOMIC_RECAP_LOCATIONS,
@@ -45,8 +45,8 @@ def get_selected_location_for_economic_recap(
 
 
 def list_as_of_years_for_economic_recap(*, as_of: date | None = None) -> list[int]:
-    """Return the fixed Year dropdown range, newest first (current year → 2010)."""
-    reference_date: date = as_of if as_of is not None else get_local_today()
+    """Return the fixed Year dropdown range, newest first (as-of year → 2010)."""
+    reference_date: date = as_of if as_of is not None else get_market_watch_as_of_date()
     return list(range(reference_date.year, ECONOMIC_RECAP_AS_OF_YEAR_START - 1, -1))
 
 
@@ -267,7 +267,9 @@ def parse_economic_recap_as_of(
     that year. Quarter and month are mutually exclusive; when both are present,
     month wins. Invalid values fall back toward Latest / year-only.
     """
-    reference_today: date = today if today is not None else get_local_today()
+    reference_today: date = (
+        today if today is not None else get_market_watch_as_of_date()
+    )
     allowed_years: set[int] = set(
         list_as_of_years_for_economic_recap(as_of=reference_today)
     )

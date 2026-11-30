@@ -93,6 +93,23 @@ def get_holidays(
     return queryset
 
 
+def is_holiday_at_location(target_date: date, location: LocationChoices) -> bool:
+    """Return whether 'target_date' is a stored public holiday at 'location'."""
+    return HolidayModel.objects.filter(date=target_date, location=location).exists()
+
+
+def are_us_fr_jp_all_on_holiday(target_date: date) -> bool:
+    """Return whether US, France, and Japan are all on holiday on 'target_date'."""
+    return all(
+        is_holiday_at_location(target_date=target_date, location=location)
+        for location in (
+            LocationChoices.US,
+            LocationChoices.FR,
+            LocationChoices.JP,
+        )
+    )
+
+
 def delete_holidays_before_date(holiday_date: date) -> None:
     """Delete holidays before a given date."""
     HolidayModel.objects.filter(date__lt=holiday_date).delete()

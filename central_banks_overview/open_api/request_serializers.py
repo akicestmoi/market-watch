@@ -40,7 +40,7 @@ class CentralBankDataIngestionSerializer(APIListSerializer):
     """Central Bank Data Ingestion Serializer."""
 
     # djangorestframework-stubs: ListSerializer.child is invariant Field|BaseSerializer;
-    # djangorestframework-stubs: ListSerializer.child is invariant; no stub types our concrete child without an override mismatch.
+    # no stub types our concrete child without an override mismatch.
     child: CentralBankDataIngestionItemSerializer = (  # pyright: ignore[reportIncompatibleVariableOverride]
         CentralBankDataIngestionItemSerializer(required=False)
     )
@@ -92,7 +92,7 @@ class BulkUpdateStirFuturesPricesSerializer(APIListSerializer):
     """Bulk Update Stir Futures Prices Serializer."""
 
     # djangorestframework-stubs: ListSerializer.child is invariant Field|BaseSerializer;
-    # djangorestframework-stubs: ListSerializer.child is invariant; no stub types our concrete child without an override mismatch.
+    # no stub types our concrete child without an override mismatch.
     child: BulkUpdateStirFuturesPricesItemSerializer = (  # pyright: ignore[reportIncompatibleVariableOverride]
         BulkUpdateStirFuturesPricesItemSerializer()
     )

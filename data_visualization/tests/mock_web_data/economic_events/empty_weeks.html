@@ -6,7 +6,7 @@
     <meta charset="UTF-8">
     <title>Economic Events</title>
     <link href="/static/data_visualization/css/navbar.4bd67fc6f9dc.css" rel="stylesheet">
-    <link href="/static/data_visualization/css/economic_events.bda1e1b5c288.css" rel="stylesheet">
+    <link href="/static/data_visualization/css/economic_events.a22ab9f64b6f.css" rel="stylesheet">
 </head>
 
 <body>
@@ -76,30 +76,179 @@
                     <button type="button"
                         class="upcoming-event-type-toggle active"
                         data-event-type="economic"
+                        data-label="Economic Data"
                         aria-pressed="true">
                         Economic Data
                     </button>
                     <button type="button"
                         class="upcoming-event-type-toggle active"
                         data-event-type="earnings"
+                        data-label="Earnings"
                         aria-pressed="true">
                         Earnings
                     </button>
                     <button type="button"
                         class="upcoming-event-type-toggle active"
                         data-event-type="auction"
+                        data-label="Bond Auctions"
                         aria-pressed="true">
                         Bond Auctions
                     </button>
+                    <button type="button"
+                        class="upcoming-event-type-toggle active"
+                        data-event-type="holiday"
+                        data-label="Holiday"
+                        aria-pressed="true">
+                        Holiday
+                    </button>
+                </div>
+                
+                <div class="upcoming-week-pager" id="upcomingWeekPager">
+                    <button type="button" class="upcoming-week-pager-btn" id="upcomingWeekPrev"
+                        aria-label="Previous two weeks">&lsaquo;</button>
+                    <span class="upcoming-week-pager-label" id="upcomingWeekPagerLabel"></span>
+                    <button type="button" class="upcoming-week-pager-btn" id="upcomingWeekNext"
+                        aria-label="Next two weeks">&rsaquo;</button>
                 </div>
                 
             </div>
         </div>
-        <div class="upcoming-releases-body" id="upcomingReleasesBody">
+        <div class="upcoming-releases-body" id="upcomingReleasesBody"
+            data-initial-page="1">
             
                 
                     
-                    <div class="upcoming-week-pair upcoming-weeks-columns">
+                    <div class="upcoming-week-pair upcoming-weeks-columns" hidden>
+                    
+                    <div class="upcoming-week-column"
+                        data-week-start="2025-12-01">
+                        <div class="upcoming-week-label">01 Dec 2025 – 05 Dec 2025</div>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Monday 1 December 2025</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Tuesday 2 December 2025</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Wednesday 3 December 2025</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Thursday 4 December 2025</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Friday 5 December 2025</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                    </div>
+                    
+                
+                    
+                    <div class="upcoming-week-column"
+                        data-week-start="2025-12-08">
+                        <div class="upcoming-week-label">08 Dec 2025 – 12 Dec 2025</div>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Monday 8 December 2025</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Tuesday 9 December 2025</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Wednesday 10 December 2025</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Thursday 11 December 2025</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Friday 12 December 2025</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                    </div>
+                    
+                    </div>
+                    
+                
+                    
+                    <div class="upcoming-week-pair upcoming-weeks-columns" hidden>
                     
                     <div class="upcoming-week-column is-current-week"
                         data-week-start="2025-12-15">
@@ -228,13 +377,404 @@
                     </div>
                     
                 
+                    
+                    <div class="upcoming-week-pair upcoming-weeks-columns" hidden>
+                    
+                    <div class="upcoming-week-column"
+                        data-week-start="2025-12-29">
+                        <div class="upcoming-week-label">29 Dec 2025 – 02 Jan 2026</div>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Monday 29 December 2025</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Tuesday 30 December 2025</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Wednesday 31 December 2025</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Thursday 1 January 2026</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Friday 2 January 2026</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                    </div>
+                    
+                
+                    
+                    <div class="upcoming-week-column"
+                        data-week-start="2026-01-05">
+                        <div class="upcoming-week-label">05 Jan 2026 – 09 Jan 2026</div>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Monday 5 January 2026</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Tuesday 6 January 2026</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Wednesday 7 January 2026</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Thursday 8 January 2026</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Friday 9 January 2026</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                    </div>
+                    
+                    </div>
+                    
+                
+                    
+                    <div class="upcoming-week-pair upcoming-weeks-columns" hidden>
+                    
+                    <div class="upcoming-week-column"
+                        data-week-start="2026-01-12">
+                        <div class="upcoming-week-label">12 Jan 2026 – 16 Jan 2026</div>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Monday 12 January 2026</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Tuesday 13 January 2026</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Wednesday 14 January 2026</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Thursday 15 January 2026</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Friday 16 January 2026</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                    </div>
+                    
+                
+                    
+                    <div class="upcoming-week-column"
+                        data-week-start="2026-01-19">
+                        <div class="upcoming-week-label">19 Jan 2026 – 23 Jan 2026</div>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Monday 19 January 2026</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Tuesday 20 January 2026</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Wednesday 21 January 2026</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Thursday 22 January 2026</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Friday 23 January 2026</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                    </div>
+                    
+                    </div>
+                    
+                
+                    
+                    <div class="upcoming-week-pair upcoming-weeks-columns" hidden>
+                    
+                    <div class="upcoming-week-column"
+                        data-week-start="2026-01-26">
+                        <div class="upcoming-week-label">26 Jan 2026 – 30 Jan 2026</div>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Monday 26 January 2026</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Tuesday 27 January 2026</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Wednesday 28 January 2026</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Thursday 29 January 2026</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Friday 30 January 2026</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                    </div>
+                    
+                
+                    
+                    <div class="upcoming-week-column"
+                        data-week-start="2026-02-02">
+                        <div class="upcoming-week-label">02 Feb 2026 – 06 Feb 2026</div>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Monday 2 February 2026</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Tuesday 3 February 2026</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Wednesday 4 February 2026</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Thursday 5 February 2026</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                        <section class="upcoming-day">
+                            <h3 class="upcoming-day-label">Friday 6 February 2026</h3>
+                            <div class="upcoming-day-holidays">
+                                
+                            </div>
+                            <div class="upcoming-day-releases">
+                                
+                            </div>
+                            <p class="upcoming-day-empty">No events</p>
+                        </section>
+                        
+                    </div>
+                    
+                    </div>
+                    
+                
             
         </div>
     </div>
 </div>
 
     <script src="/static/data_visualization/js/location_flags.c5511e85e63a.js"></script>
-    <script src="/static/data_visualization/js/economic_events.0631f6fd2fed.js"></script>
+    
+    <script src="/static/data_visualization/js/economic_events.5abb87f3e21c.js?v=holiday-filter-2"></script>
 </body>
 
 </html>

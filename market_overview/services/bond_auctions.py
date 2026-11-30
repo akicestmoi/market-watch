@@ -161,13 +161,25 @@ def get_lock_key_for_bond_auction_ingestion(
 
 
 def get_lock_key_for_bond_auction_calendar_ingestion() -> str:
-    """Return the Redis lock key for the morning calendar ingest task."""
+    """Return the Redis lock key for the morning calendar ingest task.
+
+    Kept distinct from results and manual ingest so a long results scrape cannot
+    skip the calendar refresh (and vice versa).
+    """
     return "lock:bond_auction_calendar_ingestion"
 
 
-def get_lock_key_for_bond_auction_results_ingestion() -> str:
-    """Return the Redis lock key for the morning results lookback ingest task."""
-    return "lock:bond_auction_results_ingestion"
+def get_lock_key_for_bond_auction_results_ingestion(
+    as_of: date | None = None,
+) -> str:
+    """Return the Redis lock key for the morning results lookback ingest task.
+
+    When 'as_of' is set, the key is date-scoped so T-1 and T-2 beat entries can
+    run in parallel without blocking each other.
+    """
+    if as_of is None:
+        return "lock:bond_auction_results_ingestion"
+    return f"lock:bond_auction_results_ingestion:{as_of.isoformat()}"
 
 
 def get_lookback_start_for_bond_auction_results(as_of: date) -> date:

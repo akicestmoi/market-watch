@@ -13,7 +13,8 @@
     {% include "data_visualization/_navbar.html" %}
     {% include "data_visualization/_upcoming_economic_events.html" %}
     <script src="{% static 'data_visualization/js/location_flags.js' %}"></script>
-    <script src="{% static 'data_visualization/js/economic_events.js' %}"></script>
+    {# Cache-bust: DEBUG serves unhashed static URLs, so filter-logic changes need a new query. #}
+    <script src="{% static 'data_visualization/js/economic_events.js' %}?v=holiday-filter-2"></script>
 </body>
 
 </html>

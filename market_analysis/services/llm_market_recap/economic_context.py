@@ -20,7 +20,6 @@ from data_visualization.services.economic_recap.table_content.display_values imp
 from economic_overview.models.common import (
     EconomicDataLocationChoices,
     IndicatorAmountMagnitudeChoices,
-    IndicatorBaseUnitChoices,
 )
 from economic_overview.models.economic_indicators import (
     EconomicDataCategoryChoices,
@@ -94,40 +93,6 @@ def _get_publication_datetime_on_date(
     return None
 
 
-def _get_required_indicator_base_unit_for_display(
-    indicator: EconomicIndicatorInformationModel,
-) -> str:
-    """Return the indicator base unit, or raise when it is missing."""
-    base_unit: str = indicator.base_unit
-    if not base_unit:
-        raise ValueError(
-            f"base_unit is missing for indicator {indicator.full_name!r} "
-            f"(ticker={indicator.ticker!r})."
-        )
-    return base_unit
-
-
-def _get_indicator_base_currency_for_display(
-    indicator: EconomicIndicatorInformationModel,
-    *,
-    base_unit: str,
-) -> str:
-    """Return base currency when required for amount display; else empty string."""
-    if base_unit not in {
-        IndicatorBaseUnitChoices.K,
-        IndicatorBaseUnitChoices.M,
-        IndicatorBaseUnitChoices.B,
-    }:
-        return indicator.base_currency or ""
-    base_currency: str = indicator.base_currency
-    if not base_currency:
-        raise ValueError(
-            f"base_currency is required for amount unit {base_unit!r} on "
-            f"indicator {indicator.full_name!r} (ticker={indicator.ticker!r})."
-        )
-    return base_currency
-
-
 def _get_economic_context_mode_values(
     economic_data_time_series: list[TimedEconomicDataValue],
     *,
@@ -197,7 +162,7 @@ def _list_publication_schedules_on_date(as_of: date) -> list[PublicationSchedule
 
 
 class _StoredEconomicDataTimeSeries(NamedTuple):
-    """Newest-first timed values and the latest ORM row for one indicator."""
+    """Newest-first timed values and the latest stored economic data for one indicator."""
 
     economic_data_time_series: list[TimedEconomicDataValue]
     latest_time_series_value: EconomicDataModel | None
@@ -338,10 +303,8 @@ def _build_economic_context_entry_for_schedule(
         if len(economic_data_time_series) > 1
         else None
     )
-    base_unit: str = _get_required_indicator_base_unit_for_display(indicator=indicator)
-    base_currency: str = _get_indicator_base_currency_for_display(
-        indicator=indicator, base_unit=base_unit
-    )
+    base_unit: str = indicator.base_unit
+    base_currency: str = indicator.base_currency
     values_by_mode: list[_EconomicContextModeValues] = [
         _get_economic_context_mode_values(
             economic_data_time_series=economic_data_time_series,

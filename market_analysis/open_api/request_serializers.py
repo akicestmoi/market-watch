@@ -25,6 +25,18 @@ class GetRecapSerializer(APISerializer):
     reporting_date: DateField = serializers.DateField(required=False)
 
 
+class GetWeeklyRecapSerializer(APISerializer):
+    """Week end date (Friday) used to fetch a weekly market recap."""
+
+    week_friday: DateField = serializers.DateField()
+
+
+class GenerateWeeklyRecapSerializer(APISerializer):
+    """Week end date (Friday) used to generate a weekly market recap."""
+
+    week_friday: DateField = serializers.DateField()
+
+
 class ChatMessageSerializer(APISerializer):
     """One prior chat turn (user or assistant)."""
 

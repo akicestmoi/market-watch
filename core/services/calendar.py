@@ -1,6 +1,6 @@
 """Shared timezone, display-clock, and business-day helpers."""
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
@@ -106,3 +106,45 @@ def get_market_watch_as_of_date() -> date:
     (never live 'today'). Prefer this over 'date.today() - BDay(1)'.
     """
     return get_previous_business_day(as_of=get_local_today())
+
+
+def get_iso_week_monday(day: date) -> date:
+    """Return the Monday of the ISO week that contains 'day'."""
+    return day - timedelta(days=day.weekday())
+
+
+def get_iso_week_friday(day: date) -> date:
+    """Return the Friday of the ISO week that contains 'day'."""
+    return get_iso_week_monday(day=day) + timedelta(days=4)
+
+
+def format_iso_week_label(week_friday: date) -> str:
+    """Return a Mon–Fri week label ending on 'week_friday'."""
+    week_monday: date = get_iso_week_monday(day=week_friday)
+    return (
+        f"{week_monday.strftime(format='%d %b %Y')} - "
+        f"{week_friday.strftime(format='%d %b %Y')}"
+    )
+
+
+def list_iso_week_session_dates(week_friday: date) -> list[date]:
+    """Return Mon–Fri dates for the week ending on 'week_friday'."""
+    if week_friday.weekday() != 4:
+        raise ValueError(
+            f"week_friday must be a Friday, got {week_friday.isoformat()} "
+            f"(weekday={week_friday.weekday()})."
+        )
+    week_monday: date = get_iso_week_monday(day=week_friday)
+    return [week_monday + timedelta(days=day_offset) for day_offset in range(5)]
+
+
+def is_weekly_recap_calendar_unlocked(*, week_friday: date, today: date) -> bool:
+    """Return whether calendar Saturday after 'week_friday' has been reached.
+
+    Unlock is planet-wide calendar Saturday (Friday + 1 day), not a business day.
+    """
+    if week_friday.weekday() != 4:
+        raise ValueError(
+            f"week_friday must be a Friday, got {week_friday.isoformat()}."
+        )
+    return today >= week_friday + timedelta(days=1)

@@ -112,8 +112,10 @@ class BatchPriceIngestionSerializer(APIListSerializer):
     """Batch Price Ingestion Serializer."""
 
     # djangorestframework-stubs: ListSerializer.child is invariant Field|BaseSerializer;
-    # djangorestframework-stubs: ListSerializer.child is invariant; no stub types our concrete child without an override mismatch.
-    child: BatchPriceIngestionItemSerializer = BatchPriceIngestionItemSerializer()  # pyright: ignore[reportIncompatibleVariableOverride]
+    # no stub types our concrete child without an override mismatch.
+    child: BatchPriceIngestionItemSerializer = (  # pyright: ignore[reportIncompatibleVariableOverride]
+        BatchPriceIngestionItemSerializer()
+    )
 
     # Usage of dict: keys are incoming serializer field names; values are coerced field values.
     def validate(self, attrs: dict[str, object]):
@@ -166,8 +168,10 @@ class BulkUpdateAssetsPricesSerializer(APIListSerializer):
     """Bulk Update list-level validation (cross-item checks)."""
 
     # djangorestframework-stubs: ListSerializer.child is invariant Field|BaseSerializer;
-    # djangorestframework-stubs: ListSerializer.child is invariant; no stub types our concrete child without an override mismatch.
-    child: BulkUpdateAssetsPricesItemSerializer = BulkUpdateAssetsPricesItemSerializer()  # pyright: ignore[reportIncompatibleVariableOverride]
+    # no stub types our concrete child without an override mismatch.
+    child: BulkUpdateAssetsPricesItemSerializer = (  # pyright: ignore[reportIncompatibleVariableOverride]
+        BulkUpdateAssetsPricesItemSerializer()
+    )
 
 
 class CsvBulkUpdateAssetsPricesSerializer(APISerializer):
@@ -226,8 +230,10 @@ class MarkAsHolidaySerializer(APIListSerializer):
     """Mark As Holiday Serializer - list of short_name and date pairs."""
 
     # djangorestframework-stubs: ListSerializer.child is invariant Field|BaseSerializer;
-    # djangorestframework-stubs: ListSerializer.child is invariant; no stub types our concrete child without an override mismatch.
-    child: MarkAsHolidayItemSerializer = MarkAsHolidayItemSerializer()  # pyright: ignore[reportIncompatibleVariableOverride]
+    # no stub types our concrete child without an override mismatch.
+    child: MarkAsHolidayItemSerializer = (  # pyright: ignore[reportIncompatibleVariableOverride]
+        MarkAsHolidayItemSerializer()
+    )
 
     # Usage of dict: keys are incoming serializer field names; values are coerced field values.
     def validate(self, attrs: dict[str, object]):
@@ -238,6 +244,18 @@ class MarkAsHolidaySerializer(APIListSerializer):
 
 
 class IngestSectorAnalysisSerializer(APISerializer):
+    """Ingest sector-analysis subsector day moves for one trading day."""
+
+    date: DateField = serializers.DateField(required=True)
+    equity_index: ChoiceField = serializers.ChoiceField(
+        choices=EquityIndexChoices.choices,
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+    )
+
+
+class IngestHistoricalSectorAnalysisSerializer(APISerializer):
     """Ingest sector-analysis subsector day moves for a date window."""
 
     start_date: DateField = serializers.DateField(required=True)
@@ -316,16 +334,50 @@ class GetEarningsWatchlistSerializer(APISerializer):
 
 
 class IngestBondAuctionsSerializer(APISerializer):
-    """Ingest bond auctions for an optional location and optional date window."""
+    """Ingest bond auctions for one as-of auction day."""
 
+    date: DateField = serializers.DateField(
+        required=True,
+        help_text="Auction day to ingest (usually Market Watch as-of).",
+    )
     location: ChoiceField = serializers.ChoiceField(
         choices=_SECTOR_ANALYSIS_LOCATION_CHOICES,
         required=False,
         allow_blank=True,
         allow_null=True,
     )
-    start_date: DateField = serializers.DateField(required=False)
-    end_date: DateField = serializers.DateField(required=False)
+
+
+class IngestHistoricalBondAuctionsSerializer(APISerializer):
+    """Ingest bond auctions over an inclusive auction-date window."""
+
+    start_date: DateField = serializers.DateField(required=True)
+    end_date: DateField = serializers.DateField(required=True)
+    location: ChoiceField = serializers.ChoiceField(
+        choices=_SECTOR_ANALYSIS_LOCATION_CHOICES,
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+    )
+
+    # Usage of dict: keys are incoming serializer field names; values are coerced field values.
+    def validate(self, attrs: dict[str, object]) -> dict[str, object]:
+        """Validate end_date is greater than or equal to start_date."""
+        start_date_raw: object | None = attrs.get("start_date")
+        end_date_raw: object | None = attrs.get("end_date")
+        start_date: date | None = (
+            start_date_raw if isinstance(start_date_raw, date) else None
+        )
+        end_date: date | None = end_date_raw if isinstance(end_date_raw, date) else None
+        if (
+            isinstance(start_date, date)
+            and isinstance(end_date, date)
+            and end_date < start_date
+        ):
+            raise serializers.ValidationError(
+                detail="end_date must be greater than or equal to start_date.",
+            )
+        return attrs
 
 
 class GetBondAuctionsSerializer(APISerializer):

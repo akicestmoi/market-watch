@@ -48,6 +48,12 @@
                 <h2 class="category-title">Endpoints</h2>
                 <div class="management-subcards">
                     <div class="category-subcard">
+                        <h3 class="subcategory-title">Management</h3>
+                        <div class="endpoints-grid" id="management-endpoints">
+                            <!-- Endpoints will be populated by JavaScript -->
+                        </div>
+                    </div>
+                    <div class="category-subcard">
                         <h3 class="subcategory-title">Market Data</h3>
                         <div class="endpoints-grid" id="market-data-endpoints">
                             <!-- Endpoints will be populated by JavaScript -->
@@ -146,6 +152,7 @@
     <script>
         window.databaseInfoJSON = {{ database_info|safe }};
         window.managementCatalogJSON = {{ management_catalog|safe }};
+        window.marketWatchAsOfDate = "{{ market_watch_as_of_date }}";
     </script>
     <script src="{% static 'data_visualization/js/management/helpers.js' %}"></script>
     <script src="{% static 'data_visualization/js/management/endpoints.js' %}"></script>

@@ -8,6 +8,7 @@ from django.shortcuts import render
 
 import data_visualization.services.database_management as database_management
 from central_banks_overview.models import CentralBankChoices
+from core.services.calendar import get_market_watch_as_of_date
 from data_visualization.services.database_management import DatabaseTableInfo
 from economic_overview.models.economic_indicators import (
     EconomicIndicatorInformationModel,
@@ -16,7 +17,7 @@ from market_overview.models.market_prices import AssetModel
 
 
 def management_view(request: HttpRequest) -> HttpResponse:
-    """Management View."""
+    """Render the operator management console page."""
     database_info: list[DatabaseTableInfo] = (
         database_management.get_database_information()
     )
@@ -39,6 +40,7 @@ def management_view(request: HttpRequest) -> HttpResponse:
         "database_info": json.dumps(obj=database_info, default=str),
         "management_catalog": json.dumps(obj=management_catalog),
         "flower_url": settings.FLOWER_URL,
+        "market_watch_as_of_date": get_market_watch_as_of_date().isoformat(),
     }
     return render(
         request=request,

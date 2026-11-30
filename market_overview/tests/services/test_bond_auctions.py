@@ -14,6 +14,9 @@ from market_overview.models.bond_auctions import (
 from market_overview.models.common import LocationChoices
 from market_overview.services import bond_auctions
 from market_overview.services.bond_auctions import (
+    get_lock_key_for_bond_auction_calendar_ingestion,
+    get_lock_key_for_bond_auction_ingestion,
+    get_lock_key_for_bond_auction_results_ingestion,
     get_tenor_bucket_for_auction,
     get_tenor_bucket_from_remaining_days,
 )
@@ -21,6 +24,30 @@ from market_overview.services.scrapers.common import (
     ScrapedBondAuction,
     estimate_maturity_date_from_announced_tenor_label,
 )
+
+
+class TestBondAuctionLockKeys(TestCase):
+    """Test cases for bond-auction Redis lock key separation."""
+
+    def test_calendar_results_and_manual_locks_are_distinct(self) -> None:
+        """
+        GIVEN calendar, results, and manual ingest lock helpers
+        WHEN building keys for the same morning run
+        THEN none of the keys collide
+        """
+        as_of: date = date(year=2025, month=12, day=12)
+        calendar_key: str = get_lock_key_for_bond_auction_calendar_ingestion()
+        results_key: str = get_lock_key_for_bond_auction_results_ingestion(as_of=as_of)
+        results_t2_key: str = get_lock_key_for_bond_auction_results_ingestion(
+            as_of=date(year=2025, month=12, day=11)
+        )
+        manual_key: str = get_lock_key_for_bond_auction_ingestion()
+
+        assert calendar_key == "lock:bond_auction_calendar_ingestion"
+        assert results_key == "lock:bond_auction_results_ingestion:2025-12-12"
+        assert results_t2_key == "lock:bond_auction_results_ingestion:2025-12-11"
+        assert manual_key == "lock:bond_auction_ingestion"
+        assert len({calendar_key, results_key, results_t2_key, manual_key}) == 4
 
 
 class TestBondAuctionTenorHelpers(TestCase):
@@ -113,7 +140,7 @@ class TestIngestBondAuctions(TestCase):
         """
         GIVEN a scraped announced auction later completed with the same identity
         WHEN ingesting twice
-        THEN one row remains and result fields are filled without wiping the offer size
+        THEN one auction record remains and result fields are filled without wiping the offer size
         """
         announced: ScrapedBondAuction = ScrapedBondAuction(
             location=LocationChoices.US,

@@ -121,7 +121,7 @@ clean:
 	backup_gz="$${backup_sql}.gz"; \
 	echo ""; \
 	echo "Exporting database to $${backup_sql} ..."; \
-	$(DOCKER_COMPOSE) exec -T webapp python scripts/db_management/export_db.py --output "/app/$${backup_sql}" || { \
+	$(DOCKER_COMPOSE) exec -T webapp python manage.py db_export --output "/app/$${backup_sql}" || { \
 		echo "ERROR: Export failed (are containers running?). Aborting — database NOT destroyed."; \
 		exit 1; \
 	}; \
@@ -164,12 +164,12 @@ flower:
 
 # Export database
 db-export:
-	$(DOCKER_COMPOSE) exec webapp python scripts/db_management/export_db.py
+	$(DOCKER_COMPOSE) exec webapp python manage.py db_export
 
 # Import database
 db-import:
 	$(if $(SQL_FILE),,$(error SQL_FILE is required. Example: make db-import SQL_FILE=db_backup.sql))
-	$(DOCKER_COMPOSE) exec webapp python scripts/db_management/import_db.py $(SQL_FILE) --no-confirm
+	$(DOCKER_COMPOSE) exec webapp python manage.py db_import $(SQL_FILE) --no-confirm
 
 # Trigger a scheduled Celery task
 trigger-task:

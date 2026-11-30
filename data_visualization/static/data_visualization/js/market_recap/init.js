@@ -93,4 +93,5 @@ function initializeDailyRecapControls() {
 initializeComparisonPeriod();
 initializeLastButton();
 initializeDailyRecapControls();
+initializeWeeklyRecapControls();
 renderFxMatrix();
