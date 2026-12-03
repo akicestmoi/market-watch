@@ -482,3 +482,52 @@ def parse_japan_cabinet_office_shouhi_workbook(
         reverse=True,
     )
     return economic_data
+
+
+def parse_japan_cabinet_office_di_workbook(
+    workbook_bytes: bytes,
+    column_index: int,
+) -> list[ScrapingResult]:
+    """Parse one Composite Index column from the Indexes of Business Conditions file."""
+    workbook: openpyxl.Workbook = openpyxl.load_workbook(
+        filename=io.BytesIO(initial_bytes=workbook_bytes),
+        data_only=True,
+        read_only=True,
+    )
+    # First sheet is '指数 Indexes' with Leading / Coincident / Lagging CI columns.
+    worksheet: Worksheet = workbook[workbook.sheetnames[0]]
+    economic_data: list[ScrapingResult] = []
+    for worksheet_cells in worksheet.iter_rows(
+        min_row=7,
+        max_col=column_index,
+        values_only=True,
+    ):
+        # Column B is calendar year; column C is month (1–12).
+        year_cell: object = worksheet_cells[1] if len(worksheet_cells) > 1 else None
+        month_cell: object = worksheet_cells[2] if len(worksheet_cells) > 2 else None
+        if isinstance(year_cell, bool) or not isinstance(year_cell, (int, float)):
+            continue
+        if isinstance(month_cell, bool) or not isinstance(month_cell, (int, float)):
+            continue
+        year: int = int(year_cell)
+        month: int = int(month_cell)
+        if month < 1 or month > 12:
+            continue
+        # Config columns are 1-based Excel indexes; openpyxl tuples are 0-based.
+        value_cell: object = worksheet_cells[column_index - 1]
+        if value_cell is None:
+            continue
+        if isinstance(value_cell, bool) or not isinstance(value_cell, (int, float)):
+            continue
+        economic_data.append(
+            ScrapingResult(
+                period=date(year=year, month=month, day=1),
+                data_value=float(value_cell),
+                comment="",
+            )
+        )
+    economic_data.sort(
+        key=lambda scraping_result: scraping_result["period"] or date.min,
+        reverse=True,
+    )
+    return economic_data

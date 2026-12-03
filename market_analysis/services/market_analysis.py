@@ -3,22 +3,30 @@
 import logging
 from datetime import date
 from enum import StrEnum
-from typing import NotRequired, TypedDict
+from typing import NamedTuple, NotRequired, TypedDict
 
 import redis.lock
+from django.conf import settings
 
 from core.services.locks import release_redis_lock, try_acquire_redis_lock
+from market_analysis.llm.config import PROMPT_VERSION
 from market_analysis.models import DailyRecapModel, WeeklyRecapModel
-from market_analysis.services import article_extraction
 from market_analysis.services.article_extraction import (
     ArticleData,
     ArticleExtractionResult,
     ExtractedArticles,
+    extract_all_articles,
 )
-from market_analysis.services.llm_market_recap import article_analysis, daily_recap
 from market_analysis.services.llm_market_recap.article_analysis import (
     ArticleAnalysisFailure,
     ArticleBatchAnalysisResult,
+    analyze_extracted_articles,
+)
+from market_analysis.services.llm_market_recap.daily_recap import (
+    DailyRecapLlmContext,
+    gather_daily_recap_llm_context,
+    generate_daily_recap,
+    generate_daily_recap_input_fingerprint,
 )
 from market_analysis.services.llm_market_recap.weekly_recap import (
     WeeklyRecapIncompleteError,
@@ -68,22 +76,41 @@ class _WeeklyPipelineOutcome(TypedDict):
     weekly_recap_missing_session_dates: NotRequired[list[str]]
 
 
-def _skip_daily_analysis_when_recap_exists(
+def _list_extracted_article_urls(extracted_articles: ExtractedArticles) -> list[str]:
+    """Collect article URLs from extraction for the recap input fingerprint."""
+    return [
+        article["url"]
+        for article in extracted_articles["articles"]
+        if article.get("url")
+    ]
+
+
+def _skip_daily_analysis_when_fingerprint_matches(
     reporting_date: date,
     force: bool,
+    input_fingerprint: str,
 ) -> MarketAnalysisResult | None:
-    """Return a skipped pipeline outcome when a recap exists and force is false."""
+    """Return a skipped outcome when inputs match the saved recap fingerprint."""
     if force:
         return None
-    if not DailyRecapModel.objects.filter(reporting_date=reporting_date).exists():
+    existing_recap: DailyRecapModel | None = DailyRecapModel.objects.filter(
+        reporting_date=reporting_date
+    ).first()
+    if existing_recap is None:
+        return None
+    if existing_recap.input_fingerprint != input_fingerprint:
+        logger.info(
+            "Market analysis pipeline regenerating for %s: input fingerprint changed",
+            reporting_date.isoformat(),
+        )
         return None
     logger.info(
-        "Market analysis pipeline skipped for %s: a daily recap already exists",
+        "Market analysis pipeline skipped for %s: input fingerprint unchanged",
         reporting_date.isoformat(),
     )
     return MarketAnalysisResult(
         status="skipped",
-        reason="Daily recap already exists",
+        reason="Daily recap inputs unchanged",
         reporting_date=reporting_date.isoformat(),
     )
 
@@ -93,7 +120,7 @@ def _extract_articles_for_daily_pipeline(
 ) -> ExtractedArticles:
     """Run article extraction and log stage boundaries for the daily pipeline."""
     logger.info("Pipeline stage: article extraction starting for %s", reporting_date)
-    extracted_articles: ExtractedArticles = article_extraction.extract_all_articles(
+    extracted_articles: ExtractedArticles = extract_all_articles(
         reporting_date=reporting_date
     )
     logger.info(
@@ -116,7 +143,7 @@ def _analyze_articles_for_daily_pipeline(
         reporting_date.isoformat(),
         len(articles),
     )
-    analyzed: ArticleBatchAnalysisResult = article_analysis.analyze_extracted_articles(
+    analyzed: ArticleBatchAnalysisResult = analyze_extracted_articles(
         articles=articles,
         reporting_date=reporting_date,
     )
@@ -136,17 +163,21 @@ def _generate_daily_recap_for_pipeline(
     reporting_date: date,
     extracted_articles: ExtractedArticles,
     analyzed: ArticleBatchAnalysisResult,
+    llm_context: DailyRecapLlmContext,
+    input_fingerprint: str,
 ) -> DailyRecapModel:
     """Run daily recap generation and log stage boundaries."""
     logger.info(
         "Pipeline stage: daily recap generation starting for %s",
         reporting_date.isoformat(),
     )
-    daily_recap_model: DailyRecapModel = daily_recap.generate_daily_recap(
+    daily_recap_model: DailyRecapModel = generate_daily_recap(
         reporting_date=reporting_date,
         analyses=analyzed["analyses"],
         extraction_sources=extracted_articles["sources"],
         analysis_failures=analyzed["failed"],
+        llm_context=llm_context,
+        input_fingerprint=input_fingerprint,
     )
     logger.info(
         "Pipeline stage: daily recap generation finished for %s "
@@ -235,43 +266,47 @@ def _build_pipeline_success_result(
     return result
 
 
-def run_daily_analysis_pipeline(
+class _DailyPipelineFingerprintContext(NamedTuple):
+    """Gathered LLM context and input fingerprint for one daily pipeline run."""
+
+    llm_context: DailyRecapLlmContext
+    input_fingerprint: str
+
+
+def _gather_daily_pipeline_fingerprint_context(
+    *,
     reporting_date: date,
-    force: bool = False,
-) -> MarketAnalysisResult:
-    """Extract news → analyze in memory → save recap with DB market context.
-
-    Skips when a recap already exists (unless `force` is True). On Friday, also
-    attempts a weekly recap after the daily succeeds (weekly failure is logged
-    and does not fail the daily).
-    """
-    skipped: MarketAnalysisResult | None = _skip_daily_analysis_when_recap_exists(
-        reporting_date=reporting_date, force=force
-    )
-    if skipped is not None:
-        return skipped
-
-    logger.info(
-        "Market analysis pipeline starting for %s (force=%s)",
-        reporting_date.isoformat(),
-        force,
-    )
-
-    extracted_articles: ExtractedArticles = _extract_articles_for_daily_pipeline(
+    extracted_articles: ExtractedArticles,
+) -> _DailyPipelineFingerprintContext:
+    """Gather market/econ LLM context and the recap input fingerprint."""
+    llm_context: DailyRecapLlmContext = gather_daily_recap_llm_context(
         reporting_date=reporting_date
     )
-    analyzed: ArticleBatchAnalysisResult = _analyze_articles_for_daily_pipeline(
-        reporting_date=reporting_date, articles=extracted_articles["articles"]
+    input_fingerprint: str = generate_daily_recap_input_fingerprint(
+        llm_context=llm_context,
+        article_urls=_list_extracted_article_urls(
+            extracted_articles=extracted_articles
+        ),
+        prompt_version=PROMPT_VERSION,
+        model_name=settings.LLM_MODEL_NAME,
     )
-    daily_recap: DailyRecapModel = _generate_daily_recap_for_pipeline(
-        reporting_date=reporting_date,
-        extracted_articles=extracted_articles,
-        analyzed=analyzed,
+    return _DailyPipelineFingerprintContext(
+        llm_context=llm_context,
+        input_fingerprint=input_fingerprint,
     )
+
+
+def _finish_daily_analysis_pipeline_success(
+    *,
+    reporting_date: date,
+    extracted_articles: ExtractedArticles,
+    analyzed: ArticleBatchAnalysisResult,
+    daily_recap_model: DailyRecapModel,
+) -> MarketAnalysisResult:
+    """Attempt Friday weekly recap and format the successful daily outcome."""
     weekly_result: _WeeklyPipelineOutcome | None = (
         _try_generate_weekly_recap_after_friday_daily(reporting_date=reporting_date)
     )
-
     logger.info(
         "Market analysis pipeline finished successfully for %s",
         reporting_date.isoformat(),
@@ -283,8 +318,59 @@ def run_daily_analysis_pipeline(
         analysis_failed=analyzed["failed"],
         cache_hits=analyzed.get("cache_hits", 0),
         cache_misses=analyzed.get("cache_misses", 0),
-        daily_recap=daily_recap,
+        daily_recap=daily_recap_model,
         weekly_result=weekly_result,
+    )
+
+
+def run_daily_analysis_pipeline(
+    reporting_date: date,
+    force: bool = False,
+) -> MarketAnalysisResult:
+    """Extract news → analyze in memory → save recap with DB market context.
+
+    Skips when a saved recap's input fingerprint still matches (unless `force`
+    is True). On Friday, also attempts a weekly recap after the daily succeeds
+    (weekly failure is logged and does not fail the daily).
+    """
+    logger.info(
+        "Market analysis pipeline starting for %s (force=%s)",
+        reporting_date.isoformat(),
+        force,
+    )
+    extracted_articles: ExtractedArticles = _extract_articles_for_daily_pipeline(
+        reporting_date=reporting_date
+    )
+    fingerprint_context: _DailyPipelineFingerprintContext = (
+        _gather_daily_pipeline_fingerprint_context(
+            reporting_date=reporting_date,
+            extracted_articles=extracted_articles,
+        )
+    )
+    skipped: MarketAnalysisResult | None = (
+        _skip_daily_analysis_when_fingerprint_matches(
+            reporting_date=reporting_date,
+            force=force,
+            input_fingerprint=fingerprint_context.input_fingerprint,
+        )
+    )
+    if skipped is not None:
+        return skipped
+    analyzed: ArticleBatchAnalysisResult = _analyze_articles_for_daily_pipeline(
+        reporting_date=reporting_date, articles=extracted_articles["articles"]
+    )
+    daily_recap_model: DailyRecapModel = _generate_daily_recap_for_pipeline(
+        reporting_date=reporting_date,
+        extracted_articles=extracted_articles,
+        analyzed=analyzed,
+        llm_context=fingerprint_context.llm_context,
+        input_fingerprint=fingerprint_context.input_fingerprint,
+    )
+    return _finish_daily_analysis_pipeline_success(
+        reporting_date=reporting_date,
+        extracted_articles=extracted_articles,
+        analyzed=analyzed,
+        daily_recap_model=daily_recap_model,
     )
 
 

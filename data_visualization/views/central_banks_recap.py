@@ -7,13 +7,17 @@ from typing import NotRequired, TypedDict
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
 
-import data_visualization.services.central_banks_recap as central_banks_recap
 from central_banks_overview.models import CentralBankChoices
 from central_banks_overview.services.probability_inference.common import (
     CentralBankProbabilityMatrix,
 )
 from core.services.calendar import get_local_today
-from data_visualization.services.central_banks_recap import CentralBankRecapFigure
+from data_visualization.services.central_banks_recap import (
+    CentralBankRecapFigure,
+    get_formatted_probability_matrix_changes,
+    get_formatted_probability_matrix_for_central_bank,
+    list_central_bank_recap_figures,
+)
 from data_visualization.views.common import (
     RecapDatesBaseContext,
     RecapReferenceDates,
@@ -56,10 +60,8 @@ def _get_central_bank_recap_payload(
     probability_change_matrix: CentralBankProbabilityMatrix | None = None
 
     try:
-        central_bank_recap_figures = (
-            central_banks_recap.list_central_bank_recap_figures(
-                central_bank=central_bank, reference_date=reference_date
-            )
+        central_bank_recap_figures = list_central_bank_recap_figures(
+            central_bank=central_bank, reference_date=reference_date
         )
     except Exception as e:
         errors[f"{central_bank.value}_data_item"] = (
@@ -67,10 +69,8 @@ def _get_central_bank_recap_payload(
         )
 
     try:
-        probability_matrix = (
-            central_banks_recap.get_formatted_probability_matrix_for_central_bank(
-                central_bank=central_bank, reference_date=reference_date
-            )
+        probability_matrix = get_formatted_probability_matrix_for_central_bank(
+            central_bank=central_bank, reference_date=reference_date
         )
     except Exception as e:
         errors[f"{central_bank.value}_probability_matrix"] = (
@@ -79,16 +79,14 @@ def _get_central_bank_recap_payload(
 
     try:
         previous_probability_matrix: CentralBankProbabilityMatrix | None = (
-            central_banks_recap.get_formatted_probability_matrix_for_central_bank(
+            get_formatted_probability_matrix_for_central_bank(
                 central_bank=central_bank, reference_date=previous_date
             )
         )
-        probability_change_matrix = (
-            central_banks_recap.get_formatted_probability_matrix_changes(
-                probability_matrix=probability_matrix,
-                previous_probability_matrix=previous_probability_matrix,
-                previous_date=previous_date,
-            )
+        probability_change_matrix = get_formatted_probability_matrix_changes(
+            probability_matrix=probability_matrix,
+            previous_probability_matrix=previous_probability_matrix,
+            previous_date=previous_date,
         )
     except Exception as e:
         errors[f"{central_bank.value}_probability_change_matrix"] = (

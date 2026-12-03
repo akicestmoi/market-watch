@@ -16,15 +16,6 @@ class DayIngestStepResultSerializer(APISerializer):
     error: CharField = serializers.CharField(allow_null=True, required=False)
 
 
-class DayIngestRunResultSerializer(APISerializer):
-    """One calendar day's Market Watch ingest outcomes."""
-
-    date: CharField = serializers.CharField()
-    steps: serializers.ListField = serializers.ListField(
-        child=DayIngestStepResultSerializer()
-    )
-
-
 class IngestResponseSerializer(APISerializer):
     """Response after running the same-day Market Watch ingest bundle."""
 
@@ -35,12 +26,10 @@ class IngestResponseSerializer(APISerializer):
     )
 
 
-class IngestHistoricalResponseSerializer(APISerializer):
-    """Response after running ingest for every calendar day in a window."""
+class IngestHistoricalQueuedResponseSerializer(APISerializer):
+    """Response after queuing historical ingest on Celery."""
 
     message: CharField = serializers.CharField()
+    task_id: CharField = serializers.CharField()
     start_date: CharField = serializers.CharField()
     end_date: CharField = serializers.CharField()
-    days: serializers.ListField = serializers.ListField(
-        child=DayIngestRunResultSerializer()
-    )

@@ -53,8 +53,10 @@ from market_analysis.services.llm_market_recap.economic_context import (
 )
 from market_analysis.services.llm_market_recap.market_context import (
     FxHeatmapContext,
+    MarketContextEntry,
     _compute_fx_currency_strength,
     _FxCurrencyStrength,
+    build_market_context,
     get_fx_heatmap_context,
 )
 from market_analysis.services.llm_market_recap.market_technical_context import (
@@ -1232,3 +1234,169 @@ class TestMarketTechnicalContext(TestCase):
             )
 
         assert build_market_technical_context(as_of=as_of) == []
+
+
+class TestMarketContext(TestCase):
+    """Tests for verified market-price LLM context including prior-session DoD."""
+
+    def test_build_market_context_includes_prior_session_dod(self) -> None:
+        """
+        GIVEN an equity with three consecutive session closes
+        WHEN building market context
+        THEN as-of DoD and previous_change_dod* are both populated
+        """
+        as_of: date = date(year=2026, month=3, day=10)
+        asset: AssetModel = AssetModel.objects.create(
+            short_name="SPX",
+            full_name="S&P 500",
+            asset_id=9201,
+            asset_class=AssetClassChoices.STOCKS,
+            asset_type=AssetTypeChoices.EQUITY_INDEX,
+            ticker="^GSPC",
+            source=PriceSourceChoices.YAHOO,
+        )
+        for offset, price in ((2, 100.0), (1, 102.0), (0, 104.0)):
+            MarketPriceModel.objects.create(
+                asset=asset,
+                date=as_of - timedelta(days=offset),
+                price=price,
+            )
+
+        result: list[MarketContextEntry] = build_market_context(as_of=as_of)
+        assert result == [
+            MarketContextEntry(
+                short_name="SPX",
+                ticker="^GSPC",
+                asset_class=AssetClassChoices.STOCKS,
+                date="2026-03-10",
+                price=104.0,
+                source=PriceSourceChoices.YAHOO,
+                previous_date="2026-03-09",
+                previous_price=102.0,
+                previous_previous_date="2026-03-08",
+                previous_previous_price=100.0,
+                change_dod=2.0,
+                change_dod_pct=(2.0 / 102.0) * 100,
+                change_dod_bps=None,
+                change_dod_pts=None,
+                previous_change_dod=2.0,
+                previous_change_dod_pct=2.0,
+                previous_change_dod_bps=None,
+                previous_change_dod_pts=None,
+                # History does not reach as_of-7d / as_of-30d, so WoW/MoM stay null.
+                change_wow_pct=None,
+                change_wow_bps=None,
+                change_wow_pts=None,
+                change_mom_pct=None,
+                change_mom_bps=None,
+                change_mom_pts=None,
+            )
+        ]
+
+    def test_build_market_context_prior_session_dod_null_without_two_back(
+        self,
+    ) -> None:
+        """
+        GIVEN an equity with only two session closes
+        WHEN building market context
+        THEN previous_change_dod* and previous_previous_* are null
+        """
+        as_of: date = date(year=2026, month=3, day=10)
+        asset: AssetModel = AssetModel.objects.create(
+            short_name="CAC",
+            full_name="CAC 40",
+            asset_id=9202,
+            asset_class=AssetClassChoices.STOCKS,
+            asset_type=AssetTypeChoices.EQUITY_INDEX,
+            ticker="^FCHI",
+            source=PriceSourceChoices.YAHOO,
+        )
+        for offset, price in ((1, 100.0), (0, 101.0)):
+            MarketPriceModel.objects.create(
+                asset=asset,
+                date=as_of - timedelta(days=offset),
+                price=price,
+            )
+
+        result: list[MarketContextEntry] = build_market_context(as_of=as_of)
+        assert result == [
+            MarketContextEntry(
+                short_name="CAC",
+                ticker="^FCHI",
+                asset_class=AssetClassChoices.STOCKS,
+                date="2026-03-10",
+                price=101.0,
+                source=PriceSourceChoices.YAHOO,
+                previous_date="2026-03-09",
+                previous_price=100.0,
+                previous_previous_date=None,
+                previous_previous_price=None,
+                change_dod=1.0,
+                change_dod_pct=1.0,
+                change_dod_bps=None,
+                change_dod_pts=None,
+                previous_change_dod=None,
+                previous_change_dod_pct=None,
+                previous_change_dod_bps=None,
+                previous_change_dod_pts=None,
+                change_wow_pct=None,
+                change_wow_bps=None,
+                change_wow_pts=None,
+                change_mom_pct=None,
+                change_mom_bps=None,
+                change_mom_pts=None,
+            )
+        ]
+
+    def test_build_market_context_prior_session_dod_bps_for_rates(self) -> None:
+        """
+        GIVEN a rates asset with three session closes
+        WHEN building market context
+        THEN prior-session DoD is expressed in bps, not percent
+        """
+        as_of: date = date(year=2026, month=3, day=10)
+        asset: AssetModel = AssetModel.objects.create(
+            short_name="UST10Y",
+            full_name="US 10Y",
+            asset_id=9203,
+            asset_class=AssetClassChoices.RATES,
+            asset_type=AssetTypeChoices.GOVERNMENT_BOND_RATE,
+            ticker="^TNX",
+            source=PriceSourceChoices.YAHOO,
+        )
+        for offset, price in ((2, 4.0), (1, 5.0), (0, 4.5)):
+            MarketPriceModel.objects.create(
+                asset=asset,
+                date=as_of - timedelta(days=offset),
+                price=price,
+            )
+
+        result: list[MarketContextEntry] = build_market_context(as_of=as_of)
+        assert result == [
+            MarketContextEntry(
+                short_name="UST10Y",
+                ticker="^TNX",
+                asset_class=AssetClassChoices.RATES,
+                date="2026-03-10",
+                price=4.5,
+                source=PriceSourceChoices.YAHOO,
+                previous_date="2026-03-09",
+                previous_price=5.0,
+                previous_previous_date="2026-03-08",
+                previous_previous_price=4.0,
+                change_dod=-0.5,
+                change_dod_pct=None,
+                change_dod_bps=-50.0,
+                change_dod_pts=None,
+                previous_change_dod=1.0,
+                previous_change_dod_pct=None,
+                previous_change_dod_bps=100.0,
+                previous_change_dod_pts=None,
+                change_wow_pct=None,
+                change_wow_bps=None,
+                change_wow_pts=None,
+                change_mom_pct=None,
+                change_mom_bps=None,
+                change_mom_pts=None,
+            )
+        ]

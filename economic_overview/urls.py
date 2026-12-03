@@ -13,6 +13,7 @@ from economic_overview.views.economic_data import (
 from economic_overview.views.industry_profitability import (
     IngestIndustryProfitabilityView,
 )
+from economic_overview.views.logs import GetEconomicDataUpdateLogsView
 from economic_overview.views.publication_update import (
     RunMonthlyPublicationUpdateView,
     UpdatePublicationScheduleView,
@@ -35,6 +36,10 @@ urlpatterns: list[URLPattern] = [
     ),
     path(
         route="indicator/ingest-specific", view=IngestSpecificEconomicDataView.as_view()
+    ),
+    path(
+        route="indicator/get-data-update-logs",
+        view=GetEconomicDataUpdateLogsView.as_view(),
     ),
     path(route="indicator", view=EconomicDataDetailedView.as_view()),
     path(route="schedule/update", view=UpdatePublicationScheduleView.as_view()),

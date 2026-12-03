@@ -4,13 +4,13 @@ from datetime import UTC, date, datetime
 
 from dateutil.relativedelta import relativedelta
 
-import market_overview.services.holidays as holidays
 from data_visualization.services.economic_events.common import (
     UpcomingEvent,
     UpcomingEventType,
 )
 from market_overview.models.common import LocationChoices
 from market_overview.services.config import HOLIDAY_COUNTRIES
+from market_overview.services.holidays import get_holidays
 
 
 def _list_holiday_months(start_date: date, end_date: date) -> list[tuple[int, int]]:
@@ -42,7 +42,7 @@ def get_upcoming_holidays_events(
         for year, month in holiday_months:
             months_by_year.setdefault(year, []).append(month)
         for year, months in months_by_year.items():
-            for holiday in holidays.get_holidays(
+            for holiday in get_holidays(
                 location=location,
                 year=year,
                 months=months,

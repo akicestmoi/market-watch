@@ -3,6 +3,7 @@ help:
 	@echo "  build           - Build the Docker image"
 	@echo "  install         - Install dependencies (uv sync --all-groups + npm)"
 	@echo "  pyright         - Run Pyright"
+	@echo "  ruff-format     - Apply ruff format"
 	@echo "  audit           - Run ruff, ruff format --check, pyright, npm lint, and tests"
 	@echo "  start           - Start the application"
 	@echo "  stop            - Stop all containers"
@@ -24,8 +25,6 @@ help:
 	@echo "  trigger-task    - Manually trigger a scheduled Celery task (requires TASK=name)"
 	@echo "  test-coverage   - Run tests with coverage report (HTML + terminal)"
 	@echo "  test-app        - Run tests for a specific app (requires APP=name, uses pytest)"
-	@echo ""
-	@echo "Format Python (writes): $(DOCKER_COMPOSE) exec webapp ruff format ."
 
 DOCKER_COMPOSE = docker compose --env-file .env -f scripts/docker/docker-compose.yml
 
@@ -37,6 +36,10 @@ install:
 # Pyright
 pyright:
 	$(DOCKER_COMPOSE) exec webapp pyright
+
+# Apply ruff format
+ruff-format:
+	$(DOCKER_COMPOSE) exec webapp ruff format .
 
 # Full static + test audit (runs every check; fails at the end if any failed)
 audit:
@@ -173,7 +176,7 @@ db-import:
 
 # Trigger a scheduled Celery task
 trigger-task:
-	$(if $(TASK),,$(error TASK is required. Example: make trigger-task TASK=scheduled_market_data_ingestion))
+	$(if $(TASK),,$(error TASK is required. Example: make trigger-task TASK=scheduled_market_prices_ingestion))
 	@$(DOCKER_COMPOSE) exec webapp python manage.py trigger_task $(TASK) $(if $(ASYNC),--async,) || $(RUN_TMP) python manage.py trigger_task $(TASK) $(if $(ASYNC),--async,)
 
-.PHONY: help install pyright audit build start stop restart logs logs-webapp shell makemigrations migrate collectstatic test test-coverage test-app clean reset celery-beat celery-worker flower db-export db-import trigger-task
+.PHONY: help install pyright ruff-format audit build start stop restart logs logs-webapp shell makemigrations migrate collectstatic test test-coverage test-app clean reset celery-beat celery-worker flower db-export db-import trigger-task

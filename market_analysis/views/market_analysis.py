@@ -23,8 +23,11 @@ from market_analysis.open_api.request_serializers import (
     ReportingDateSerializer,
 )
 from market_analysis.open_api.response_serializers import RecapResponseSerializer
-from market_analysis.services import market_analysis
 from market_analysis.services.llm_market_recap.daily_recap import get_latest_recap
+from market_analysis.services.market_analysis import (
+    MarketAnalysisResult,
+    run_daily_analysis_pipeline_with_lock,
+)
 
 
 class _GetRecapValidatedData(TypedDict, total=False):
@@ -92,10 +95,8 @@ class GenerateDailyRecapView(BaseAPIView):
         """Run the analysis pipeline in-process and return the saved recap."""
         reporting_date: date = validated_data["reporting_date"]
         force: bool = bool(validated_data.get("force", False))
-        result: market_analysis.MarketAnalysisResult = (
-            market_analysis.run_daily_analysis_pipeline_with_lock(
-                reporting_date=reporting_date, force=force
-            )
+        result: MarketAnalysisResult = run_daily_analysis_pipeline_with_lock(
+            reporting_date=reporting_date, force=force
         )
         if result.get("status") == "skipped":
             return Response(data=result, status=status.HTTP_200_OK)

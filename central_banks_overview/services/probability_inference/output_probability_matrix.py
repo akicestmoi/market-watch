@@ -4,8 +4,6 @@ import logging
 from datetime import date, datetime
 from typing import NamedTuple
 
-import central_banks_overview.services.central_banks_meetings as central_banks_meetings
-import central_banks_overview.services.stir_prices_ingestion as stir_prices_ingestion
 from central_banks_overview.models import CentralBankChoices, StirFuturesModel
 from central_banks_overview.services.cache import (
     build_probability_matrix_cache_fingerprint,
@@ -14,6 +12,7 @@ from central_banks_overview.services.cache import (
 )
 from central_banks_overview.services.central_banks_meetings import (
     CentralBankMeetingDates,
+    get_central_bank_meeting_dates,
 )
 from central_banks_overview.services.config import (
     TARGET_RATE_SHORT_NAME_BY_CENTRAL_BANK,
@@ -32,6 +31,7 @@ from central_banks_overview.services.probability_inference.three_month_futures i
     EstrFuturesProbabilityMatrixService,
     MutanFuturesProbabilityMatrixService,
 )
+from central_banks_overview.services.stir_prices_ingestion import get_futures_prices
 from market_overview.models.market_prices import MarketPriceModel
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -208,7 +208,7 @@ class _MeetingAndFuturePricesLookups(NamedTuple):
 
 def _build_meeting_and_future_prices_lookups(
     central_banks_to_process: list[CentralBankChoices],
-    all_meeting_dates: list[central_banks_meetings.CentralBankMeetingDates],
+    all_meeting_dates: list[CentralBankMeetingDates],
     all_future_prices: list[StirFuturesModel],
     meeting_dates_override: _MeetingDatesByCentralBank,
 ) -> _MeetingAndFuturePricesLookups:
@@ -345,15 +345,11 @@ def get_central_bank_probability_matrices(
     central_banks_to_process: list[CentralBankChoices] = (
         central_banks if central_banks else list(TARGET_RATE_SHORT_NAME_BY_CENTRAL_BANK)
     )
-    all_meeting_dates: list[CentralBankMeetingDates] = (
-        central_banks_meetings.get_central_bank_meeting_dates(
-            central_banks=central_banks_to_process
-        )
+    all_meeting_dates: list[CentralBankMeetingDates] = get_central_bank_meeting_dates(
+        central_banks=central_banks_to_process
     )
-    all_future_prices: list[StirFuturesModel] = (
-        stir_prices_ingestion.get_futures_prices(
-            price_date=target_date, central_banks=central_banks_to_process
-        )
+    all_future_prices: list[StirFuturesModel] = get_futures_prices(
+        price_date=target_date, central_banks=central_banks_to_process
     )
     meeting_and_future_prices_lookups: _MeetingAndFuturePricesLookups = (
         _build_meeting_and_future_prices_lookups(

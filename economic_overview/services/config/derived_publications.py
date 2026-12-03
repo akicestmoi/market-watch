@@ -1,7 +1,7 @@
 """Derived publication schedules (latest input wins)."""
 
-from .common import ANNUAL_GDP_GROWTH_TICKER
-from .eurostat import (
+from economic_overview.services.config.common import ANNUAL_GDP_GROWTH_TICKER
+from economic_overview.services.config.eurostat import (
     EUROSTAT_GG_ASSET_TRANSACTIONS_TICKER,
     EUROSTAT_GG_DEBT_SECURITY_TRANSACTIONS_TICKER,
     EUROSTAT_GG_FINANCING_ACCOUNT_TICKER,
@@ -20,13 +20,13 @@ from .eurostat import (
     EUROSTAT_NET_OPERATING_SURPLUS_TICKER,
     EUROSTAT_REAL_HH_GDHI_TICKER,
 )
-from .insee import (
+from economic_overview.services.config.insee import (
     INSEE_HH_FCE_CHAINED_VOLUME_TICKER,
     INSEE_HH_FCE_CURRENT_PRICE_TICKER,
     INSEE_RDB_NOMINAL_TICKER,
     INSEE_REAL_RDB_TICKER,
 )
-from .japan_economics import (
+from economic_overview.services.config.japan_economics import (
     BOJ_FOF_GG_DEBT_SECURITIES_TICKER,
     BOJ_FOF_GG_LOANS_TICKER,
     BOJ_FOF_GG_OTHER_LIABILITIES_TICKER,
@@ -46,11 +46,11 @@ from .japan_economics import (
     JP_CAO_NOMINAL_HH_DI_TICKER,
     JP_CAO_NOMINAL_HH_SAVING_TICKER,
 )
-from .publication_schedules import (
+from economic_overview.services.config.publication_schedules import (
     BANQUE_DE_FRANCE_GG_DEBT_SECURITIES_GROSS_TICKER,
     BANQUE_DE_FRANCE_GG_DEBT_SECURITIES_REDEMPTIONS_TICKER,
 )
-from .us_economics import (
+from economic_overview.services.config.us_economics import (
     CENSUS_GINI_TICKER,
     CENSUS_PALMA_TICKER,
     FRED_GOVERNMENT_ASSET_TRANSACTIONS_TICKER,

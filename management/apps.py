@@ -23,7 +23,10 @@ class ManagementConfig(AppConfig):
     name: str = "management"
 
     def ready(self) -> None:
-        """Register flat 'management.commands.*' with Django's command loader."""
+        """Register delayed jobs and flat 'management.commands.*' with Django."""
+        # Celery autodiscover looks for tasks.py by default; this app uses delayed.py.
+        import_module(name=f"{self.name}.delayed")
+
         command_names: frozenset[str] = frozenset(
             path.stem
             for path in (Path(self.path) / "commands").glob("*.py")

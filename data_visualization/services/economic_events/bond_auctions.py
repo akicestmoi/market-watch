@@ -2,7 +2,6 @@
 
 from datetime import UTC, date, datetime
 
-import market_overview.services.bond_auctions as bond_auctions
 from data_visualization.services.economic_events.common import (
     UpcomingEvent,
     UpcomingEventType,
@@ -10,6 +9,9 @@ from data_visualization.services.economic_events.common import (
 )
 from market_overview.models.bond_auctions import BondAuctionModel
 from market_overview.models.common import LocationChoices
+from market_overview.services.bond_auctions import (
+    list_bond_auction_models_for_date_window,
+)
 
 
 def _format_bond_auction_event_name(auction: BondAuctionModel) -> str:
@@ -29,7 +31,7 @@ def get_upcoming_bond_auction_events(
     """Return one Economic Events row per bond auction in the date window."""
     # Usage of dict: keys are runtime YYYY-MM-DD auction dates; values are events.
     events_by_date: dict[str, list[UpcomingEvent]] = {}
-    for auction in bond_auctions.list_bond_auction_models_for_date_window(
+    for auction in list_bond_auction_models_for_date_window(
         start_date=start_date,
         end_date=end_date,
     ):

@@ -101,6 +101,15 @@ class DailyRecapModel(BaseModel):
             "Version of the writing instructions used, so we can reproduce the run."
         ),
     )
+    input_fingerprint: models.CharField[str, str] = models.CharField(
+        max_length=64,
+        blank=True,
+        default="",
+        help_text=(
+            "Hash of the market, economic, and article inputs used for this recap "
+            "so we can regenerate when those inputs change."
+        ),
+    )
 
     # django-stubs: nested Meta options are invariant vs Model.Meta; no alternate stub found.
     class Meta:  # pyright: ignore[reportIncompatibleVariableOverride]

@@ -7,13 +7,15 @@ from typing import NamedTuple, TypedDict
 import pandas as pd
 from dateutil.relativedelta import relativedelta
 
-import market_overview.services.market_data as market_data
 from market_overview.models.common import LocationChoices
 from market_overview.models.market_prices import AssetClassChoices
 from market_overview.services.market_data import (
     AssetNames,
     HistoricalPrice,
     YieldCurvePoint,
+    get_asset_names,
+    get_historical_prices,
+    get_yield_curve,
 )
 
 
@@ -41,19 +43,13 @@ def get_market_charts_dropdown_values() -> MarketChartsDropdownValues:
     """Get dropdown values."""
     locations: list[str] = LocationChoices.get_labels()
     return MarketChartsDropdownValues(
-        stocks=market_data.get_asset_names(
-            filters={"asset_class": AssetClassChoices.STOCKS}
-        ),
-        fx=market_data.get_asset_names(filters={"asset_class": AssetClassChoices.FX}),
-        crypto=market_data.get_asset_names(
-            filters={"asset_class": AssetClassChoices.CRYPTO}
-        ),
-        commodity=market_data.get_asset_names(
+        stocks=get_asset_names(filters={"asset_class": AssetClassChoices.STOCKS}),
+        fx=get_asset_names(filters={"asset_class": AssetClassChoices.FX}),
+        crypto=get_asset_names(filters={"asset_class": AssetClassChoices.CRYPTO}),
+        commodity=get_asset_names(
             filters={"asset_class": AssetClassChoices.COMMODITIES}
         ),
-        rates=market_data.get_asset_names(
-            filters={"asset_class": AssetClassChoices.RATES}
-        ),
+        rates=get_asset_names(filters={"asset_class": AssetClassChoices.RATES}),
         locations=locations,
     )
 
@@ -244,7 +240,7 @@ def _get_historical_prices_for_asset_chart(
     chart_duration: ChartDuration,
 ) -> list[HistoricalPrice]:
     """Load one asset's price series for a chart window ending on 'reference_date'."""
-    return market_data.get_historical_prices(
+    return get_historical_prices(
         short_name=asset_short_name,
         start_date=_get_start_date(
             reference_date=reference_date, chart_duration=chart_duration
@@ -398,11 +394,11 @@ def get_market_charts_data(
         crypto_prices_compare=crypto_chart_prices.compare_prices,
         commodity_prices=commodity_chart_prices.primary_prices,
         commodity_prices_compare=commodity_chart_prices.compare_prices,
-        reference_yield_curve=market_data.get_yield_curve(
+        reference_yield_curve=get_yield_curve(
             target_date=reference_date,
             location=yield_curve_location,
         ),
-        previous_yield_curve=market_data.get_yield_curve(
+        previous_yield_curve=get_yield_curve(
             target_date=previous_curve_date,
             location=yield_curve_location,
         ),

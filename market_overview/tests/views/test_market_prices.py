@@ -47,8 +47,8 @@ class TestMarketPricesIngestionViews(APITestCase):
         self.end_date: date = get_local_today()
         self.price_date: date = get_local_today() - timedelta(days=1)
 
-    @patch(target="market_overview.services.price_ingestion.get_market_data")
-    @patch(target="market_overview.services.price_ingestion.ingest_market_data")
+    @patch(target="market_overview.views.market_prices.get_market_data")
+    @patch(target="market_overview.views.market_prices.ingest_market_data")
     def test_ingest_market_prices_success(
         self, mock_ingest: MagicMock, mock_get_market_data: MagicMock
     ) -> None:
@@ -93,8 +93,8 @@ class TestMarketPricesIngestionViews(APITestCase):
             "error_message": {"date": ["This field is required."]},
         }
 
-    @patch(target="market_overview.services.price_ingestion.get_market_data")
-    @patch(target="market_overview.services.price_ingestion.ingest_market_data")
+    @patch(target="market_overview.views.market_prices.get_market_data")
+    @patch(target="market_overview.views.market_prices.ingest_market_data")
     def test_ingest_market_prices_partial_success(
         self, mock_ingest: MagicMock, mock_get_market_data: MagicMock
     ) -> None:
@@ -163,7 +163,7 @@ class TestMarketPricesIngestionViews(APITestCase):
 
     @patch(
         target=(
-            "market_overview.views.market_prices.price_ingestion."
+            "market_overview.views.market_prices."
             "batch_ingest_specific_asset_market_prices"
         )
     )
@@ -303,7 +303,7 @@ class TestMarketPricesIngestionViews(APITestCase):
 
     @patch(
         target=(
-            "market_overview.views.market_prices.price_ingestion."
+            "market_overview.views.market_prices."
             "batch_ingest_specific_asset_market_prices"
         )
     )
@@ -353,7 +353,7 @@ class TestMarketPricesIngestionViews(APITestCase):
 
     @patch(
         target=(
-            "market_overview.views.market_prices.price_ingestion."
+            "market_overview.views.market_prices."
             "batch_ingest_specific_asset_market_prices"
         )
     )
@@ -444,7 +444,7 @@ class TestMarketPricesIngestionViews(APITestCase):
 
     @patch(
         target=(
-            "market_overview.views.market_prices.price_ingestion."
+            "market_overview.views.market_prices."
             "batch_ingest_specific_asset_market_prices"
         )
     )
@@ -513,7 +513,7 @@ class TestMarketPricesIngestionViews(APITestCase):
 
     @patch(
         target=(
-            "market_overview.views.market_prices.price_ingestion."
+            "market_overview.views.market_prices."
             "batch_ingest_specific_asset_market_prices"
         )
     )

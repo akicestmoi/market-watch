@@ -6,10 +6,12 @@ from django.conf import settings
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
 
-import data_visualization.services.database_management as database_management
 from central_banks_overview.models import CentralBankChoices
 from core.services.calendar import get_market_watch_as_of_date
-from data_visualization.services.database_management import DatabaseTableInfo
+from data_visualization.services.database_management import (
+    DatabaseTableInfo,
+    get_database_information,
+)
 from economic_overview.models.economic_indicators import (
     EconomicIndicatorInformationModel,
 )
@@ -18,9 +20,7 @@ from market_overview.models.market_prices import AssetModel
 
 def management_view(request: HttpRequest) -> HttpResponse:
     """Render the operator management console page."""
-    database_info: list[DatabaseTableInfo] = (
-        database_management.get_database_information()
-    )
+    database_info: list[DatabaseTableInfo] = get_database_information()
     # Usage of dict: catalog lists for the management console front-end.
     management_catalog: dict[str, list[str]] = {
         "assetShortNames": list(

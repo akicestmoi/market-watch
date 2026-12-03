@@ -53,7 +53,7 @@ class TestCentralBankMeetingsViews(APITestCase):
         )
 
     @patch(
-        "central_banks_overview.services.central_banks_meetings.ingest_all_central_bank_meeting_dates"
+        "central_banks_overview.views.central_banks_meetings.ingest_all_central_bank_meeting_dates"
     )
     def test_ingest_meeting_dates_success(self, mock_ingest: MagicMock) -> None:
         """

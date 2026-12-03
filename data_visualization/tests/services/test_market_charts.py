@@ -242,12 +242,8 @@ class TestMarketChartServices(TestCase):
             commodity_name_compare=None,
         )
 
-    @patch(
-        target="data_visualization.services.market_charts.market_data.get_historical_prices"
-    )
-    @patch(
-        target="data_visualization.services.market_charts.market_data.get_yield_curve"
-    )
+    @patch(target="data_visualization.services.market_charts.get_historical_prices")
+    @patch(target="data_visualization.services.market_charts.get_yield_curve")
     def test_get_market_charts_data_success(
         self, mock_get_yield_curve: MagicMock, mock_get_historical_prices: MagicMock
     ) -> None:
@@ -356,12 +352,8 @@ class TestMarketChartServices(TestCase):
             ],
         )
 
-    @patch(
-        target="data_visualization.services.market_charts.market_data.get_historical_prices"
-    )
-    @patch(
-        target="data_visualization.services.market_charts.market_data.get_yield_curve"
-    )
+    @patch(target="data_visualization.services.market_charts.get_historical_prices")
+    @patch(target="data_visualization.services.market_charts.get_yield_curve")
     def test_get_market_charts_data_with_spread_rate(
         self, mock_get_yield_curve: MagicMock, mock_get_historical_prices: MagicMock
     ) -> None:

@@ -28,8 +28,7 @@ from economic_overview.services.config.industry_profitability import (
     EUROSTAT_SBS_OVERVIEW_TURNOVER_INDICATOR,
 )
 from economic_overview.services.scrapers.common import ScrapedIndustryProfitability
-
-from .common import (
+from economic_overview.services.scrapers.eurostat.common import (
     EUROSTAT_JSONSTAT_ADAPTER,
     EurostatJsonStatCategory,
     EurostatJsonStatDimension,

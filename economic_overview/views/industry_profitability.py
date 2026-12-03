@@ -4,7 +4,6 @@ from rest_framework import status
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-import economic_overview.services.industry_profitability as industry_profitability
 from core.open_api.schema import (
     ApiTags,
     ConflictOpenApiResponse,
@@ -19,6 +18,7 @@ from economic_overview.open_api.response_serializers import (
 )
 from economic_overview.services.industry_profitability import (
     IndustryProfitabilityIngestReport,
+    ingest_industry_profitability,
 )
 
 
@@ -47,8 +47,8 @@ class IngestIndustryProfitabilityView(BaseAPIView):
             key="economic_overview:industry_profitability_ingest",
             locked_detail="Industry profitability ingest is already in progress.",
         ):
-            report: IndustryProfitabilityIngestReport = (
-                industry_profitability.ingest_industry_profitability(force=True)
+            report: IndustryProfitabilityIngestReport = ingest_industry_profitability(
+                force=True
             )
         return Response(
             data=get_serializer_payload(

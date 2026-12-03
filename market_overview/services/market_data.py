@@ -8,7 +8,7 @@ from typing import Literal, TypedDict
 import pandas as pd
 from django.db.models import QuerySet
 
-import core.services.orm as core_services
+from core.services.orm import update_with_logs
 from market_overview.models.common import LocationChoices
 from market_overview.models.market_prices import (
     AssetClassChoices,
@@ -319,7 +319,7 @@ def bulk_update_assets_prices(
         )
         logs_value: str = update.get("logs") or "Bulk update of assets prices."
         updated_assets.append(
-            core_services.update_with_logs(
+            update_with_logs(
                 model_to_update=market_price,
                 log_model=PriceUpdateLogModel,
                 updates={

@@ -53,7 +53,7 @@ class TestCentralBankDataViews(APITestCase):
         )
 
     @patch(
-        "central_banks_overview.services.central_banks_data.ingest_requested_central_bank_data"
+        "central_banks_overview.views.central_banks_data.ingest_requested_central_bank_data"
     )
     def test_ingest_central_bank_data_success(self, mock_ingest: MagicMock) -> None:
         """
@@ -95,7 +95,7 @@ class TestCentralBankDataViews(APITestCase):
         mock_ingest.assert_called_once()
 
     @patch(
-        "central_banks_overview.services.central_banks_data.ingest_requested_central_bank_data"
+        "central_banks_overview.views.central_banks_data.ingest_requested_central_bank_data"
     )
     def test_ingest_central_bank_data_multiple_central_banks(
         self, mock_ingest: MagicMock

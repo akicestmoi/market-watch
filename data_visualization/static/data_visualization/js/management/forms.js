@@ -144,7 +144,15 @@ function createFormField(param, prefix, isBody, endpoint = null) {
     return jsonFormHtml;
   } else if (param.type === "file") {
     inputHtml = `
-            <input type="file" id="${fieldId}" name="${param.name}" ${required} style="width: 100%; box-sizing: border-box;">
+            <div class="file-input-row">
+                <input type="file" id="${fieldId}" name="${param.name}" class="file-input-hidden" ${required}
+                    onchange="updateFileInputLabel('${fieldId}')">
+                <button type="button" class="btn-submit file-input-button"
+                    onclick="document.getElementById('${fieldId}').click()">
+                    Choose file
+                </button>
+                <span class="file-input-name" id="${fieldId}-label" aria-live="polite">No file chosen</span>
+            </div>
         `;
   } else if (param.type === "number") {
     inputHtml = `
@@ -519,8 +527,19 @@ function addArrayElement(
   }
 }
 
+function updateFileInputLabel(fieldId) {
+  const input = document.getElementById(fieldId);
+  const label = document.getElementById(`${fieldId}-label`);
+  if (!input || !label) {
+    return;
+  }
+  const selectedFile = input.files && input.files[0];
+  label.textContent = selectedFile ? selectedFile.name : "No file chosen";
+}
+
 // Make it available globally for onclick handlers (fallback)
 window.addArrayElement = addArrayElement;
+window.updateFileInputLabel = updateFileInputLabel;
 
 // Global function to remove array element
 window.removeArrayElement = function(elementId) {

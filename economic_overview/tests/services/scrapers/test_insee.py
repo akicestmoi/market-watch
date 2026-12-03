@@ -534,15 +534,29 @@ class TestInseePublicationScheduleScraping(TestCase):
             data={
                 "name": [
                     "Foreign trade results",
+                    (
+                        "Résultats du commerce extérieur - Importations et "
+                        "exportations de biens"
+                    ),
                     "Official International reserves",
+                    "Réserves officielles de change",
                     "Balance of payments",
+                    "Balance des paiements",
                     "Foreign trade results",
+                    (
+                        "Résultats du commerce extérieur - Importations et "
+                        "exportations de biens"
+                    ),
                 ],
                 "publication_date": pd.to_datetime(
                     arg=[
                         "2025-12-05T07:45:00.000+00:00",
                         "2025-12-05T07:45:00.000+00:00",
                         "2025-12-05T07:45:00.000+00:00",
+                        "2025-12-05T07:45:00.000+00:00",
+                        "2025-12-05T07:45:00.000+00:00",
+                        "2025-12-05T07:45:00.000+00:00",
+                        "2026-03-10T07:45:00.000+00:00",
                         "2026-03-10T07:45:00.000+00:00",
                     ],
                     utc=True,

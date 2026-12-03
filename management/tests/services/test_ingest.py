@@ -7,30 +7,77 @@ from django.test import SimpleTestCase
 
 from core.services.locks import ResourceLocked
 from management.services.ingest import (
+    BondAuctionsStepDetail,
     DayIngestRunResult,
     DayIngestStepName,
     DayIngestStepResult,
     DayIngestStepStatus,
+    EarningsStepDetail,
+    EconomicsStepDetail,
+    EmptyDayIngestStepDetail,
     HistoricalIngestRunResult,
-    _BondAuctionsStepDetail,
-    _EarningsStepDetail,
-    _EconomicsStepDetail,
-    _SectorAnalysisStepDetail,
-    _StirStepDetail,
+    SectorAnalysisStepDetail,
+    StirStepDetail,
+    ingest_bond_auctions_step,
     ingest_market_watch_date_range,
     ingest_market_watch_day,
 )
+from market_overview.services.bond_auctions import BondAuctionIngestionRunResult
+
+
+class TestIngestBondAuctionsStep(SimpleTestCase):
+    """Unit tests for the bond-auctions day-ingest step."""
+
+    @patch(target="management.services.ingest.ingest_bond_auctions")
+    @patch(
+        target=(
+            "management.services.ingest.get_lookback_start_for_bond_auction_results"
+        )
+    )
+    def test_ingest_bond_auctions_step_uses_results_lookback(
+        self,
+        mock_lookback_start: MagicMock,
+        mock_ingest_bond_auctions: MagicMock,
+    ) -> None:
+        """
+        GIVEN a target date
+        WHEN bond auction ingest runs
+        THEN it uses the scheduled results lookback window ending on that date
+        """
+        target_date: date = date(year=2025, month=12, day=15)
+        lookback_start: date = date(year=2025, month=10, day=13)
+        mock_lookback_start.return_value = lookback_start
+        mock_ingest_bond_auctions.return_value = BondAuctionIngestionRunResult(
+            start_date=lookback_start.isoformat(),
+            end_date=target_date.isoformat(),
+            results=[],
+        )
+
+        result: BondAuctionsStepDetail = ingest_bond_auctions_step(
+            target_date=target_date
+        )
+
+        assert result == BondAuctionsStepDetail(
+            start_date="2025-10-13",
+            end_date="2025-12-15",
+            results=[],
+        )
+        mock_lookback_start.assert_called_once_with(as_of=target_date)
+        mock_ingest_bond_auctions.assert_called_once_with(
+            start_date=lookback_start,
+            end_date=target_date,
+        )
 
 
 class TestIngestMarketWatchDay(SimpleTestCase):
     """Unit tests for 'ingest_market_watch_day' step orchestration."""
 
-    @patch(target="management.services.ingest._ingest_economics_step")
-    @patch(target="management.services.ingest._ingest_bond_auctions_step")
-    @patch(target="management.services.ingest._ingest_earnings_step")
-    @patch(target="management.services.ingest._ingest_sector_analysis_step")
-    @patch(target="management.services.ingest._ingest_stir_step")
-    @patch(target="management.services.ingest._ingest_market_prices_step")
+    @patch(target="management.services.ingest.ingest_economics_step")
+    @patch(target="management.services.ingest.ingest_bond_auctions_step")
+    @patch(target="management.services.ingest.ingest_earnings_step")
+    @patch(target="management.services.ingest.ingest_sector_analysis_step")
+    @patch(target="management.services.ingest.ingest_stir_step")
+    @patch(target="management.services.ingest.ingest_market_prices_step")
     @patch(target="management.services.ingest.acquire_redis_lock")
     def test_ingest_market_watch_day_continues_after_locked_step(
         self,
@@ -81,22 +128,20 @@ class TestIngestMarketWatchDay(SimpleTestCase):
             return _OkLockContext()
 
         mock_acquire_redis_lock.side_effect = _lock_side_effect
-        stir_detail: _StirStepDetail = _StirStepDetail(
-            scraped_count=0, ingested_count=0
-        )
-        sector_detail: _SectorAnalysisStepDetail = _SectorAnalysisStepDetail(results=[])
-        earnings_detail: _EarningsStepDetail = _EarningsStepDetail(
+        stir_detail: StirStepDetail = StirStepDetail(scraped_count=0, ingested_count=0)
+        sector_detail: SectorAnalysisStepDetail = SectorAnalysisStepDetail(results=[])
+        earnings_detail: EarningsStepDetail = EarningsStepDetail(
             as_of="2025-12-15",
             earnings_results_count=0,
             weight_results_count=0,
             tickers_failed=[],
         )
-        auctions_detail: _BondAuctionsStepDetail = _BondAuctionsStepDetail(
+        auctions_detail: BondAuctionsStepDetail = BondAuctionsStepDetail(
             start_date="2025-12-15",
             end_date="2025-12-15",
             results=[],
         )
-        economics_detail: _EconomicsStepDetail = _EconomicsStepDetail(
+        economics_detail: EconomicsStepDetail = EconomicsStepDetail(
             updated_indicators=[],
             indicator_not_updated=[],
             schedule_not_updated=[],
@@ -117,7 +162,7 @@ class TestIngestMarketWatchDay(SimpleTestCase):
                 DayIngestStepResult(
                     name=DayIngestStepName.MARKET_PRICES,
                     status=DayIngestStepStatus.SKIPPED,
-                    detail={},
+                    detail=EmptyDayIngestStepDetail(),
                     error="Market price ingestion is locked.",
                 ),
                 DayIngestStepResult(

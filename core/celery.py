@@ -13,5 +13,6 @@ app: Celery = Celery(name="market_watch")
 # Configure Celery using Django settings
 app.config_from_object(obj="django.conf:settings", namespace="CELERY")
 
-# Automatically discover tasks in all registered Django apps
+# Discover Beat/scheduled tasks (tasks.py) and operator delayed jobs (delayed.py).
 app.autodiscover_tasks()
+app.autodiscover_tasks(related_name="delayed")

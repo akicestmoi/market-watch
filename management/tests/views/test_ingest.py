@@ -11,10 +11,11 @@ from management.services.ingest import (
     DayIngestStepName,
     DayIngestStepResult,
     DayIngestStepStatus,
-    HistoricalIngestRunResult,
+    EconomicsStepDetail,
+    MarketPricesStepDetail,
 )
 from management.views.ingest import (
-    _IngestHistoricalResponseBody,
+    _IngestHistoricalQueuedResponseBody,
     _IngestResponseBody,
 )
 
@@ -26,26 +27,42 @@ class TestIngestView(APITestCase):
         """Configure the path under test."""
         self.base_url: str = "/management/ingest"
 
+    @patch(target=("management.views.ingest.schedule_market_analysis_after_ingestion"))
     @patch(target="management.views.ingest.ingest_market_watch_day")
-    def test_ingest_success(self, mock_ingest_market_watch_day: MagicMock) -> None:
+    def test_ingest_success(
+        self,
+        mock_ingest_market_watch_day: MagicMock,
+        mock_schedule_analysis: MagicMock,
+    ) -> None:
         """
         GIVEN a target date
         WHEN POST /management/ingest is called
-        THEN the orchestrator runs and returns per-step results
+        THEN the orchestrator runs, analysis is queued for that date, and
+        per-step results are returned
         """
+        market_prices_detail: MarketPricesStepDetail = MarketPricesStepDetail(
+            asset_not_updated=[],
+            asset_not_updated_holiday=[],
+            assets_attempted=1,
+        )
+        economics_detail: EconomicsStepDetail = EconomicsStepDetail(
+            updated_indicators=[],
+            indicator_not_updated=[],
+            schedule_not_updated=[],
+        )
         mock_ingest_market_watch_day.return_value = DayIngestRunResult(
             date="2025-12-15",
             steps=[
                 DayIngestStepResult(
                     name=DayIngestStepName.MARKET_PRICES,
                     status=DayIngestStepStatus.SUCCESS,
-                    detail={"assets_attempted": 1},
+                    detail=market_prices_detail,
                     error=None,
                 ),
                 DayIngestStepResult(
                     name=DayIngestStepName.ECONOMICS,
                     status=DayIngestStepStatus.SUCCESS,
-                    detail={"updated_indicators": []},
+                    detail=economics_detail,
                     error=None,
                 ),
             ],
@@ -65,19 +82,22 @@ class TestIngestView(APITestCase):
                 DayIngestStepResult(
                     name=DayIngestStepName.MARKET_PRICES,
                     status=DayIngestStepStatus.SUCCESS,
-                    detail={"assets_attempted": 1},
+                    detail=market_prices_detail,
                     error=None,
                 ),
                 DayIngestStepResult(
                     name=DayIngestStepName.ECONOMICS,
                     status=DayIngestStepStatus.SUCCESS,
-                    detail={"updated_indicators": []},
+                    detail=economics_detail,
                     error=None,
                 ),
             ],
         )
         mock_ingest_market_watch_day.assert_called_once_with(
             target_date=date(year=2025, month=12, day=15)
+        )
+        mock_schedule_analysis.assert_called_once_with(
+            price_date=date(year=2025, month=12, day=15)
         )
 
 
@@ -88,41 +108,18 @@ class TestIngestHistoricalView(APITestCase):
         """Configure the path under test."""
         self.base_url: str = "/management/ingest-historical"
 
-    @patch(target="management.views.ingest.ingest_market_watch_date_range")
-    def test_ingest_historical_success(self, mock_ingest_range: MagicMock) -> None:
+    @patch(target="management.views.ingest.ingest_market_watch_historical_task")
+    def test_ingest_historical_queues_celery_task(
+        self, mock_historical_task: MagicMock
+    ) -> None:
         """
         GIVEN a date window
         WHEN POST /management/ingest-historical is called
-        THEN per-day results are returned
+        THEN the Celery task is queued and 202 + task_id is returned
         """
-        mock_ingest_range.return_value = HistoricalIngestRunResult(
-            start_date="2025-12-14",
-            end_date="2025-12-15",
-            days=[
-                DayIngestRunResult(
-                    date="2025-12-14",
-                    steps=[
-                        DayIngestStepResult(
-                            name=DayIngestStepName.MARKET_PRICES,
-                            status=DayIngestStepStatus.SUCCESS,
-                            detail={},
-                            error=None,
-                        )
-                    ],
-                ),
-                DayIngestRunResult(
-                    date="2025-12-15",
-                    steps=[
-                        DayIngestStepResult(
-                            name=DayIngestStepName.MARKET_PRICES,
-                            status=DayIngestStepStatus.SUCCESS,
-                            detail={},
-                            error=None,
-                        )
-                    ],
-                ),
-            ],
-        )
+        mock_async_result: MagicMock = MagicMock()
+        mock_async_result.id = "task-abc-123"
+        mock_historical_task.delay.return_value = mock_async_result
 
         response: Response = self.client.post(
             path=self.base_url,
@@ -130,39 +127,16 @@ class TestIngestHistoricalView(APITestCase):
             format="json",
         )
 
-        assert response.status_code == 201
-        assert response.json() == _IngestHistoricalResponseBody(
-            message="Market Watch historical ingest finished",
+        assert response.status_code == 202
+        assert response.json() == _IngestHistoricalQueuedResponseBody(
+            message="Market Watch historical ingest queued",
+            task_id="task-abc-123",
             start_date="2025-12-14",
             end_date="2025-12-15",
-            days=[
-                DayIngestRunResult(
-                    date="2025-12-14",
-                    steps=[
-                        DayIngestStepResult(
-                            name=DayIngestStepName.MARKET_PRICES,
-                            status=DayIngestStepStatus.SUCCESS,
-                            detail={},
-                            error=None,
-                        )
-                    ],
-                ),
-                DayIngestRunResult(
-                    date="2025-12-15",
-                    steps=[
-                        DayIngestStepResult(
-                            name=DayIngestStepName.MARKET_PRICES,
-                            status=DayIngestStepStatus.SUCCESS,
-                            detail={},
-                            error=None,
-                        )
-                    ],
-                ),
-            ],
         )
-        mock_ingest_range.assert_called_once_with(
-            start_date=date(year=2025, month=12, day=14),
-            end_date=date(year=2025, month=12, day=15),
+        mock_historical_task.delay.assert_called_once_with(
+            start_date="2025-12-14",
+            end_date="2025-12-15",
         )
 
     def test_ingest_historical_rejects_inverted_window(self) -> None:

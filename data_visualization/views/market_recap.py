@@ -15,9 +15,16 @@ from core.services.calendar import (
     is_weekly_recap_calendar_unlocked,
 )
 from data_visualization.services.config import FX_MATRIX_ORDER
-from data_visualization.services.market_recap import day_events_recap, prices
 from data_visualization.services.market_recap.common import DayEventsLocationGroup
-from data_visualization.services.market_recap.prices import DisplayData, FxMatrixEntry
+from data_visualization.services.market_recap.day_events_recap import (
+    get_day_events_grouped_by_location,
+)
+from data_visualization.services.market_recap.prices import (
+    DisplayData,
+    FxMatrixEntry,
+    format_market_prices_for_recap_display,
+    get_fx_prices_matrix,
+)
 from data_visualization.views.common import (
     RecapDatesBaseContext,
     RecapReferenceDates,
@@ -25,7 +32,10 @@ from data_visualization.views.common import (
     parse_recap_reference_and_previous_dates,
 )
 from market_overview.models.market_prices import AssetClassChoices, MarketPriceModel
-from market_overview.services import market_data
+from market_overview.services.market_data import (
+    get_all_asset_prices_for_date,
+    get_all_asset_prices_for_date_without_holidays,
+)
 
 
 class _MarketRecapValidationErrors(TypedDict, total=False):
@@ -131,7 +141,7 @@ def _build_market_recap_page_context(
     errors: _MarketRecapValidationErrors,
 ) -> _MarketRecapPageContext:
     """Assemble template context for the market recap page."""
-    data_to_display: list[DisplayData] = prices.format_market_prices_for_recap_display(
+    data_to_display: list[DisplayData] = format_market_prices_for_recap_display(
         reference_market_prices=reference_market_prices,
         previous_market_prices=previous_market_prices,
     )
@@ -156,12 +166,12 @@ def _build_market_recap_page_context(
         data_to_display=data_to_display,
         left_asset_classes=left_asset_classes,
         right_asset_classes=right_asset_classes,
-        fx_matrix=prices.get_fx_prices_matrix(
+        fx_matrix=get_fx_prices_matrix(
             price_date=recap_dates.reference_date,
             previous_price_date=recap_dates.previous_date,
         ),
         fx_matrix_order=FX_MATRIX_ORDER,
-        day_events_by_location=day_events_recap.get_day_events_grouped_by_location(
+        day_events_by_location=get_day_events_grouped_by_location(
             event_date=recap_dates.reference_date
         ),
         week_label=week_header["week_label"],
@@ -186,11 +196,11 @@ def market_recap_view(request: HttpRequest) -> HttpResponse:
         dates=recap_dates
     )
 
-    reference_market_prices: list[MarketPriceModel] = (
-        market_data.get_all_asset_prices_for_date(price_date=recap_dates.reference_date)
+    reference_market_prices: list[MarketPriceModel] = get_all_asset_prices_for_date(
+        price_date=recap_dates.reference_date
     )
     previous_market_prices: list[MarketPriceModel] = (
-        market_data.get_all_asset_prices_for_date_without_holidays(
+        get_all_asset_prices_for_date_without_holidays(
             price_date=recap_dates.previous_date
         )
     )

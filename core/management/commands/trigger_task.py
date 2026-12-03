@@ -12,11 +12,18 @@ from central_banks_overview.tasks import (
 )
 from economic_overview.tasks import (
     scheduled_economic_data_and_schedule_update,
+    scheduled_economic_data_lookback_reingest,
     scheduled_economic_data_update_logs_cleanup,
+    scheduled_economic_monthly_publication_update,
+    scheduled_industry_profitability_ingest,
+    scheduled_trade_ranking_ingest,
 )
 from market_overview.tasks import (
+    scheduled_bond_auction_calendar_ingestion,
+    scheduled_bond_auction_results_ingestion,
+    scheduled_earnings_watchlist_ingestion,
     scheduled_holidays_ingestion,
-    scheduled_market_data_ingestion,
+    scheduled_market_prices_ingestion,
     scheduled_price_update_logs_cleanup,
     scheduled_sector_analysis_ingestion,
 )
@@ -39,12 +46,29 @@ class _CeleryTask(Protocol):
 # celery-types: @shared_task objects are not structurally assignable to _CeleryTask.
 # Usage of dict: keys are management command task name strings; values are Celery task callables.
 TASK_MAP: dict[str, _CeleryTask] = {  # pyright: ignore[reportAssignmentType]
-    "scheduled_market_data_ingestion": scheduled_market_data_ingestion,
+    "scheduled_market_prices_ingestion": scheduled_market_prices_ingestion,
     "scheduled_sector_analysis_ingestion": scheduled_sector_analysis_ingestion,
     "scheduled_stir_prices_ingestion": scheduled_stir_prices_ingestion,
+    "scheduled_earnings_watchlist_ingestion": scheduled_earnings_watchlist_ingestion,
+    "scheduled_bond_auction_calendar_ingestion": (
+        scheduled_bond_auction_calendar_ingestion
+    ),
+    "scheduled_bond_auction_results_ingestion": (
+        scheduled_bond_auction_results_ingestion
+    ),
     "scheduled_economic_data_and_schedule_update": (
         scheduled_economic_data_and_schedule_update
     ),
+    "scheduled_economic_data_lookback_reingest": (
+        scheduled_economic_data_lookback_reingest
+    ),
+    "scheduled_economic_monthly_publication_update": (
+        scheduled_economic_monthly_publication_update
+    ),
+    "scheduled_industry_profitability_ingest": (
+        scheduled_industry_profitability_ingest
+    ),
+    "scheduled_trade_ranking_ingest": scheduled_trade_ranking_ingest,
     "scheduled_update_cb_info_and_stir_futures_prices_cleanup_after_meetings": (
         scheduled_update_cb_info_and_stir_futures_prices_cleanup_after_meetings
     ),

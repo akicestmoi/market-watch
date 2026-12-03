@@ -442,12 +442,10 @@ class TestIngestLatestEconomicDataView(APITestCase):
             )
         )
 
-    @patch(target="economic_overview.services.publication.update_publication_schedules")
+    @patch(target="economic_overview.views.economic_data.update_publication_schedules")
+    @patch(target="economic_overview.views.economic_data.ingest_economic_data")
     @patch(
-        target="economic_overview.services.economic_data.ingest.ingest_latest_economic_data"
-    )
-    @patch(
-        target="economic_overview.services.economic_data.indicators.get_economic_indicators_by_names"
+        target="economic_overview.views.economic_data.get_economic_indicators_by_names"
     )
     def test_ingest_latest_economic_data_success(
         self,
@@ -478,11 +476,9 @@ class TestIngestLatestEconomicDataView(APITestCase):
         }
         mock_get_indicators.assert_called_once_with()
 
+    @patch(target="economic_overview.views.economic_data.ingest_economic_data")
     @patch(
-        target="economic_overview.services.economic_data.ingest.ingest_latest_economic_data"
-    )
-    @patch(
-        target="economic_overview.services.economic_data.indicators.get_economic_indicators_by_names"
+        target="economic_overview.views.economic_data.get_economic_indicators_by_names"
     )
     def test_ingest_latest_economic_data_without_update_schedule(
         self, mock_get_indicators: MagicMock, mock_ingest: MagicMock
@@ -509,10 +505,10 @@ class TestIngestLatestEconomicDataView(APITestCase):
         }
 
     @patch(
-        target="economic_overview.services.economic_data.ingest.ingest_historical_economic_data"
+        target="economic_overview.views.economic_data.ingest_historical_economic_data"
     )
     @patch(
-        target="economic_overview.services.economic_data.indicators.get_economic_indicators_by_names"
+        target="economic_overview.views.economic_data.get_economic_indicators_by_names"
     )
     def test_ingest_historical_economic_data_success(
         self, mock_get_indicators: MagicMock, mock_ingest: MagicMock
@@ -551,10 +547,10 @@ class TestIngestLatestEconomicDataView(APITestCase):
         )
 
     @patch(
-        target="economic_overview.services.economic_data.ingest.ingest_historical_economic_data"
+        target="economic_overview.views.economic_data.ingest_historical_economic_data"
     )
     @patch(
-        target="economic_overview.services.economic_data.indicators.get_economic_indicators_by_names"
+        target="economic_overview.views.economic_data.get_economic_indicators_by_names"
     )
     def test_ingest_historical_economic_data_all_indicators(
         self, mock_get_indicators: MagicMock, mock_ingest: MagicMock
@@ -602,11 +598,9 @@ class TestIngestLatestEconomicDataView(APITestCase):
             "status_code": 404,
         }
 
+    @patch(target="economic_overview.views.economic_data.ingest_specific_economic_data")
     @patch(
-        target="economic_overview.services.economic_data.ingest.ingest_specific_economic_data"
-    )
-    @patch(
-        target="economic_overview.services.economic_data.indicators.get_economic_indicators_by_names"
+        target="economic_overview.views.economic_data.get_economic_indicators_by_names"
     )
     def test_ingest_specific_economic_data_success(
         self, mock_get_indicators: MagicMock, mock_ingest: MagicMock

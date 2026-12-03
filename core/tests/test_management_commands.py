@@ -28,21 +28,23 @@ class TestTriggerTask(TestCase):
         """
         mock_task: MagicMock = MagicMock()
         mock_task.return_value = {"status": "success", "message": "Task completed"}
-        TASK_MAP["scheduled_market_data_ingestion"] = mock_task
+        TASK_MAP["scheduled_market_prices_ingestion"] = mock_task
 
         # Django call_command: command name and positional argparse args stay
         # positional; option dest 'async' is a Python keyword so use **{}.
         call_command(
             "trigger_task",
-            "scheduled_market_data_ingestion",
+            "scheduled_market_prices_ingestion",
             stdout=self.stdout,
             stderr=self.stderr,
         )
 
         output: str = self.stdout.getvalue()
-        assert "Triggering task: scheduled_market_data_ingestion" in output
+        assert "Triggering task: scheduled_market_prices_ingestion" in output
         assert "Running task synchronously" in output
-        assert "Task 'scheduled_market_data_ingestion' completed successfully" in output
+        assert (
+            "Task 'scheduled_market_prices_ingestion' completed successfully" in output
+        )
         mock_task.assert_called_once()
 
     @patch.dict("core.management.commands.trigger_task.TASK_MAP", clear=True)
@@ -56,19 +58,19 @@ class TestTriggerTask(TestCase):
         mock_result: MagicMock = MagicMock()
         mock_result.id = "task-123"
         mock_task.delay.return_value = mock_result
-        TASK_MAP["scheduled_market_data_ingestion"] = mock_task
+        TASK_MAP["scheduled_market_prices_ingestion"] = mock_task
 
         call_command(
             "trigger_task",
-            "scheduled_market_data_ingestion",
+            "scheduled_market_prices_ingestion",
             stdout=self.stdout,
             stderr=self.stderr,
             **{"async": True},
         )
 
         output: str = self.stdout.getvalue()
-        assert "Triggering task: scheduled_market_data_ingestion" in output
-        assert "Task 'scheduled_market_data_ingestion' queued successfully" in output
+        assert "Triggering task: scheduled_market_prices_ingestion" in output
+        assert "Task 'scheduled_market_prices_ingestion' queued successfully" in output
         assert "Task ID: task-123" in output
         mock_task.delay.assert_called_once()
 
@@ -95,17 +97,17 @@ class TestTriggerTask(TestCase):
         """
         mock_task: MagicMock = MagicMock()
         mock_task.side_effect = Exception("Task execution error")
-        TASK_MAP["scheduled_market_data_ingestion"] = mock_task
+        TASK_MAP["scheduled_market_prices_ingestion"] = mock_task
 
         with pytest.raises(CommandError) as exc_info:
             call_command(
                 "trigger_task",
-                "scheduled_market_data_ingestion",
+                "scheduled_market_prices_ingestion",
                 stdout=self.stdout,
                 stderr=self.stderr,
             )
 
-        assert "Error executing task 'scheduled_market_data_ingestion'" in str(
+        assert "Error executing task 'scheduled_market_prices_ingestion'" in str(
             exc_info.value
         )
         assert "Task execution error" in str(exc_info.value)
@@ -118,7 +120,7 @@ class TestTriggerTask(TestCase):
         THEN all task names should be listed
         """
         mock_tasks: dict[str, MagicMock] = {
-            "scheduled_market_data_ingestion": MagicMock(),
+            "scheduled_market_prices_ingestion": MagicMock(),
             "scheduled_stir_prices_ingestion": MagicMock(),
             "scheduled_economic_data_and_schedule_update": MagicMock(),
         }

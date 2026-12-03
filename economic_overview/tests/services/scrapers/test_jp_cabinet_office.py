@@ -11,6 +11,9 @@ from economic_overview.models.economic_indicators import (
     EconomicPublicationFrequencyChoices,
 )
 from economic_overview.services.config.japan_economics import (
+    JP_CAO_COINCIDENT_INDEX_TICKER,
+    JP_CAO_DI_COINCIDENT_COLUMN,
+    JP_CAO_DI_LEADING_COLUMN,
     JP_CAO_GGO_EXPENSE_TICKER,
     JP_CAO_GGO_FINANCING_ACCOUNT_TICKER,
     JP_CAO_GGO_INTEREST_TICKER,
@@ -22,6 +25,7 @@ from economic_overview.services.config.japan_economics import (
     JP_CAO_GGO_ROW_LABEL_BY_TICKER,
     JP_CAO_GGO_SOCIAL_CONTRIBUTIONS_TICKER,
     JP_CAO_GGO_TAXES_TICKER,
+    JP_CAO_LEADING_INDEX_TICKER,
     JP_CAO_SHOUHI_CCI_COLUMN,
     JP_CAO_SHOUHI_EMPLOYMENT_COLUMN,
 )
@@ -31,6 +35,7 @@ from economic_overview.services.scrapers.common import (
 )
 from economic_overview.services.scrapers.jp_cabinet_office.common import (
     parse_japan_cabinet_office_cofog_workbook,
+    parse_japan_cabinet_office_di_workbook,
     parse_japan_cabinet_office_ggd_workbook,
     parse_japan_cabinet_office_ggo_workbook,
     parse_japan_cabinet_office_kakei_workbook,
@@ -142,6 +147,12 @@ class TestJapanCabinetOfficeDataIngestion(TestCase):
     MOCK_SHOUHI_SA_XLSX: bytes = read_file_content(
         file_path="economic_overview/tests/mock_web_data/jp_cabinet_office/data/shouhi2.xlsx"
     )
+    MOCK_DI_HISTORICAL_XLSX: bytes = read_file_content(
+        file_path=(
+            "economic_overview/tests/mock_web_data/jp_cabinet_office/data/"
+            "ci_historical.xlsx"
+        )
+    )
 
     def tearDown(self) -> None:
         """Clear cache after each test to prevent state leakage between tests."""
@@ -174,6 +185,24 @@ class TestJapanCabinetOfficeDataIngestion(TestCase):
         )
         assert result[0] == ScrapingResult(
             period=date(year=2026, month=4, day=1), data_value=310000.0, comment=""
+        )
+
+    def test_parse_japan_cabinet_office_levels_csv_private_non_resi_investment(
+        self,
+    ) -> None:
+        """
+        GIVEN a real SA expenditure CSV fixture
+        WHEN parsing the private non-residential investment column
+        THEN quarterly business-investment levels are returned newest-first
+        """
+        result: list[ScrapingResult] = parse_japan_cabinet_office_levels_csv(
+            csv_bytes=self.MOCK_GDP_CSV, column_index=6
+        )
+        assert result[0] == ScrapingResult(
+            period=date(year=2026, month=4, day=1), data_value=140000.0, comment=""
+        )
+        assert result[-1] == ScrapingResult(
+            period=date(year=1994, month=1, day=1), data_value=120000.0, comment=""
         )
 
     def test_parse_japan_cabinet_office_ggd_workbook(self) -> None:
@@ -638,6 +667,100 @@ class TestJapanCabinetOfficeDataIngestion(TestCase):
         )
         assert result[0] == ScrapingResult(
             period=date(year=2026, month=10, day=1), data_value=39.4, comment=""
+        )
+
+    def test_parse_japan_cabinet_office_di_workbook_leading(self) -> None:
+        """
+        GIVEN an Indexes of Business Conditions historical workbook fixture
+        WHEN parsing the Leading Index column
+        THEN monthly CI levels are returned newest-first
+        """
+        result: list[ScrapingResult] = parse_japan_cabinet_office_di_workbook(
+            workbook_bytes=self.MOCK_DI_HISTORICAL_XLSX,
+            column_index=JP_CAO_DI_LEADING_COLUMN,
+        )
+        assert result[0] == ScrapingResult(
+            period=date(year=2026, month=9, day=1), data_value=116.5, comment=""
+        )
+        assert result[1] == ScrapingResult(
+            period=date(year=2026, month=8, day=1), data_value=118.0, comment=""
+        )
+
+    def test_parse_japan_cabinet_office_di_workbook_coincident(self) -> None:
+        """
+        GIVEN an Indexes of Business Conditions historical workbook fixture
+        WHEN parsing the Coincident Index column
+        THEN monthly CI levels are returned newest-first
+        """
+        result: list[ScrapingResult] = parse_japan_cabinet_office_di_workbook(
+            workbook_bytes=self.MOCK_DI_HISTORICAL_XLSX,
+            column_index=JP_CAO_DI_COINCIDENT_COLUMN,
+        )
+        assert result[0] == ScrapingResult(
+            period=date(year=2026, month=9, day=1), data_value=119.5, comment=""
+        )
+        assert result[1] == ScrapingResult(
+            period=date(year=2026, month=8, day=1), data_value=118.8, comment=""
+        )
+
+    @patch(
+        target="economic_overview.services.scrapers.jp_cabinet_office.downloads.requests.get"
+    )
+    def test_get_data_from_japan_cabinet_office_leading_index(
+        self, mock_get: MagicMock
+    ) -> None:
+        """
+        GIVEN the ESRI DI page and historical workbook
+        WHEN getting jp_cao_leading_ci
+        THEN parsed Leading Index levels are returned
+        """
+        mock_get.side_effect = [
+            MockResponse(
+                status_code=200,
+                content=b"",
+                text='<a href="1126ci.xlsx">Historical</a>',
+            ),
+            MockResponse(
+                status_code=200, content=self.MOCK_DI_HISTORICAL_XLSX, text=""
+            ),
+        ]
+
+        result: list[ScrapingResult] = get_data_from_japan_cabinet_office(
+            ticker=JP_CAO_LEADING_INDEX_TICKER,
+            frequency=EconomicPublicationFrequencyChoices.MONTHLY,
+        )
+        assert result[0] == ScrapingResult(
+            period=date(year=2026, month=9, day=1), data_value=116.5, comment=""
+        )
+
+    @patch(
+        target="economic_overview.services.scrapers.jp_cabinet_office.downloads.requests.get"
+    )
+    def test_get_data_from_japan_cabinet_office_coincident_index(
+        self, mock_get: MagicMock
+    ) -> None:
+        """
+        GIVEN the ESRI DI page and historical workbook
+        WHEN getting jp_cao_coincident_ci
+        THEN parsed Coincident Index levels are returned
+        """
+        mock_get.side_effect = [
+            MockResponse(
+                status_code=200,
+                content=b"",
+                text='<a href="1126ci.xlsx">Historical</a>',
+            ),
+            MockResponse(
+                status_code=200, content=self.MOCK_DI_HISTORICAL_XLSX, text=""
+            ),
+        ]
+
+        result: list[ScrapingResult] = get_data_from_japan_cabinet_office(
+            ticker=JP_CAO_COINCIDENT_INDEX_TICKER,
+            frequency=EconomicPublicationFrequencyChoices.MONTHLY,
+        )
+        assert result[0] == ScrapingResult(
+            period=date(year=2026, month=9, day=1), data_value=119.5, comment=""
         )
 
     @override_settings(ESTAT_APP_ID="test-estat-app-id")

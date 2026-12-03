@@ -9,11 +9,14 @@ from freezegun import freeze_time
 from market_analysis.llm.config import PROMPT_VERSION
 from market_analysis.llm.schemas import EventType, Sentiment
 from market_analysis.models import ArticleRegionChoices
-from market_analysis.services import cache
 from market_analysis.services.cache import (
     ARTICLE_CACHE_TTL_SECONDS,
     CachedAnalysesListResult,
     CachedAnalysisPayload,
+    _format_analysis_cache_entry_key,
+    get_cached_analysis,
+    list_cached_analyses,
+    set_cached_analysis,
 )
 from market_analysis.services.llm_market_recap.article_analysis import AnalyzedArticle
 
@@ -97,22 +100,20 @@ class AnalysisCacheServicesTests(TestCase):
             prompt_version=PROMPT_VERSION,
             analysis=article,
         )
-        cache.set_cached_analysis(
+        set_cached_analysis(
             reporting_date=day, article=article, source_url=article["source_url"]
         )
-        key: str = cache._format_analysis_cache_entry_key(
+        key: str = _format_analysis_cache_entry_key(
             reporting_date=day, source_url=article["source_url"]
         )
         assert key in store
 
-        got: CachedAnalysisPayload | None = cache.get_cached_analysis(
+        got: CachedAnalysisPayload | None = get_cached_analysis(
             reporting_date=day, source_url=article["source_url"]
         )
         assert got == expected_payload
 
-        listed: CachedAnalysesListResult = cache.list_cached_analyses(
-            reporting_date=day
-        )
+        listed: CachedAnalysesListResult = list_cached_analyses(reporting_date=day)
         assert listed == CachedAnalysesListResult(
             reporting_date=day.isoformat(),
             prompt_version=PROMPT_VERSION,

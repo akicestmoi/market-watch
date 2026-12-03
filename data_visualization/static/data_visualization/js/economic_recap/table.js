@@ -373,12 +373,12 @@ function hideIndicatorInfoBubble() {
   indicatorInfoBubble.innerHTML = "";
 }
 
-function isSourceCellTarget(eventTarget) {
-  /** True when the event is over the Source column (link goes to docs URL). */
+function isNameCellTarget(eventTarget) {
+  /** True when the event is over the indicator Name cell (bubble hover target). */
   return Boolean(
     eventTarget &&
       eventTarget.closest &&
-      eventTarget.closest(".source-cell")
+      eventTarget.closest(".name-cell")
   );
 }
 

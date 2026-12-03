@@ -15,6 +15,9 @@ from economic_overview.services.config.japan_economics import (
     JP_CAO_COFOG_MIN_XLSX_BYTES,
     JP_CAO_COFOG_URL_LOOKBACK_YEARS,
     JP_CAO_COFOG_XLSX_URL_TEMPLATE,
+    JP_CAO_DI_FILES_ORIGIN,
+    JP_CAO_DI_HISTORICAL_XLSX_NAME_PATTERN,
+    JP_CAO_DI_PAGE_URL,
     JP_CAO_GGO_XLSX_URL,
     JP_CAO_KAKEI_FILES_ORIGIN,
     JP_CAO_KAKEI_FILES_PAGE_URL,
@@ -32,21 +35,21 @@ from economic_overview.services.scrapers.common import (
     ScrapingResult,
     filter_scraping_results_by_target_period,
 )
-from economic_overview.services.scrapers.stat_of_jp import (
-    EstatStatsDataPayload,
-    fetch_estat_stats_data,
-    parse_estat_month_time_code,
-)
-
-from .common import (
+from economic_overview.services.scrapers.jp_cabinet_office.common import (
     get_kakei_workbook_path_sort_key,
     is_japan_cabinet_office_error_result,
     parse_japan_cabinet_office_cofog_workbook,
+    parse_japan_cabinet_office_di_workbook,
     parse_japan_cabinet_office_ggd_workbook,
     parse_japan_cabinet_office_ggo_workbook,
     parse_japan_cabinet_office_kakei_workbook,
     parse_japan_cabinet_office_levels_csv,
     parse_japan_cabinet_office_shouhi_workbook,
+)
+from economic_overview.services.scrapers.stat_of_jp import (
+    EstatStatsDataPayload,
+    fetch_estat_stats_data,
+    parse_estat_month_time_code,
 )
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -426,6 +429,76 @@ def download_japan_cabinet_office_shouhi_column(
                 data_value=None,
                 comment=(
                     f"Error parsing Japan Cabinet Office shouhi survey Excel: {exc}"
+                ),
+            )
+        ]
+
+
+def _find_japan_cabinet_office_di_historical_xlsx_url() -> str | None:
+    """Return the latest Indexes of Business Conditions historical workbook URL.
+
+    The ESRI DI page lists a dated 'MMddci.xlsx' historical file each release.
+    Individual-series files ('ci1' / 'ci2' / 'ci3') and contribution workbooks
+    are ignored.
+    """
+    response: requests.Response = requests.get(url=JP_CAO_DI_PAGE_URL, timeout=60)
+    if response.status_code >= 400:
+        logger.warning(
+            "Error scraping Japan Cabinet Office DI page: %s",
+            response.text,
+        )
+        return None
+    matched_names: list[str] = re.findall(
+        pattern=JP_CAO_DI_HISTORICAL_XLSX_NAME_PATTERN,
+        string=response.text,
+    )
+    historical_names: list[str] = [
+        workbook_name
+        for workbook_name in matched_names
+        if re.fullmatch(pattern=r"\d{4}ci\.xlsx", string=workbook_name) is not None
+    ]
+    if not historical_names:
+        return None
+    # The release page lists the current historical workbook; take the first hit.
+    return urljoin(base=JP_CAO_DI_FILES_ORIGIN, url=historical_names[0])
+
+
+def download_japan_cabinet_office_di_column(
+    column_index: int,
+) -> list[ScrapingResult]:
+    """Download the DI historical Excel and parse one Composite Index column."""
+    di_xlsx_url: str | None = _find_japan_cabinet_office_di_historical_xlsx_url()
+    if di_xlsx_url is None:
+        return [
+            ScrapingResult(
+                period=None,
+                data_value=None,
+                comment=(
+                    "No Japan Cabinet Office Indexes of Business Conditions "
+                    "historical workbook found on the release page."
+                ),
+            )
+        ]
+    response: requests.Response = requests.get(url=di_xlsx_url, timeout=60)
+    if response.status_code >= 400:
+        logger.warning(
+            "Error scraping Japan Cabinet Office DI historical workbook: %s",
+            response.text,
+        )
+        return [ScrapingResult(period=None, data_value=None, comment=response.text)]
+    try:
+        return parse_japan_cabinet_office_di_workbook(
+            workbook_bytes=response.content,
+            column_index=column_index,
+        )
+    except Exception as exc:
+        return [
+            ScrapingResult(
+                period=None,
+                data_value=None,
+                comment=(
+                    "Error parsing Japan Cabinet Office Indexes of Business "
+                    f"Conditions Excel: {exc}"
                 ),
             )
         ]

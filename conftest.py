@@ -3,8 +3,15 @@
 import pytest
 from django.urls import URLResolver, get_resolver
 
-import market_analysis.services.llm_interaction as llm_interaction
-import market_analysis.services.llm_market_recap.article_analysis as article_analysis
+from market_analysis.services.llm_interaction import (
+    Agent as LlmInteractionAgent,
+)
+from market_analysis.services.llm_interaction import (
+    Tool as LlmInteractionTool,
+)
+from market_analysis.services.llm_market_recap.article_analysis import (
+    Agent as ArticleAnalysisAgent,
+)
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -18,6 +25,6 @@ def preload_django_urlconf_and_pydantic_ai() -> None:
     url_resolver: URLResolver = get_resolver()
     _ = url_resolver.urlconf_module
     # Lazy 'Agent' / 'Tool' stay unloaded after URLConf; force them now.
-    assert article_analysis.Agent is not None
-    assert llm_interaction.Agent is not None
-    assert llm_interaction.Tool is not None
+    assert LlmInteractionAgent is not None
+    assert ArticleAnalysisAgent is not None
+    assert LlmInteractionTool is not None

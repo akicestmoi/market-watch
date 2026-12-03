@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta
 
 from django.test import TestCase
 
-import core.services.orm as core_services
+from core.services.orm import convert_query_to_dictionary_list
 from core.testing import parse_query_for_testing
 from market_overview.models.common import LocationChoices
 from market_overview.models.market_prices import (
@@ -836,10 +836,8 @@ class TestMarketDataServices(TestCase):
         )
         result_dict: list[object] = [price.convert_to_dict() for price in result]
 
-        expected: list[dict[str, object]] = (
-            core_services.convert_query_to_dictionary_list(
-                queryset=MarketPriceModel.objects.filter(date=self.price_date)
-            )
+        expected: list[dict[str, object]] = convert_query_to_dictionary_list(
+            queryset=MarketPriceModel.objects.filter(date=self.price_date)
         )
 
         assert len(result_dict) == len(expected)

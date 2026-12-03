@@ -22,14 +22,14 @@ from market_overview.services.bond_auctions import BondAuctionRecord, BondAuctio
 class TestGetBondAuctionPageData(TestCase):
     """Test cases for get_bond_auction_page_data."""
 
-    @patch(target="market_overview.services.bond_auctions.list_bond_auction_results")
+    @patch(target="data_visualization.services.bond_auction.list_bond_auction_results")
     @patch(
-        target="market_overview.services.bond_auctions.list_latest_completed_bond_auctions_by_tenor"
+        target="data_visualization.services.bond_auction.list_latest_completed_bond_auctions_by_tenor"
     )
     @patch(
-        target="market_overview.services.bond_auctions.get_previous_completed_bond_auction_for_tenor"
+        target="data_visualization.services.bond_auction.get_previous_completed_bond_auction_for_tenor"
     )
-    @patch(target="market_overview.services.bond_auctions.list_bond_auctions_on_date")
+    @patch(target="data_visualization.services.bond_auction.list_bond_auctions_on_date")
     def test_get_bond_auction_page_data(
         self,
         mock_day_results: MagicMock,

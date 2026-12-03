@@ -4,9 +4,11 @@ import logging
 from datetime import date, datetime
 from typing import TypedDict
 
-import central_banks_overview.services.central_banks_meetings as central_banks_meetings
 from central_banks_overview.models import CentralBankChoices
 from central_banks_overview.services.central_banks_data import get_central_bank_data
+from central_banks_overview.services.central_banks_meetings import (
+    get_central_bank_next_meeting_date,
+)
 from central_banks_overview.services.probability_inference.common import (
     CentralBankProbabilityMatrix,
     ProbabilitiesByStep,
@@ -204,7 +206,7 @@ def list_central_bank_recap_figures(
             target_date=reference_date,
         )
     next_meeting_figure_value: str = _format_central_bank_next_meeting_figure_value(
-        next_meeting_date=central_banks_meetings.get_central_bank_next_meeting_date(
+        next_meeting_date=get_central_bank_next_meeting_date(
             central_bank=central_bank,
         )
     )

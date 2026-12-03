@@ -11,6 +11,13 @@ from data_visualization.services.config import (
     ChartPeriodWindow,
     CompositionPanelConfig,
 )
+from data_visualization.services.economic_charts.indicator_breakdown.composition_config import (
+    CompositionPieSlice,
+    CompositionSharePoint,
+    CompositionShareTables,
+    list_composition_periods_newest_first,
+    scale_composition_value_to_parent_unit,
+)
 from data_visualization.services.economic_charts.line_charts.series_modes import (
     ChartDataPoint,
 )
@@ -28,14 +35,6 @@ from economic_overview.models.economic_indicators import (
     IndicatorDisplayModeChoices,
 )
 from economic_overview.services.config.common import ANNUALIZED_ABS_LEVEL_TICKERS
-
-from .composition_config import (
-    CompositionPieSlice,
-    CompositionSharePoint,
-    CompositionShareTables,
-    list_composition_periods_newest_first,
-    scale_composition_value_to_parent_unit,
-)
 
 
 def _list_share_mode_line_data(

@@ -10,6 +10,13 @@ from core.open_api.serializers import APIListSerializer, APISerializer
 from economic_overview.models.trade_ranking import TradeTypeChoices
 
 
+class GetEconomicDataUpdateLogsSerializer(APISerializer):
+    """Get Economic Data Update Logs Serializer."""
+
+    period: DateField = serializers.DateField(required=False)
+    ticker: CharField = serializers.CharField(required=False)
+
+
 class LatestEconomicDataIngestionSerializer(APISerializer):
     """Latest Economic Data Ingestion Serializer."""
 

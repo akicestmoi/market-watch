@@ -26,6 +26,7 @@ from economic_overview.services.economic_data.indicators import (
     delete_economic_data,
     delete_economic_data_update_logs_before_date,
     get_economic_data,
+    get_economic_data_update_logs,
     get_economic_indicators_by_names,
     get_economic_indicators_to_update,
     identify_not_existing_indicators,
@@ -501,3 +502,29 @@ class TestEconomicDataIndicators(TestCase):
         delete_economic_data_update_logs_before_date(logs_date=cutoff_date)
 
         assert EconomicDataUpdateLogModel.objects.count() == 0
+
+    def test_get_economic_data_update_logs_filters_by_ticker(self) -> None:
+        """
+        GIVEN update logs for one indicator ticker
+        WHEN get_economic_data_update_logs is called with that ticker
+        THEN only those logs are returned newest-first
+        """
+        EconomicDataUpdateLogModel.objects.create(
+            economic_data=self.economic_data,
+            logs="Updated data_value from 1.0 to 2.0.",
+        )
+        result: list[EconomicDataUpdateLogModel] = get_economic_data_update_logs(
+            ticker=self.indicator.ticker
+        )
+        assert [
+            {
+                "economic_data_id": log.economic_data.pk,
+                "logs": log.logs,
+            }
+            for log in result
+        ] == [
+            {
+                "economic_data_id": self.economic_data.pk,
+                "logs": "Updated data_value from 1.0 to 2.0.",
+            }
+        ]

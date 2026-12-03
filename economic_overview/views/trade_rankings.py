@@ -22,8 +22,10 @@ from economic_overview.open_api.request_serializers import (
 from economic_overview.open_api.response_serializers import (
     TradeRankingIngestionResponseSerializer,
 )
-from economic_overview.services import trade_ranking
-from economic_overview.services.trade_ranking import TradeRankingIngestReport
+from economic_overview.services.trade_ranking import (
+    TradeRankingIngestReport,
+    ingest_trade_rankings,
+)
 
 
 class _TradeRankingIngestionValidatedData(TypedDict):
@@ -69,7 +71,7 @@ class IngestTradeRankingsView(BaseAPIView):
             key="economic_overview:trade_ranking_ingest",
             locked_detail="Trade ranking ingest is already in progress.",
         ):
-            report: TradeRankingIngestReport = trade_ranking.ingest_trade_rankings(
+            report: TradeRankingIngestReport = ingest_trade_rankings(
                 trade_type=trade_type,
                 force=True,
                 full_history=full_history,

@@ -13,6 +13,7 @@ from core.services.calendar import (
     get_iso_week_friday,
     get_local_today,
     get_market_watch_as_of_date,
+    get_market_watch_ingest_as_of_date,
     get_previous_business_day,
     get_source_timezone,
     is_weekly_recap_calendar_unlocked,
@@ -136,6 +137,20 @@ class TestMarketWatchAsOfDate(TestCase):
         THEN Friday (not Sunday) is returned
         """
         assert get_market_watch_as_of_date() == date(year=2026, month=10, day=23)
+
+    @freeze_time(time_to_freeze="2025-12-15")
+    def test_get_market_watch_ingest_as_of_date_one_and_two_bdays(self) -> None:
+        """
+        GIVEN a Monday Paris calendar day
+        WHEN resolving ingest as-of dates
+        THEN T-1 and T-2 previous business days are returned
+        """
+        assert get_market_watch_ingest_as_of_date(two_bdays_ago=False) == date(
+            year=2025, month=12, day=12
+        )
+        assert get_market_watch_ingest_as_of_date(two_bdays_ago=True) == date(
+            year=2025, month=12, day=11
+        )
 
     def test_get_first_business_day_of_month_rolls_weekend_start(self) -> None:
         """

@@ -3,7 +3,6 @@
 from datetime import date
 from typing import TypedDict
 
-import market_overview.services.bond_auctions as bond_auctions
 from data_visualization.services.config import (
     BOND_AUCTION_CHART_RESULT_METRICS_BY_LOCATION,
     BOND_AUCTION_PAGE_TENOR_BUCKETS_BY_LOCATION,
@@ -11,6 +10,15 @@ from data_visualization.services.config import (
 )
 from market_overview.models.bond_auctions import BondAuctionTenorBucketChoices
 from market_overview.models.common import LocationChoices
+from market_overview.services.bond_auctions import (
+    BondAuctionRecord,
+    BondAuctionResult,
+    BondAuctionResultMetricChoices,
+    get_previous_completed_bond_auction_for_tenor,
+    list_bond_auction_results,
+    list_bond_auctions_on_date,
+    list_latest_completed_bond_auctions_by_tenor,
+)
 
 
 class _BondAuctionResultValues(TypedDict):
@@ -91,7 +99,7 @@ class BondAuctionPageData(TypedDict):
 
 
 def _get_result_values(
-    auction: bond_auctions.BondAuctionRecord,
+    auction: BondAuctionRecord,
 ) -> _BondAuctionResultValues:
     """Map one domain auction into the shared daily / prior result shape."""
     return _BondAuctionResultValues(
@@ -117,7 +125,7 @@ def _get_result_values(
 
 
 def _get_day_result(
-    auction: bond_auctions.BondAuctionRecord,
+    auction: BondAuctionRecord,
     *,
     prior: _BondAuctionResultValues | None,
 ) -> _BondAuctionDayResult:
@@ -150,7 +158,7 @@ def _get_day_result(
 
 
 def _get_latest_by_tenor_card(
-    auction: bond_auctions.BondAuctionRecord,
+    auction: BondAuctionRecord,
 ) -> _BondAuctionLatestByTenor:
     """Map one domain auction into a latest-by-tenor summary card."""
     return _BondAuctionLatestByTenor(
@@ -175,11 +183,11 @@ def _get_latest_by_tenor_card(
 
 def _get_day_result_with_prior(
     location: LocationChoices,
-    auction: bond_auctions.BondAuctionRecord,
+    auction: BondAuctionRecord,
 ) -> _BondAuctionDayResult:
     """Build one daily row and attach the previous completed auction for its tenor."""
-    prior_record: bond_auctions.BondAuctionRecord | None = (
-        bond_auctions.get_previous_completed_bond_auction_for_tenor(
+    prior_record: BondAuctionRecord | None = (
+        get_previous_completed_bond_auction_for_tenor(
             location=location,
             tenor_bucket=auction["tenor_bucket"],
             before=date.fromisoformat(auction["auction_date"]),
@@ -196,7 +204,7 @@ def _list_bond_auction_result_series_for_page(
     location: LocationChoices,
     reference_date: date,
     page_tenor_buckets: list[str],
-    chart_metrics: list[bond_auctions.BondAuctionResultMetricChoices],
+    chart_metrics: list[BondAuctionResultMetricChoices],
 ) -> list[_BondAuctionResultSeries]:
     """Load history chart series for each page tenor bucket and result metric."""
     result_series: list[_BondAuctionResultSeries] = []
@@ -205,14 +213,12 @@ def _list_bond_auction_result_series_for_page(
             value=bucket_value,
         )
         for metric in chart_metrics:
-            points: list[bond_auctions.BondAuctionResult] = (
-                bond_auctions.list_bond_auction_results(
-                    location=location,
-                    tenor_bucket=tenor_bucket,
-                    metric=metric.value,
-                    start_date=BOND_AUCTION_RESULT_SERIES_HISTORY_START,
-                    end_date=reference_date,
-                )
+            points: list[BondAuctionResult] = list_bond_auction_results(
+                location=location,
+                tenor_bucket=tenor_bucket,
+                metric=metric.value,
+                start_date=BOND_AUCTION_RESULT_SERIES_HISTORY_START,
+                end_date=reference_date,
             )
             result_series.append(
                 _BondAuctionResultSeries(
@@ -238,7 +244,7 @@ def get_bond_auction_page_data(
     """Assemble day results with same-tenor priors, tenor cards, and history series."""
     day_results: list[_BondAuctionDayResult] = [
         _get_day_result_with_prior(location=location, auction=auction)
-        for auction in bond_auctions.list_bond_auctions_on_date(
+        for auction in list_bond_auctions_on_date(
             location=location,
             auction_date=reference_date,
         )
@@ -249,13 +255,13 @@ def get_bond_auction_page_data(
     page_tenor_bucket_set: set[str] = set(page_tenor_buckets)
     latest_by_tenor: list[_BondAuctionLatestByTenor] = [
         _get_latest_by_tenor_card(auction=auction)
-        for auction in bond_auctions.list_latest_completed_bond_auctions_by_tenor(
+        for auction in list_latest_completed_bond_auctions_by_tenor(
             location=location,
             as_of=reference_date,
         )
         if auction["tenor_bucket"] in page_tenor_bucket_set
     ]
-    chart_metrics: list[bond_auctions.BondAuctionResultMetricChoices] = (
+    chart_metrics: list[BondAuctionResultMetricChoices] = (
         BOND_AUCTION_CHART_RESULT_METRICS_BY_LOCATION[location]
     )
     result_series: list[_BondAuctionResultSeries] = (

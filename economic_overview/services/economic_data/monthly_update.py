@@ -12,7 +12,7 @@ from economic_overview.models.economic_indicators import (
     EconomicIndicatorInformationModel,
     PublicationScheduleModeChoices,
 )
-from economic_overview.services.economic_data.ingest import ingest_latest_economic_data
+from economic_overview.services.economic_data.ingest import ingest_economic_data
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -136,7 +136,12 @@ def run_monthly_publication_update(
     indicators: list[EconomicIndicatorInformationModel] = list(
         _get_monthly_update_indicators()
     )
-    not_updated: set[str] = set(ingest_latest_economic_data(indicators=indicators))
+    not_updated: set[str] = set(
+        ingest_economic_data(
+            indicators=indicators,
+            use_frequency_lookback=False,
+        )
+    )
     return _build_monthly_update_report_from_ingest(
         reference_date=reference_date,
         indicators=indicators,

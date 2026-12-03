@@ -7,7 +7,6 @@ from typing import NamedTuple
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
 
-import data_visualization.services.market_charts as market_charts
 from core.services.calendar import (
     get_local_today,
     get_market_watch_as_of_date,
@@ -19,6 +18,9 @@ from data_visualization.services.market_charts import (
     MarketChartsDropdownValues,
     MarketChartsFrontData,
     MarketChartsLabels,
+    get_market_charts_data,
+    get_market_charts_dropdown_values,
+    get_market_charts_labels,
 )
 from market_overview.models.common import LocationChoices
 
@@ -242,13 +244,11 @@ def market_charts_view(request: HttpRequest) -> HttpResponse:
         "previous_curve_date": previous_curve_date.isoformat(),
     }
 
-    dropdown_values: MarketChartsDropdownValues = (
-        market_charts.get_market_charts_dropdown_values()
-    )
-    labels: MarketChartsLabels = market_charts.get_market_charts_labels(
+    dropdown_values: MarketChartsDropdownValues = get_market_charts_dropdown_values()
+    labels: MarketChartsLabels = get_market_charts_labels(
         dropdown_values=dropdown_values, front_data=front_data
     )
-    charts_data: MarketChartsData = market_charts.get_market_charts_data(
+    charts_data: MarketChartsData = get_market_charts_data(
         reference_date=reference_date,
         previous_curve_date=previous_curve_date,
         front_data=front_data,

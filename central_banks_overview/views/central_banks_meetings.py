@@ -6,7 +6,6 @@ from rest_framework import status
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-import central_banks_overview.services.central_banks_meetings as central_banks_meetings
 from central_banks_overview.models import CentralBankChoices
 from central_banks_overview.open_api.request_serializers import (
     GetCentralBankMeetingDatesSerializer,
@@ -17,6 +16,8 @@ from central_banks_overview.open_api.response_serializers import (
 )
 from central_banks_overview.services.central_banks_meetings import (
     CentralBankMeetingDates,
+    get_central_bank_meeting_dates,
+    ingest_all_central_bank_meeting_dates,
 )
 from core.open_api.schema import (
     ApiTags,
@@ -47,7 +48,7 @@ class CentralBankMeetingDatesIngestionView(BaseAPIView):
     )
     def post(self, _request: Request) -> Response:
         """Get Central Bank Meeting Dates for a given date."""
-        central_banks_meetings.ingest_all_central_bank_meeting_dates()
+        ingest_all_central_bank_meeting_dates()
         response_serializer: CentralBankMeetingDatesIngestionResponseSerializer = (
             CentralBankMeetingDatesIngestionResponseSerializer(
                 instance={"message": "Central Bank Meeting Dates successfully ingested"}
@@ -84,10 +85,8 @@ class GetCentralBankMeetingDatesView(BaseAPIView):
             validated_data.get("central_banks") or []
         )
 
-        meeting_dates: list[CentralBankMeetingDates] = (
-            central_banks_meetings.get_central_bank_meeting_dates(
-                central_banks=central_banks
-            )
+        meeting_dates: list[CentralBankMeetingDates] = get_central_bank_meeting_dates(
+            central_banks=central_banks
         )
         response_serializer: CentralBankMeetingDatesResponseSerializer = (
             CentralBankMeetingDatesResponseSerializer(instance=meeting_dates, many=True)

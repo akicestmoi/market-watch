@@ -72,7 +72,8 @@ Each Django app keeps a fixed layout. Do not invent parallel folders for the sam
 | HTTP API views                      | `<app>/views/` (or `<app>/views.py` when tiny) — subclass `core.views.BaseAPIView`            |
 | Request serializers                 | `<app>/open_api/request_serializers.py`                                                       |
 | Response serializers                | `<app>/open_api/response_serializers.py`                                                      |
-| Celery tasks                        | `<app>/tasks.py`                                                                              |
+| Celery tasks (Beat / scheduled)     | `<app>/tasks.py`                                                                              |
+| Celery delayed jobs (operator HTTP) | `<app>/delayed.py` (e.g. management historical ingest)                                        |
 | App routes                          | `<app>/urls.py` — also register `include(...)` in `core/urls.py` when adding a new app prefix |
 | Tests                               | `<app>/tests/` mirroring services (incl. `tests/services/scrapers/`) / views / tasks          |
 | Static JSON / fixtures used by code | `<app>/data_sources/`                                                                         |
@@ -231,7 +232,7 @@ def get(self, validated_data: SomeValidatedData) -> Response:
     **Keep them up to date in the same change whenever you touch an API.** An `@open_api` without the errors that path can return is incomplete.
   - **Every** `BadRequestOpenApiResponse` / `NotFoundOpenApiResponse` / `ConflictOpenApiResponse` / `UnprocessableEntityOpenApiResponse` call **must** pass a non-empty `message` string (the constructor requires it — no empty `BadRequestOpenApiResponse()`). Derive the text from request-serializer required fields / `ValidationError` messages, raises in the view, and known service failures that surface as that status. When one status covers several failure modes, join them with `|` (space-pipe-space), e.g. `BadRequestOpenApiResponse("date is required | short_name is required")`.
 - **Views stay thin**: validate → call services → serialize response. Scraping, upserts, and domain rules belong in `services/`.
-- **Tasks** that run on a schedule or from other apps live in `tasks.py` and call services (same as views).
+- **Tasks** that run on a schedule or from other apps live in `tasks.py` and call services (same as views). Operator-triggered HTTP jobs that should not block the request live in `delayed.py` and also call services (same direction: delayed/tasks → services, never the reverse).
 - **New / changed routes**: update `<app>/urls.py` (and `core/urls.py` if the app mount is new). **Also add or update the matching card in the management console** (`data_visualization/static/data_visualization/js/management/endpoints.js` `ENDPOINTS`) — every JSON API endpoint must be callable from the management tab. Sync Postman only when the user explicitly asks (`check-endpoint` / `upsert-endpoint`; see `.cursor/rules/postman-sync.mdc`).
 
 **`data_visualization` exception:** it serves HTML/templates and UI payload builders (not the JSON OpenAPI surface). It does **not** use `@open_api`. Keep page views, static assets, and display-assembly services there; call domain apps for ingested data. Endpoint-related code (views with `@open_api`, serializers, domain `urls.py`, management `ENDPOINTS`) stays in the respective domain app.
@@ -570,6 +571,39 @@ Same clustering for **view modules**: `*ValidatedData` TypedDict(s) for a view s
 ### Imports stay at module top
 
 All imports belong in the module import block (step 2). Do **not** import inside functions, methods, or mid-module for style, laziness, “optional” use, or to paper over a cycle.
+
+**Imports must be absolute.** Use the full package path from a first-party app root (`from market_overview.services…`, `from economic_overview.models…`, …). Do **not** use relative imports (`from .foo`, `from ..bar`, `from . import baz`) in production or test modules.
+
+**Import the symbols you use — not the module as a namespace.** For first-party code (and for third-party call sites when you only need a few names), prefer `from … import name` and call `name(…)`. Do **not** import a first-party module only to write `module.my_thing(…)` — neither `import some_module as alias` / bare `import some_module`, nor `from package.services import some_module`.
+
+```python
+# ❌ BAD — relative
+from .watchlist_companies_listings import list_watchlist_companies
+from ..common import ANNUAL_GDP_GROWTH_TICKER
+
+# ❌ BAD — module imported as a namespace for our own callables
+import market_overview.services.bond_auctions as bond_auctions
+import core.services.orm as core_services
+from market_overview.services import bond_auctions
+
+bond_auctions.ingest_bond_auctions(...)
+core_services.upsert_with_logs(...)
+
+# ✅ GOOD — absolute from the app package; import the symbols used
+from market_overview.services.earnings_watchlist.watchlist_companies_listings import (
+    list_watchlist_companies,
+)
+from economic_overview.services.config.common import ANNUAL_GDP_GROWTH_TICKER
+from market_overview.services.bond_auctions import ingest_bond_auctions
+from core.services.orm import upsert_with_logs
+
+ingest_bond_auctions(...)
+upsert_with_logs(...)
+```
+
+When two modules export the same name, disambiguate with a symbol alias (`from a import Agent as LlmAgent`) — still import the symbol, not the module namespace.
+
+**OK to keep as a module import:** stdlib / third-party modules used as a toolkit under a short conventional alias (`import logging`, `import pandas as pd`, `import numpy as np`, `import xml.etree.ElementTree as ET`, `import redis.lock`, …), or when you genuinely need the module object itself (e.g. passing it to an API). That exception does **not** apply to first-party service / task / view helper modules.
 
 **Circular imports are not allowed.** Do not defer a runtime import inside a function (with or without a `# Circular:` comment), and do not use `lazy import` to hide a cycle. If modules form a cycle, **refactor** — extract the shared symbol into a leaf module both sides can import (e.g. `common.py`), or invert the dependency — until every import is acyclic at module top.
 

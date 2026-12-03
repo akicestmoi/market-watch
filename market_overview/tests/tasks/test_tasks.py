@@ -7,8 +7,8 @@ import pytest
 from django.test import TestCase
 from freezegun import freeze_time
 
-import market_overview.tasks as tasks
 from core.testing import MockResponse, parse_query_for_testing
+from market_analysis.tasks import schedule_market_analysis_after_ingestion
 from market_overview.models.holidays import HolidayModel
 from market_overview.models.market_prices import (
     AssetClassChoices,
@@ -22,9 +22,18 @@ from market_overview.services.bond_auctions import (
     BondAuctionIngestionResult,
     BondAuctionIngestionRunResult,
 )
+from market_overview.services.earnings_watchlist.watchlist_update import (
+    EarningsWatchlistRunResult,
+)
 from market_overview.services.scrapers.common import ScrapingResult
 from market_overview.tasks import (
     _CeleryTaskResult,
+    scheduled_bond_auction_calendar_ingestion,
+    scheduled_bond_auction_results_ingestion,
+    scheduled_earnings_watchlist_ingestion,
+    scheduled_holidays_ingestion,
+    scheduled_market_prices_ingestion,
+    scheduled_price_update_logs_cleanup,
 )
 
 
@@ -39,9 +48,7 @@ class TestScheduledMarketDataIngestion(TestCase):
     """Test cases for scheduled_market_data_ingestion task."""
 
     @freeze_time(time_to_freeze="2025-12-15")
-    @patch(
-        target="market_overview.tasks.market_analysis_tasks.schedule_market_analysis_after_ingestion"
-    )
+    @patch(target="market_overview.tasks.schedule_market_analysis_after_ingestion")
     @patch(target="market_overview.tasks.try_acquire_redis_lock")
     @patch(
         target="market_overview.services.price_ingestion.SOURCE_SCRAP_MAP",
@@ -78,7 +85,7 @@ class TestScheduledMarketDataIngestion(TestCase):
         # Verify no prices exist before
         assert MarketPriceModel.objects.filter(date=price_date).count() == 0
 
-        result: _CeleryTaskResult = tasks.scheduled_market_data_ingestion(
+        result: _CeleryTaskResult = scheduled_market_prices_ingestion(
             two_bdays_ago=False
         )
         assert result == _CeleryTaskResult(
@@ -100,9 +107,7 @@ class TestScheduledMarketDataIngestion(TestCase):
         mock_schedule_analysis.assert_called_once_with(price_date=price_date)
 
     @freeze_time(time_to_freeze="2025-12-15")
-    @patch(
-        target="market_overview.tasks.market_analysis_tasks.schedule_market_analysis_after_ingestion"
-    )
+    @patch(target="market_overview.tasks.schedule_market_analysis_after_ingestion")
     @patch(target="market_overview.tasks.try_acquire_redis_lock")
     @patch(
         target="market_overview.services.price_ingestion.SOURCE_SCRAP_MAP",
@@ -135,7 +140,7 @@ class TestScheduledMarketDataIngestion(TestCase):
         # Verify no prices exist before
         assert MarketPriceModel.objects.filter(date=price_date).count() == 0
 
-        result: _CeleryTaskResult = tasks.scheduled_market_data_ingestion(
+        result: _CeleryTaskResult = scheduled_market_prices_ingestion(
             two_bdays_ago=False
         )
         assert result == _CeleryTaskResult(
@@ -159,9 +164,7 @@ class TestScheduledMarketDataIngestion(TestCase):
         mock_schedule_analysis.assert_called_once_with(price_date=price_date)
 
     @freeze_time(time_to_freeze="2025-12-15")
-    @patch(
-        target="market_overview.tasks.market_analysis_tasks.schedule_market_analysis_after_ingestion"
-    )
+    @patch(target="market_overview.tasks.schedule_market_analysis_after_ingestion")
     @patch(target="market_overview.tasks.try_acquire_redis_lock")
     @patch(
         target="market_overview.services.price_ingestion.SOURCE_SCRAP_MAP",
@@ -198,7 +201,7 @@ class TestScheduledMarketDataIngestion(TestCase):
         # Verify no prices exist before
         assert MarketPriceModel.objects.filter(date=price_date).count() == 0
 
-        result: _CeleryTaskResult = tasks.scheduled_market_data_ingestion(
+        result: _CeleryTaskResult = scheduled_market_prices_ingestion(
             two_bdays_ago=True
         )
         assert result == _CeleryTaskResult(
@@ -220,11 +223,9 @@ class TestScheduledMarketDataIngestion(TestCase):
         mock_schedule_analysis.assert_called_once_with(price_date=price_date)
 
     @freeze_time(time_to_freeze="2025-12-15")
-    @patch(
-        target="market_overview.tasks.market_analysis_tasks.schedule_market_analysis_after_ingestion"
-    )
+    @patch(target="market_overview.tasks.schedule_market_analysis_after_ingestion")
     @patch(target="market_overview.tasks.try_acquire_redis_lock")
-    @patch(target="market_overview.services.price_ingestion.get_market_data")
+    @patch(target="market_overview.tasks.get_market_data")
     def test_scheduled_market_data_ingestion_error(
         self,
         mock_get_market_data: MagicMock,
@@ -240,13 +241,11 @@ class TestScheduledMarketDataIngestion(TestCase):
         mock_get_market_data.side_effect = Exception("Network error")
 
         with pytest.raises(expected_exception=Exception, match="Network error"):
-            tasks.scheduled_market_data_ingestion(two_bdays_ago=False)
+            scheduled_market_prices_ingestion(two_bdays_ago=False)
         mock_schedule_analysis.assert_not_called()
 
     @freeze_time(time_to_freeze="2025-12-15")
-    @patch(
-        target="market_overview.tasks.market_analysis_tasks.schedule_market_analysis_after_ingestion"
-    )
+    @patch(target="market_overview.tasks.schedule_market_analysis_after_ingestion")
     @patch(target="market_overview.tasks.try_acquire_redis_lock")
     def test_scheduled_market_data_ingestion_skipped_when_locked(
         self, mock_lock: MagicMock, mock_schedule_analysis: MagicMock
@@ -257,7 +256,7 @@ class TestScheduledMarketDataIngestion(TestCase):
         THEN the task should skip without scraping
         """
         mock_lock.return_value = None
-        result: _CeleryTaskResult = tasks.scheduled_market_data_ingestion(
+        result: _CeleryTaskResult = scheduled_market_prices_ingestion(
             two_bdays_ago=False
         )
         assert result == _CeleryTaskResult(
@@ -278,9 +277,7 @@ class TestScheduledMarketDataIngestion(TestCase):
         THEN analysis is queued immediately for that date
         """
         price_date: date = date(year=2025, month=12, day=12)
-        tasks.market_analysis_tasks.schedule_market_analysis_after_ingestion(
-            price_date=price_date
-        )
+        schedule_market_analysis_after_ingestion(price_date=price_date)
         mock_delay.assert_called_once_with(
             reporting_date="2025-12-12",
             force=False,
@@ -341,7 +338,7 @@ class TestScheduledPriceUpdateLogsCleanup(TestCase):
             },
         ]
 
-        result: _CeleryTaskResult = tasks.scheduled_price_update_logs_cleanup()
+        result: _CeleryTaskResult = scheduled_price_update_logs_cleanup()
         assert result == _CeleryTaskResult(
             status="success",
             message="Price update logs deleted successfully for 2025-11-01",
@@ -405,7 +402,7 @@ class TestScheduledPriceUpdateLogsCleanup(TestCase):
             },
         ]
 
-        result: _CeleryTaskResult = tasks.scheduled_price_update_logs_cleanup()
+        result: _CeleryTaskResult = scheduled_price_update_logs_cleanup()
         assert result == _CeleryTaskResult(
             status="success",
             message="Price update logs deleted successfully for 2024-12-01",
@@ -419,9 +416,7 @@ class TestScheduledPriceUpdateLogsCleanup(TestCase):
         ]
 
     @freeze_time(time_to_freeze="2025-12-15")
-    @patch(
-        target="market_overview.tasks.market_data.delete_price_update_logs_before_date"
-    )
+    @patch(target="market_overview.tasks.delete_price_update_logs_before_date")
     def test_scheduled_price_update_logs_cleanup_error(
         self, mock_delete: MagicMock
     ) -> None:
@@ -433,7 +428,7 @@ class TestScheduledPriceUpdateLogsCleanup(TestCase):
         mock_delete.side_effect = Exception("Database error")
 
         with pytest.raises(expected_exception=Exception, match="Database error"):
-            tasks.scheduled_price_update_logs_cleanup()
+            scheduled_price_update_logs_cleanup()
 
 
 class TestScheduledHolidaysIngestion(TestCase):
@@ -487,7 +482,7 @@ class TestScheduledHolidaysIngestion(TestCase):
         )
         mock_requests_get.return_value = mock_response
 
-        result: _CeleryTaskResult = tasks.scheduled_holidays_ingestion()
+        result: _CeleryTaskResult = scheduled_holidays_ingestion()
         assert result == _CeleryTaskResult(
             status="success",
             message="Holidays successfully ingested.",
@@ -527,14 +522,14 @@ class TestScheduledHolidaysIngestion(TestCase):
         mock_requests_get.side_effect = Exception("API error")
 
         with pytest.raises(expected_exception=Exception, match="API error"):
-            tasks.scheduled_holidays_ingestion()
+            scheduled_holidays_ingestion()
 
 
 class TestScheduledBondAuctionIngestion(TestCase):
     """Test cases for scheduled bond-auction calendar and results tasks."""
 
     @freeze_time(time_to_freeze="2025-12-15")
-    @patch(target="market_overview.tasks.bond_auctions.ingest_bond_auctions")
+    @patch(target="market_overview.tasks.ingest_bond_auctions")
     @patch(target="market_overview.tasks.try_acquire_redis_lock")
     @patch(target="market_overview.tasks.release_redis_lock")
     def test_scheduled_bond_auction_calendar_uses_calendar_lock(
@@ -555,7 +550,7 @@ class TestScheduledBondAuctionIngestion(TestCase):
             results=[],
         )
 
-        result: _CeleryTaskResult = tasks.scheduled_bond_auction_calendar_ingestion()
+        result: _CeleryTaskResult = scheduled_bond_auction_calendar_ingestion()
 
         mock_lock.assert_called_once_with(key="lock:bond_auction_calendar_ingestion")
         assert result == _CeleryTaskResult(
@@ -566,7 +561,7 @@ class TestScheduledBondAuctionIngestion(TestCase):
         mock_release.assert_called_once()
 
     @freeze_time(time_to_freeze="2025-12-15")
-    @patch(target="market_overview.tasks.bond_auctions.ingest_bond_auctions")
+    @patch(target="market_overview.tasks.ingest_bond_auctions")
     @patch(target="market_overview.tasks.try_acquire_redis_lock")
     @patch(target="market_overview.tasks.release_redis_lock")
     def test_scheduled_bond_auction_results_uses_date_scoped_lock(
@@ -594,7 +589,7 @@ class TestScheduledBondAuctionIngestion(TestCase):
             ],
         )
 
-        result: _CeleryTaskResult = tasks.scheduled_bond_auction_results_ingestion(
+        result: _CeleryTaskResult = scheduled_bond_auction_results_ingestion(
             two_bdays_ago=False
         )
 
@@ -609,7 +604,7 @@ class TestScheduledBondAuctionIngestion(TestCase):
         mock_release.assert_called_once()
 
     @freeze_time(time_to_freeze="2025-12-15")
-    @patch(target="market_overview.tasks.bond_auctions.ingest_bond_auctions")
+    @patch(target="market_overview.tasks.ingest_bond_auctions")
     @patch(target="market_overview.tasks.try_acquire_redis_lock")
     @patch(target="market_overview.tasks.release_redis_lock")
     def test_scheduled_bond_auction_results_two_bdays_ago(
@@ -630,7 +625,7 @@ class TestScheduledBondAuctionIngestion(TestCase):
             results=[],
         )
 
-        result: _CeleryTaskResult = tasks.scheduled_bond_auction_results_ingestion(
+        result: _CeleryTaskResult = scheduled_bond_auction_results_ingestion(
             two_bdays_ago=True
         )
 
@@ -660,10 +655,116 @@ class TestScheduledBondAuctionIngestion(TestCase):
         """
         mock_lock.return_value = None
 
-        result: _CeleryTaskResult = tasks.scheduled_bond_auction_calendar_ingestion()
+        result: _CeleryTaskResult = scheduled_bond_auction_calendar_ingestion()
 
         assert result == _CeleryTaskResult(
             status="skipped",
             message="Bond auction calendar ingestion already in progress.",
             date="2025-12-15",
+        )
+
+
+class TestScheduledEarningsWatchlistIngestion(TestCase):
+    """Test cases for scheduled_earnings_watchlist_ingestion."""
+
+    @freeze_time(time_to_freeze="2025-12-15")
+    @patch(target="market_overview.tasks.ingest_earnings_watchlist")
+    @patch(target="market_overview.tasks.try_acquire_redis_lock")
+    @patch(target="market_overview.tasks.release_redis_lock")
+    def test_scheduled_earnings_watchlist_ingestion_one_bday_ago(
+        self,
+        mock_release: MagicMock,
+        mock_lock: MagicMock,
+        mock_ingest: MagicMock,
+    ) -> None:
+        """
+        GIVEN the earnings ingest lock is free
+        WHEN scheduled_earnings_watchlist_ingestion runs for T-1
+        THEN it acquires a date-scoped lock and ingests for the as-of date
+        """
+        mock_lock.return_value = _mock_ingestion_lock()
+        mock_ingest.return_value = EarningsWatchlistRunResult(
+            as_of="2025-12-12",
+            earnings_results=[],
+            weight_results=[],
+            tickers_failed=[],
+        )
+
+        result: _CeleryTaskResult = scheduled_earnings_watchlist_ingestion(
+            two_bdays_ago=False
+        )
+
+        mock_lock.assert_called_once_with(
+            key="lock:earnings_watchlist_ingestion:2025-12-12"
+        )
+        mock_ingest.assert_called_once_with(as_of=date(year=2025, month=12, day=12))
+        assert result == _CeleryTaskResult(
+            status="success",
+            message="Earnings watchlist ingested and weights refreshed successfully.",
+            date="2025-12-12",
+            asset_not_updated=[],
+        )
+        mock_release.assert_called_once()
+
+    @freeze_time(time_to_freeze="2025-12-15")
+    @patch(target="market_overview.tasks.ingest_earnings_watchlist")
+    @patch(target="market_overview.tasks.try_acquire_redis_lock")
+    @patch(target="market_overview.tasks.release_redis_lock")
+    def test_scheduled_earnings_watchlist_ingestion_two_bdays_ago(
+        self,
+        mock_release: MagicMock,
+        mock_lock: MagicMock,
+        mock_ingest: MagicMock,
+    ) -> None:
+        """
+        GIVEN two_bdays_ago=True
+        WHEN scheduled_earnings_watchlist_ingestion runs
+        THEN it locks and ingests for T-2
+        """
+        mock_lock.return_value = _mock_ingestion_lock()
+        mock_ingest.return_value = EarningsWatchlistRunResult(
+            as_of="2025-12-11",
+            earnings_results=[],
+            weight_results=[],
+            tickers_failed=["AAPL"],
+        )
+
+        result: _CeleryTaskResult = scheduled_earnings_watchlist_ingestion(
+            two_bdays_ago=True
+        )
+
+        mock_lock.assert_called_once_with(
+            key="lock:earnings_watchlist_ingestion:2025-12-11"
+        )
+        mock_ingest.assert_called_once_with(as_of=date(year=2025, month=12, day=11))
+        assert result == _CeleryTaskResult(
+            status="success",
+            message="Earnings watchlist ingested and weights refreshed successfully.",
+            date="2025-12-11",
+            asset_not_updated=["AAPL"],
+        )
+        mock_release.assert_called_once()
+
+    @freeze_time(time_to_freeze="2025-12-15")
+    @patch(target="market_overview.tasks.try_acquire_redis_lock")
+    def test_scheduled_earnings_watchlist_ingestion_skipped_when_locked(
+        self, mock_lock: MagicMock
+    ) -> None:
+        """
+        GIVEN the earnings ingest lock for T-1 is held
+        WHEN scheduled_earnings_watchlist_ingestion runs for T-1
+        THEN it skips without ingesting
+        """
+        mock_lock.return_value = None
+
+        result: _CeleryTaskResult = scheduled_earnings_watchlist_ingestion(
+            two_bdays_ago=False
+        )
+
+        assert result == _CeleryTaskResult(
+            status="skipped",
+            message=(
+                "Earnings watchlist ingestion already in progress for 2025-12-12."
+            ),
+            date="2025-12-12",
         )

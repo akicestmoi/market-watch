@@ -346,7 +346,7 @@ class TestCentralBankRecapServices(TestCase):
         ]
 
     @patch(
-        target="data_visualization.services.central_banks_recap.central_banks_meetings.get_central_bank_next_meeting_date"
+        target="data_visualization.services.central_banks_recap.get_central_bank_next_meeting_date"
     )
     def test_list_central_bank_recap_figures_no_next_meeting(
         self, mock_next_meeting: MagicMock

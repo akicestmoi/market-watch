@@ -20,7 +20,7 @@ Skill for analyzing scraped wraps, economic releases, and verified DB prices whe
 Include, when material:
 
 - Market moves across equities, rates, FX, commodities, crypto, and vol (e.g. VIX).
-- **Verified DB market prices**: if a move is **worth noting** — e.g. more than **±1.25%** (price assets), more than **±5bps** (rates / yields), or more than **±5pts** (volatility indices) on DoD, **or** a strong **WoW** / **MoM** move in the context fields — **include it** in the relevant zone even if **no article mentions it**. Articles do **not** gate what DB moves you report. Do **not** list every asset; only notable ones (the UI already shows the full price table below).
+- **Verified DB market prices**: if a move is **worth noting** — e.g. more than **±1.25%** (price assets), more than **±5bps** (rates / yields), or more than **±5pts** (volatility indices) on DoD, **or** a strong **WoW** / **MoM** move in the context fields — **include it** in the relevant zone even if **no article mentions it**. Articles do **not** gate what DB moves you report. Do **not** list every asset; only notable ones (the UI already shows the full price table below). Context also carries **`previous_change_dod*`** (DoD on `previous_date` vs `previous_previous_date`) — use that for §3f prior-session US reads; do **not** invent prior-session moves when those fields are null.
 - **Volatility** (e.g. VIX / `VOLATILITY_INDEX`): judge and cite moves by **absolute point change** (`change_*_pts` in context), **not** percent. Write `(+2.1pts)` / `(-1.4pts)`.
 - **Economic indicators** scheduled for release on the reporting date in the economic context: **name the release and state its DB value** even if **no article mentions it**. Use the context’s **main / default mode** (`default_mode`, or the `values_by_mode` entry with `is_default=true` — from the indicator seed) unless the article clearly uses another convention. Articles do **not** gate what DB values you report. Do **not** invent older values or dig for non-scheduled “recent values”. When **no** indicators are scheduled for that date, simply omit that topic — do **not** add filler such as “no indicators were scheduled.”
 - When an article provides an **economic-data consensus**, include that **consensus value alongside the verified realized (DB) value** in the relevant summary. Clearly **distinguish the realized result from consensus**, and describe the **observed market response** when relevant. **Never invent** consensus figures when they are not provided.
@@ -45,8 +45,8 @@ Include, when material:
 
 - For each detailed zone, **explain drivers**: *why* markets moved, using named assets, scheduled economic prints, speeches, earnings, and world events — only what the context supports.
 - Tie prices + data + news into a coherent causal read. If causality is too weak to support, do **not** invent a story — put it under **Uncertainties**.
-- **Assess the whole cross-market narrative** (US / EUR / Japan and key cross-asset moves) **before** describing a **broad equity advance** or **risk-on** session. Distinguish a **quiet / wait-and-see** session in one major zone from **gains in other zones**; do **not** turn **modest** index gains into a **broad global rally**.
-- **Lead with the drivers that best explain broad market moves** across the **US, EUR zone, and Japan**. Do **not** present one driver (e.g. AI optimism) as the **sole / exclusive** explanation when other supported forces (e.g. an oil-price adjustment) also contributed to the wider backdrop.
+- **Assess the whole cross-market narrative** (US / EUR / Japan and key cross-asset moves) **before** describing a **broad equity advance** or **risk-on** session. Distinguish a **quiet / wait-and-see** session in one major zone from **gains in other zones**; do **not** turn **modest** index gains into a **broad global rally**. Apply **§3f** so Japan vs US / EUR same-calendar-day opposite moves are not misread as mixed when Japan is following the **prior US session**.
+- **Lead with the drivers that best explain broad market moves** across the **US, EUR zone, and Japan**. The **US session is often the main catalyst** (a **tendency**, not a rule — see §3f); France / EU and Japan **often** absorb that impulse but **always** need their **own catalysts** weighed, which can override. Do **not** present one driver (e.g. AI optimism) as the **sole / exclusive** explanation when other supported forces (e.g. an oil-price adjustment) also contributed to the wider backdrop.
 - If unsure, do not hesitate to propose causal explanation in uncertainties.
 - When naming a **broad theme**, be **specific** about the concrete catalysts the context supports (e.g. anticipation of major technology-company earnings, a company’s IPO filing) — do **not** use a bare label such as “AI optimism” with no supported catalyst.
 - **Important but geographically contained** events (e.g. a country-specific election-driven market shock) belong **after** the global mainline unless evidence shows they **materially** affected broader US / EUR / Japan markets. Title and `main_summary` must make this **primary / secondary** hierarchy clear (see §4).
@@ -127,6 +127,7 @@ If explaining a move, exception, or regime is **too difficult** with the availab
 
 - Zones disagree, **or** several asset classes move with the regime while others do not.
 - Mixed is a first-class outcome: **flag** divergent assets/classes and analyze why (policy, local data, idiosyncratic news).
+- Before calling **Mixed** across **Japan vs US / EUR** on the **same calendar day**, check **§3f**: Japan often prices the **prior US session**, so a Japan up-day against a US down-day can still be a **coherent** global path (Japan following T−1 US risk-on that reversed on day T).
 
 ---
 
@@ -218,6 +219,38 @@ When rates matter for the session and the curve context supports it:
 
 ---
 
+## 3f. Cross-market session timing (US catalyst → Japan / Europe)
+
+This section describes a **tendency**, not a hard rule. The **US session is often the main catalyst** for the global risk tone, and France / EU and Japan **often** absorb that impulse — but **Japan and EU do not always follow** the US transmission path. Both zones are **always subject to their own catalysts** (data, policy, earnings, geopolitics, local flows), which **must be considered** on every recap and can dominate or fully override the usual US-led pattern.
+
+Session clocks still matter for interpretation — do **not** treat same-calendar-day zone moves as simultaneous reactions to the same US print — but never assume transmission without checking local drivers.
+
+### Clocks (reporting day = day T)
+
+- The **US finishes last**. Material US moves on day T therefore **tend** to hit **Japan and France mainly on T+1**, not fully inside the Asia / Europe cash session that shares calendar day T with the US close.
+- **Japan** trades **before** the US day-T session and has **no meaningful overlap** with US cash hours. On day T, Japan is **often** heavily exposed to the **T−1 US move** and largely **does not see** day-T US price discovery while Japan is open — **unless** Japan-specific catalysts set a different path.
+- **France / EU** open before the US but **overlap** the US open (roughly the last **2–3 hours** of the European cash session). EU cash therefore **tends** to **align more with day-T US** when the US impulse arrives into the European close — **unless** a local EU catalyst pulls the zone another way (**common**, and must always be weighed).
+
+### How to read day-T Japan vs US / EU
+
+- If the **US was strongly up on T−1** but **falls on day T**, Japan on day T will **often** still look **bullish** (pricing yesterday’s US risk-on) while US / EU on day T look softer — **but only when** no clear **Japan-specific catalyst** overrides that inheritance. Always check for one.
+- When Japan **does** follow the prior US session while day-T US / EU reverse, that pattern is **not automatically mixed or contradictory**. It can be one coherent global path.
+- When Japan **does not** follow that tendency, treat local Japan catalysts as first-class drivers — do **not** force a T−1 US explanation.
+- Treat Japan vs US / EU as a true **divergence / Mixed** cross-zone signal when the gap is **not** explained by session timing **or** by supported local catalysts.
+
+### Europe nuance
+
+- Because of the **overlap**, EU equities / risk assets on day T **tend** to **co-move more with day-T US** than Japan does — again a **tendency**, not a guarantee.
+- **EU-specific catalysts** (ECB, euro-area data, politics, energy) frequently **decouple** Europe from the US on the same day — flag those as local drivers and give them full weight; do not assume EU must track day-T US.
+
+### Writing implications
+
+- When Japan is up and US / EU are down on day T (or the reverse), **check both** (1) **`previous_change_dod*`** on US (and peers) for the prior session — not only day-T `change_dod*` / WoW — **and** (2) Japan / EU local catalysts before writing “mixed global equities” or “conflicting zone signals.”
+- Prefer phrasing that Japan **followed the prior US session** while day-T US / Europe **reversed** **only when** those prior-session fields support that read **and** no material local Japan catalyst explains the Japan move better.
+- Always surface **local catalysts** when present — whether they reinforce or break the usual US transmission (Japan-only news; EU-only policy/data).
+
+---
+
 ## 4. Structured recap fields (mandatory)
 
 Output these fields (not a single free-form Global→US→EU→Japan blob):
@@ -240,10 +273,10 @@ Output these fields (not a single free-form Global→US→EU→Japan blob):
 
 ### Per-zone analysis order (us / eur / jp / additional)
 
-1. **Zone regime** — Decide whether that zone looks bullish / bearish / neutral / mixed / volatile / quiet (with intensity). If one zone diverges from others, **flag** and dig deeper.
-2. **Drivers** — Explain *why* using market moves of named assets, economic indicators, speeches, earnings, world events (only what the context supports). Apply §3a / §3b / §3c when inflation, policy, sovereign-spread, or positioning/retracement stories are in play. Apply §3d when FX strength or probability-matrix shifts help explain the session. Apply §3e when yield-curve shape / 2s10s / butterfly labels are warranted.
+1. **Zone regime** — Decide whether that zone looks bullish / bearish / neutral / mixed / volatile / quiet (with intensity). If one zone diverges from others, **flag** and dig deeper — but apply **§3f** before treating Japan vs US / EUR same-day opposite moves as a true global divergence.
+2. **Drivers** — Explain *why* using market moves of named assets, economic indicators, speeches, earnings, world events (only what the context supports). Apply §3a / §3b / §3c when inflation, policy, sovereign-spread, or positioning/retracement stories are in play. Apply §3d when FX strength or probability-matrix shifts help explain the session. Apply §3e when yield-curve shape / 2s10s / butterfly labels are warranted. Apply **§3f** when relating US catalysts to Japan / Europe session outcomes.
 3. **Asset-class / sector lens** — If the story is class- or sector-specific (e.g. rates-only, bank stocks), say so explicitly.
-4. **Divergences** — If most assets fit the zone label but some do not, **flag** those exceptions and comment.
+4. **Divergences** — If most assets fit the zone label but some do not, **flag** those exceptions and comment. Across zones, distinguish **true** divergences from **session-timing** effects in §3f.
 
 ### Detail sections format (us / eur / jp / additional)
 

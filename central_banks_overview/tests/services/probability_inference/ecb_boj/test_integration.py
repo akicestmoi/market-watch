@@ -61,10 +61,10 @@ class TestECBIntegrationScenarios(TestCase):
         )
 
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.central_banks_meetings.get_central_bank_meeting_dates"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_central_bank_meeting_dates"
     )
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.stir_prices_ingestion.get_futures_prices"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_futures_prices"
     )
     def test_ecb_scenario_1_single_meeting(
         self, mock_get_futures: MagicMock, mock_get_meetings: MagicMock
@@ -121,10 +121,10 @@ class TestECBIntegrationScenarios(TestCase):
         ]
 
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.central_banks_meetings.get_central_bank_meeting_dates"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_central_bank_meeting_dates"
     )
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.stir_prices_ingestion.get_futures_prices"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_futures_prices"
     )
     def test_ecb_scenario_2_two_meetings(
         self, mock_get_futures: MagicMock, mock_get_meetings: MagicMock
@@ -191,10 +191,10 @@ class TestECBIntegrationScenarios(TestCase):
         ]
 
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.central_banks_meetings.get_central_bank_meeting_dates"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_central_bank_meeting_dates"
     )
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.stir_prices_ingestion.get_futures_prices"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_futures_prices"
     )
     def test_ecb_scenario_3_three_meetings(
         self, mock_get_futures: MagicMock, mock_get_meetings: MagicMock
@@ -265,10 +265,10 @@ class TestECBIntegrationScenarios(TestCase):
         ]
 
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.central_banks_meetings.get_central_bank_meeting_dates"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_central_bank_meeting_dates"
     )
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.stir_prices_ingestion.get_futures_prices"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_futures_prices"
     )
     def test_ecb_scenario_4_multiple_contracts_with_meetings(
         self, mock_get_futures: MagicMock, mock_get_meetings: MagicMock
@@ -351,10 +351,10 @@ class TestECBIntegrationScenarios(TestCase):
         ]
 
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.central_banks_meetings.get_central_bank_meeting_dates"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_central_bank_meeting_dates"
     )
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.stir_prices_ingestion.get_futures_prices"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_futures_prices"
     )
     def test_get_central_bank_probability_matrices_one_central_bank_ok(
         self, mock_get_futures: MagicMock, mock_get_meetings: MagicMock
@@ -423,10 +423,10 @@ class TestECBIntegrationScenarios(TestCase):
         ]
 
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.central_banks_meetings.get_central_bank_meeting_dates"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_central_bank_meeting_dates"
     )
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.stir_prices_ingestion.get_futures_prices"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_futures_prices"
     )
     def test_get_central_bank_probability_matrices_success_multiple_banks(
         self, mock_get_futures: MagicMock, mock_get_meetings: MagicMock
@@ -530,10 +530,10 @@ class TestECBIntegrationScenarios(TestCase):
         ]
 
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.central_banks_meetings.get_central_bank_meeting_dates"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_central_bank_meeting_dates"
     )
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.stir_prices_ingestion.get_futures_prices"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_futures_prices"
     )
     def test_get_central_bank_probability_matrices_no_meeting_dates_error(
         self, mock_get_futures: MagicMock, mock_get_meetings: MagicMock
@@ -570,10 +570,10 @@ class TestECBIntegrationScenarios(TestCase):
         "central_banks_overview.services.probability_inference.output_probability_matrix.get_central_bank_effective_rate"
     )
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.central_banks_meetings.get_central_bank_meeting_dates"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_central_bank_meeting_dates"
     )
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.stir_prices_ingestion.get_futures_prices"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_futures_prices"
     )
     def test_get_central_bank_probability_matrices_uses_fallback_rate(
         self,
@@ -645,10 +645,10 @@ class TestECBIntegrationScenarios(TestCase):
         ]
 
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.central_banks_meetings.get_central_bank_meeting_dates"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_central_bank_meeting_dates"
     )
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.stir_prices_ingestion.get_futures_prices"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_futures_prices"
     )
     def test_get_central_bank_probability_matrices_with_meeting_dates_override(
         self, mock_get_futures: MagicMock, mock_get_meetings: MagicMock
@@ -759,10 +759,10 @@ class TestBOJIntegrationScenarios(TestCase):
         )
 
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.central_banks_meetings.get_central_bank_meeting_dates"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_central_bank_meeting_dates"
     )
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.stir_prices_ingestion.get_futures_prices"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_futures_prices"
     )
     def test_boj_scenario_1_single_meeting(
         self, mock_get_futures: MagicMock, mock_get_meetings: MagicMock
@@ -815,10 +815,10 @@ class TestBOJIntegrationScenarios(TestCase):
         ]
 
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.central_banks_meetings.get_central_bank_meeting_dates"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_central_bank_meeting_dates"
     )
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.stir_prices_ingestion.get_futures_prices"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_futures_prices"
     )
     def test_boj_scenario_2_two_meetings(
         self, mock_get_futures: MagicMock, mock_get_meetings: MagicMock
@@ -885,10 +885,10 @@ class TestBOJIntegrationScenarios(TestCase):
         ]
 
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.central_banks_meetings.get_central_bank_meeting_dates"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_central_bank_meeting_dates"
     )
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.stir_prices_ingestion.get_futures_prices"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_futures_prices"
     )
     def test_boj_scenario_3_three_meetings(
         self, mock_get_futures: MagicMock, mock_get_meetings: MagicMock
@@ -959,10 +959,10 @@ class TestBOJIntegrationScenarios(TestCase):
         ]
 
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.central_banks_meetings.get_central_bank_meeting_dates"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_central_bank_meeting_dates"
     )
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.stir_prices_ingestion.get_futures_prices"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_futures_prices"
     )
     def test_get_central_bank_probability_matrices_no_meeting_dates_error(
         self, mock_get_futures: MagicMock, mock_get_meetings: MagicMock
@@ -999,10 +999,10 @@ class TestBOJIntegrationScenarios(TestCase):
         "central_banks_overview.services.probability_inference.output_probability_matrix.get_central_bank_effective_rate"
     )
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.central_banks_meetings.get_central_bank_meeting_dates"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_central_bank_meeting_dates"
     )
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.stir_prices_ingestion.get_futures_prices"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_futures_prices"
     )
     def test_get_central_bank_probability_matrices_uses_fallback_rate(
         self,
@@ -1070,10 +1070,10 @@ class TestBOJIntegrationScenarios(TestCase):
         ]
 
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.central_banks_meetings.get_central_bank_meeting_dates"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_central_bank_meeting_dates"
     )
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.stir_prices_ingestion.get_futures_prices"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_futures_prices"
     )
     def test_get_central_bank_probability_matrices_with_meeting_dates_override(
         self, mock_get_futures: MagicMock, mock_get_meetings: MagicMock

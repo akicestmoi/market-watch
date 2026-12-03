@@ -13,9 +13,6 @@ from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-import economic_overview.services.economic_data.indicators as economic_indicators
-import economic_overview.services.economic_data.ingest as economic_ingest
-import economic_overview.services.publication as publication
 from core.open_api.schema import (
     ApiTags,
     BadRequestOpenApiResponse,
@@ -59,10 +56,22 @@ from economic_overview.open_api.response_serializers import (
     LatestEconomicDataIngestionResponseSerializer,
     SpecificEconomicDataIngestionResponseSerializer,
 )
+from economic_overview.services.economic_data.indicators import (
+    delete_economic_data,
+    get_economic_data,
+    get_economic_indicators_by_names,
+    get_lock_key_for_economic_data_ingestion,
+    identify_not_existing_indicators,
+)
 from economic_overview.services.economic_data.ingest import (
     EconomicPublicationDayIngestResult,
     SpecificEconomicDataNotUpdatedItem,
+    ingest_economic_data,
+    ingest_economic_data_for_publication_day,
+    ingest_historical_economic_data,
+    ingest_specific_economic_data,
 )
+from economic_overview.services.publication import update_publication_schedules
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 ECONOMIC_DATA_JSON: str = "economic_overview/data_sources/economic_data.json"
@@ -76,10 +85,8 @@ class EconomicOverviewBaseView(BaseAPIView):
         if not indicator_names:
             return None
 
-        not_existing_indicators: list[str] = (
-            economic_indicators.identify_not_existing_indicators(
-                indicator_names=indicator_names
-            )
+        not_existing_indicators: list[str] = identify_not_existing_indicators(
+            indicator_names=indicator_names
         )
         if not_existing_indicators:
             raise NotFound(
@@ -251,19 +258,20 @@ class IngestLatestEconomicDataView(EconomicOverviewBaseView):
         """Ingest the latest value for all indicators."""
         update_schedule: bool = validated_data.get("update_schedule", True)
         indicators: QuerySet[EconomicIndicatorInformationModel] = (
-            economic_indicators.get_economic_indicators_by_names()
+            get_economic_indicators_by_names()
         )
 
         with acquire_redis_lock(
-            key=economic_indicators.get_lock_key_for_economic_data_ingestion(),
+            key=get_lock_key_for_economic_data_ingestion(),
             locked_detail="Economic data ingestion is already in progress.",
         ):
-            indicator_not_updated: list[str] = (
-                economic_ingest.ingest_latest_economic_data(indicators=indicators)
+            indicator_not_updated: list[str] = ingest_economic_data(
+                indicators=indicators,
+                use_frequency_lookback=False,
             )
             schedule_not_updated: list[str] = []
             if update_schedule:
-                schedule_not_updated = publication.update_publication_schedules(
+                schedule_not_updated = update_publication_schedules(
                     indicators=indicators
                 )
         return Response(
@@ -327,11 +335,11 @@ class IngestDayEconomicDataView(EconomicOverviewBaseView):
         publication_day: date = validated_data["date"]
         update_schedule: bool = validated_data.get("update_schedule", True)
         with acquire_redis_lock(
-            key=economic_indicators.get_lock_key_for_economic_data_ingestion(),
+            key=get_lock_key_for_economic_data_ingestion(),
             locked_detail="Economic data ingestion is already in progress.",
         ):
             ingest_result: EconomicPublicationDayIngestResult = (
-                economic_ingest.ingest_economic_data_for_publication_day(
+                ingest_economic_data_for_publication_day(
                     publication_day=publication_day,
                     update_schedule=update_schedule,
                 )
@@ -399,16 +407,14 @@ class IngestHistoricalEconomicDataView(EconomicOverviewBaseView):
         self._validate_indicators_exist(indicator_names=indicator_names)
 
         indicators: QuerySet[EconomicIndicatorInformationModel] = (
-            economic_indicators.get_economic_indicators_by_names(
-                indicator_names=indicator_names
-            )
+            get_economic_indicators_by_names(indicator_names=indicator_names)
         )
         with acquire_redis_lock(
-            key=economic_indicators.get_lock_key_for_economic_data_ingestion(),
+            key=get_lock_key_for_economic_data_ingestion(),
             locked_detail="Economic data ingestion is already in progress.",
         ):
             indicator_not_updated: list[SpecificEconomicDataNotUpdatedItem] = (
-                economic_ingest.ingest_historical_economic_data(
+                ingest_historical_economic_data(
                     indicators=indicators, start_date=start_date, end_date=end_date
                 )
             )
@@ -467,18 +473,14 @@ class IngestSpecificEconomicDataView(EconomicOverviewBaseView):
         self._validate_indicators_exist(indicator_names=indicator_names)
 
         indicators: QuerySet[EconomicIndicatorInformationModel] = (
-            economic_indicators.get_economic_indicators_by_names(
-                indicator_names=indicator_names
-            )
+            get_economic_indicators_by_names(indicator_names=indicator_names)
         )
         with acquire_redis_lock(
-            key=economic_indicators.get_lock_key_for_economic_data_ingestion(),
+            key=get_lock_key_for_economic_data_ingestion(),
             locked_detail="Economic data ingestion is already in progress.",
         ):
             indicator_not_updated: list[SpecificEconomicDataNotUpdatedItem] = (
-                economic_ingest.ingest_specific_economic_data(
-                    indicators=indicators, periods=periods
-                )
+                ingest_specific_economic_data(indicators=indicators, periods=periods)
             )
         return Response(
             data=get_serializer_payload(
@@ -528,10 +530,8 @@ class EconomicDataDetailedView(EconomicOverviewBaseView):
         if indicator_names:
             self._validate_indicators_exist(indicator_names=indicator_names)
 
-        economic_data_rows: QuerySet[EconomicDataModel] = (
-            economic_indicators.get_economic_data(
-                indicator_names=indicator_names, period=period
-            )
+        economic_data_rows: QuerySet[EconomicDataModel] = get_economic_data(
+            indicator_names=indicator_names, period=period
         )
         return Response(
             data=get_serializer_payload(
@@ -558,7 +558,7 @@ class EconomicDataDetailedView(EconomicOverviewBaseView):
         """Delete economic data by IDs."""
         ids: list[int] = validated_data.get("ids") or []
 
-        deleted_count: int = economic_indicators.delete_economic_data(ids=ids)
+        deleted_count: int = delete_economic_data(ids=ids)
         return Response(
             data=get_serializer_payload(
                 serializer=DeleteEconomicDataResponseSerializer(

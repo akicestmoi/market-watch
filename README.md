@@ -197,76 +197,69 @@ Django Web App ==> Celery Beat (Scheduler) ==> Redis (Broker) ==> Worker Process
 
 ### Daily glance (Flower)
 
-After the morning Beat window (around 08:00–08:40 Europe/Paris), open Tasks status (Management page button next to Database Information, or [http://localhost:5555/tasks](http://localhost:5555/tasks)) and check for **FAILURE**. Unexpected ingest errors are re-raised so Celery marks them failed; lock-held skips still return `skipped` as SUCCESS. Override the UI base URL with `FLOWER_URL` if needed (default `http://localhost:5555`).
+After the morning Beat window (around 08:00–08:30 Europe/Paris), open Tasks status (Management page button next to Database Information, or [http://localhost:5555/tasks](http://localhost:5555/tasks)) and check for **FAILURE**. Unexpected ingest errors are re-raised so Celery marks them failed; lock-held skips still return `skipped` as SUCCESS. Override the UI base URL with `FLOWER_URL` if needed (default `http://localhost:5555`).
 
 ### Scheduled Tasks Overview
 
-All scheduled tasks run in **Europe/Paris timezone**. Tasks are organized into two categories:
+All Beat crontab times are **Europe/Paris**. Morning and afternoon day-ingest entries fire every calendar day; Redis locks keep overlapping runs safe. Where noted, **T-1** / **T-2** use the Market Watch as-of calendar (`get_market_watch_ingest_as_of_date`). Source of truth: `CELERY_BEAT_SCHEDULE` in `core/settings.py`.
 
-#### **Data Ingestion Tasks** (Daily/Regular - Weekdays Only)
+#### Morning (08:00) — day ingest
 
-These tasks fetch and ingest data from external sources:
+- **Market prices** (T-1 + T-2) — `market_overview.tasks.scheduled_market_prices_ingestion`; on success queues market analysis for that price date
+- **STIR futures prices** (T-1 + T-2) — `central_banks_overview.tasks.scheduled_stir_prices_ingestion`
+- **Economic data + schedule** — due indicators only (newest period); `economic_overview.tasks.scheduled_economic_data_and_schedule_update`
+- **Bond auction calendar** — upcoming US / FR / JP announcements; `market_overview.tasks.scheduled_bond_auction_calendar_ingestion`
+- **Bond auction results** (T-1 + T-2, with lookback window) — `market_overview.tasks.scheduled_bond_auction_results_ingestion`
+- **Sector analysis** (T-1 + T-2) — SPX / CAC / Nikkei sector moves; `market_overview.tasks.scheduled_sector_analysis_ingestion`
+- **Earnings watchlist** (T-1 + T-2) — Yahoo update, weights, and T+1 roll; `market_overview.tasks.scheduled_earnings_watchlist_ingestion`
+- **CB meetings + STIR cleanup** — meeting dates and old futures cleanup; `central_banks_overview.tasks.scheduled_update_cb_info_and_stir_futures_prices_cleanup_after_meetings`
 
-1. **Market Data Ingestion** - Runs **3 times daily** (8:00 AM, 2:00 PM, 8:00 PM)
-   - Ingests asset prices: stocks, FX, crypto, commodities, government bond rates
-   - Task: `market_overview.tasks.scheduled_market_data_ingestion`
-   - On success, queues **Market Analysis Pipeline** for that price date (see [Market Analysis](#market-analysis))
+#### Afternoon (14:00) — redo as-of (T-1 only)
 
-2. **STIR Futures Prices Ingestion** - Runs **2 times daily** (8:00 AM, 8:40 PM)
-   - Ingests Short-Term Interest Rate futures prices (FedFunds, ESTR, TONA)
-   - Task: `central_banks_overview.tasks.scheduled_stir_prices_ingestion`
+Same day-ingest set as morning, without the T-2 catch-up entries: market prices, STIR, economic data + schedule, bond auction results, sector analysis, earnings watchlist.
 
-3. **Economic Data and Schedule Update** - Runs **daily** (8:00 AM)
-   - Ingests economic indicators and updates publication schedules
-   - Task: `economic_overview.tasks.scheduled_economic_data_and_schedule_update`
+#### Weekly (Monday 08:30)
 
-4. **Central Bank Meetings and STIR Futures Cleanup** - Runs **daily** (8:00 AM)
-   - Updates central bank meeting dates
-   - Cleans up old STIR futures prices (keeps last 7 days)
-   - Task: `central_banks_overview.tasks.scheduled_update_cb_info_and_stir_futures_prices_cleanup_after_meetings`
+- **Economic lookback reingest** — re-scrapes recent periods so revisions overwrite (monthly 6 / quarterly & annual 2); `economic_overview.tasks.scheduled_economic_data_lookback_reingest`
 
-#### **Maintenance Tasks** (Monthly - 1st of each month at 8:00 AM)
+#### Monthly (calendar day 1 at 08:30, including weekends)
 
-These tasks clean up old data and maintain database health:
-
-1. **Price Update Logs Cleanup**
-   - Deletes price update logs older than 1 month
-   - Task: `market_overview.tasks.scheduled_price_update_logs_cleanup`
-
-2. **STIR Futures Price Update Logs Cleanup**
-   - Deletes STIR futures price update logs older than 1 month
-   - Task: `central_banks_overview.tasks.scheduled_stir_futures_price_update_logs_cleanup`
-
-3. **Economic Data Update Logs Cleanup**
-   - Deletes economic data update logs older than 1 month
-   - Task: `economic_overview.tasks.scheduled_economic_data_update_logs_cleanup`
-
-4. **Holidays Ingestion**
-   - Ingests holidays for all supported countries (US, FR, DE, JP)
-   - Task: `market_overview.tasks.scheduled_holidays_ingestion`
+- **Calendar-less economic publication update** — `economic_overview.tasks.scheduled_economic_monthly_publication_update`
+- **Industry profitability ingest** — `economic_overview.tasks.scheduled_industry_profitability_ingest`
+- **Trade ranking ingest** — `economic_overview.tasks.scheduled_trade_ranking_ingest`
+- **Price update logs cleanup** — `market_overview.tasks.scheduled_price_update_logs_cleanup`
+- **STIR price update logs cleanup** — `central_banks_overview.tasks.scheduled_stir_futures_price_update_logs_cleanup`
+- **Economic data update logs cleanup** — `economic_overview.tasks.scheduled_economic_data_update_logs_cleanup`
+- **Holidays ingestion** — `market_overview.tasks.scheduled_holidays_ingestion`
 
 ### Task Schedule Summary
 
-| Task | Frequency | Schedule | Time |
-|------|-----------|----------|------|
-| Market Data Ingestion | 3x daily | Weekdays | 8:00, 14:00, 20:00 |
-| STIR Prices Ingestion | 2x daily | Weekdays | 8:00, 20:40 |
-| Economic Data Update | Daily | Weekdays | 8:00 |
-| CB Meetings & Cleanup | Daily | Weekdays | 8:00 |
-| Logs Cleanup (All) | Monthly | 1st of month | 8:00 |
-| Holidays Ingestion | Monthly | 1st of month | 8:00 |
+| Task | As-of | Schedule | Time (Paris) |
+|------|-------|----------|--------------|
+| Market prices | T-1 + T-2 morning; T-1 afternoon | Daily | 08:00, 14:00 |
+| STIR futures prices | T-1 + T-2 morning; T-1 afternoon | Daily | 08:00, 14:00 |
+| Economic data + schedule | due day (newest only) | Daily | 08:00, 14:00 |
+| Bond auction calendar | — | Daily | 08:00 |
+| Bond auction results | T-1 + T-2 morning; T-1 afternoon | Daily | 08:00, 14:00 |
+| Sector analysis | T-1 + T-2 morning; T-1 afternoon | Daily | 08:00, 14:00 |
+| Earnings watchlist | T-1 + T-2 morning; T-1 afternoon | Daily | 08:00, 14:00 |
+| CB meetings + STIR cleanup | — | Daily | 08:00 |
+| Economic lookback reingest | frequency window | Mondays | 08:30 |
+| Monthly publication / profitability / trade ranking | — | 1st of month | 08:30 |
+| Logs cleanup (prices, STIR, economics) | — | 1st of month | 08:30 |
+| Holidays ingestion | — | 1st of month | 08:30 |
 
 ### Manually Triggering Tasks
 
-You can manually trigger any scheduled task using either the Makefile command or the Django management command:
+You can manually trigger scheduled tasks with the Makefile or the Django management command (`core/management/commands/trigger_task.py`). Default kwargs apply (e.g. `two_bdays_ago=False`); pass kwargs from the Django shell or Celery CLI when you need T-2.
 
 **Using Makefile (Recommended for Docker):**
 ```bash
 # Run task synchronously (direct function call)
-make trigger-task TASK=scheduled_market_data_ingestion
+make trigger-task TASK=scheduled_market_prices_ingestion
 
 # Run task asynchronously via Celery
-make trigger-task TASK=scheduled_market_data_ingestion ASYNC=1
+make trigger-task TASK=scheduled_market_prices_ingestion ASYNC=1
 ```
 
 **Using Django Management Command:**
@@ -278,23 +271,32 @@ python manage.py trigger_task <task_name>
 python manage.py trigger_task <task_name> --async
 ```
 
-**Available task names:**
-- `scheduled_market_data_ingestion`
-- `scheduled_analysis_pipeline` (requires `reporting_date=YYYY-MM-DD`; see Market Analysis)
+**Available task names** (`trigger_task` map):
+- `scheduled_market_prices_ingestion`
+- `scheduled_sector_analysis_ingestion`
 - `scheduled_stir_prices_ingestion`
+- `scheduled_earnings_watchlist_ingestion`
+- `scheduled_bond_auction_calendar_ingestion`
+- `scheduled_bond_auction_results_ingestion`
 - `scheduled_economic_data_and_schedule_update`
+- `scheduled_economic_data_lookback_reingest`
+- `scheduled_economic_monthly_publication_update`
+- `scheduled_industry_profitability_ingest`
+- `scheduled_trade_ranking_ingest`
 - `scheduled_update_cb_info_and_stir_futures_prices_cleanup_after_meetings`
 - `scheduled_price_update_logs_cleanup`
 - `scheduled_stir_futures_price_update_logs_cleanup`
 - `scheduled_economic_data_update_logs_cleanup`
 - `scheduled_holidays_ingestion`
 
+Market analysis is queued after a successful prices ingest, or run directly with a required `reporting_date` (see [Market Analysis](#market-analysis)): `market_analysis.tasks.scheduled_analysis_pipeline`.
+
 **Examples:**
 
 Using Makefile:
 ```bash
-# Trigger market data ingestion synchronously
-make trigger-task TASK=scheduled_market_data_ingestion
+# Trigger market prices ingestion synchronously
+make trigger-task TASK=scheduled_market_prices_ingestion
 
 # Trigger holidays ingestion asynchronously
 make trigger-task TASK=scheduled_holidays_ingestion ASYNC=1
@@ -305,8 +307,8 @@ make trigger-task TASK=scheduled_economic_data_and_schedule_update
 
 Using Django management command:
 ```bash
-# Trigger market data ingestion synchronously
-python manage.py trigger_task scheduled_market_data_ingestion
+# Trigger market prices ingestion synchronously
+python manage.py trigger_task scheduled_market_prices_ingestion
 
 # Trigger holidays ingestion asynchronously
 python manage.py trigger_task scheduled_holidays_ingestion --async
@@ -314,17 +316,16 @@ python manage.py trigger_task scheduled_holidays_ingestion --async
 
 **Alternative methods:**
 
-1. **Django Shell:**
+1. **Django shell:**
    ```python
-   python manage.py shell
-   >>> from market_overview.tasks import scheduled_market_data_ingestion
-   >>> scheduled_market_data_ingestion.delay()  # Async
-   >>> scheduled_market_data_ingestion()  # Sync
+   >>> from market_overview.tasks import scheduled_market_prices_ingestion
+   >>> scheduled_market_prices_ingestion.delay()  # Async (T-1)
+   >>> scheduled_market_prices_ingestion(two_bdays_ago=True)  # Sync T-2
    ```
 
 2. **Celery CLI (if Celery worker is running):**
    ```bash
-   celery -A core call market_overview.tasks.scheduled_market_data_ingestion
+   celery -A core call market_overview.tasks.scheduled_market_prices_ingestion
    ```
 
 ## Applications
@@ -359,8 +360,9 @@ Owns Django settings, Celery app bootstrap, Redis locks, abstract base models, O
 
 **Purpose:** operator orchestration across domain apps — not market/econ/CB facts themselves.
 
-- **Services:** `ingest` — same-day and historical calendar-day bundles (prices, STIR, sector, earnings, bond auctions, economics); `db_backup` — Postgres dump / restore used by Make targets.
-- **HTTP (`/management/`):** `ingest`, `ingest-historical`.
+- **Services:** `ingest` — same-day and historical calendar-day bundles (prices, STIR, sector, earnings, bond auctions with results lookback, economics); `db_backup` — Postgres dump / restore used by Make targets.
+- **HTTP (`/management/`):** `ingest` (sync; then queues market analysis for the same requested date), `ingest-historical` (queues Celery, returns `202` + `task_id`).
+- **Delayed:** `management/delayed.py` — `ingest_market_watch_historical_task` runs the multi-day bundle off the HTTP worker and queues market analysis for each day in the window.
 - **Commands:** `management/commands/` — `db_export`, `db_import` (`make db-export` / `make db-import`).
 - **UI:** management console page / templates / JS stay in `data_visualization` and call these APIs.
 
@@ -375,7 +377,7 @@ Catalogs equities, rates, FX, crypto, and commodities; ingests daily prices from
 - **Data sources:** `data_sources/market_data.json` (seed assets), `data_sources/single_names.json`.
 - **Bond auctions:** US / FR / JP calendars and results (`BondAuctionModel`); country conventions in [`docs/BOND_AUCTION_CONVENTIONS.md`](docs/BOND_AUCTION_CONVENTIONS.md).
 - **HTTP (`/markets/`):** `asset/*` (generate base data, names, details); `prices/*` (ingest, batch ingest, list, missing prices, bulk/CSV update, logs, mark-as-holiday); `holidays/*`; `bond-auctions` (+ ingest).
-- **Tasks:** `scheduled_market_data_ingestion` (then queues market analysis); `scheduled_price_update_logs_cleanup`; `scheduled_holidays_ingestion`.
+- **Tasks:** `scheduled_market_prices_ingestion` (T-1/T-2; then queues market analysis); `scheduled_sector_analysis_ingestion`; `scheduled_earnings_watchlist_ingestion`; `scheduled_bond_auction_calendar_ingestion`; `scheduled_bond_auction_results_ingestion`; `scheduled_price_update_logs_cleanup`; `scheduled_holidays_ingestion`.
 - **Relations:** Feeds visualization recaps/charts; rate scrapers reused by central banks; successful ingestion triggers `market_analysis`.
 
 ### Economic Overview (`economic_overview`)
@@ -388,7 +390,7 @@ Maintains the economic calendar and value history used by the economic recap/cha
 - **Services:** `economic_data` — query/transform and scrape/ingest series; `publication_update` — schedules and monthly calendar-less refresh; `industry_profitability` / `trade_ranking` — charts ingest.
 - **Data sources:** `data_sources/economic_data.json` (seed indicators); series catalog and methodology notes in `docs/ECONOMIC_INDICATORS.md`.
 - **HTTP (`/economics/`):** `indicator/generate-base-information`, `indicator/ingest` (latest), `indicator/ingest-historical`, `indicator/ingest-specific`, `indicator` (detail); `schedule/update`.
-- **Tasks:** `scheduled_economic_data_and_schedule_update`; `scheduled_economic_data_update_logs_cleanup`.
+- **Tasks:** `scheduled_economic_data_and_schedule_update`; `scheduled_economic_data_lookback_reingest` (Mondays); `scheduled_economic_monthly_publication_update`; `scheduled_industry_profitability_ingest`; `scheduled_trade_ranking_ingest`; `scheduled_economic_data_update_logs_cleanup`.
 - **Relations:** Consumed by `data_visualization` economic recap/charts; location concepts align with market holidays / CB calendar in the economic-events UI.
 
 ### Central Banks Overview (`central_banks_overview`)
@@ -402,7 +404,7 @@ Stores meeting dates, CB data series, and STIR futures prices, then derives meet
 - **Services:** `central_banks_data` — ingest/query CB series; `central_banks_meetings` — meeting dispatch map, ingest/query; `stir_prices_ingestion` — futures dispatch map, ingest/query, bulk/CSV; `probability_inference/` — probability matrices from STIR (Fed vs 3M futures methodologies).
 - **Data sources:** `data_sources/central_banks_data.json`; Fed/ECB/BoJ sites; Yahoo; TFX; ESTR PDF; some rate scrapers shared with market overview.
 - **HTTP (`/central-banks/`):** `data`, `data/ingest`; `meeting-dates`, `meeting-dates/ingest`; `stir-futures` (+ ingest, ESTR PDF, bulk/CSV); `probability-matrix`.
-- **Tasks:** `scheduled_stir_prices_ingestion`; `scheduled_stir_futures_price_update_logs_cleanup`; `scheduled_update_cb_info_and_stir_futures_prices_cleanup_after_meetings`.
+- **Tasks:** `scheduled_stir_prices_ingestion` (T-1/T-2); `scheduled_stir_futures_price_update_logs_cleanup`; `scheduled_update_cb_info_and_stir_futures_prices_cleanup_after_meetings`.
 - **Relations:** Depends on `market_overview` for locations / some scrapes; powers CB recap and economic events in visualization.
 
 ### Data Visualization (`data_visualization`)

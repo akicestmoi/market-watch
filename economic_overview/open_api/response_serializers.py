@@ -6,8 +6,23 @@ from rest_framework.fields import CharField, IntegerField
 from core.open_api.serializers import APIModelSerializer, APISerializer
 from economic_overview.models.economic_indicators import (
     EconomicDataModel,
+    EconomicDataUpdateLogModel,
     EconomicIndicatorInformationModel,
 )
+
+
+class EconomicDataUpdateLogResponseSerializer(APIModelSerializer):
+    """Economic Data Update Log Response Serializer."""
+
+    # djangorestframework-stubs: nested Meta options are invariant vs Serializer.Meta; no alternate stub pattern found.
+    class Meta:  # pyright: ignore[reportIncompatibleVariableOverride]
+        """Economic data update log response serializer metadata."""
+
+        model: type[EconomicDataUpdateLogModel] = EconomicDataUpdateLogModel
+        fields: list[str] = [
+            "economic_data_id",
+            "logs",
+        ]
 
 
 class UpdatePublicationScheduleResponseSerializer(APISerializer):

@@ -5,9 +5,9 @@ from collections import defaultdict
 from datetime import date, timedelta
 from typing import Literal, NamedTuple, Protocol, TypedDict
 
-import core.services.orm as core_services
 from core.services.calendar import get_market_watch_as_of_date
 from core.services.concurrency import get_scraper_max_workers, map_concurrently
+from core.services.orm import upsert_with_logs
 from market_overview.models.common import LocationChoices
 from market_overview.models.market_prices import (
     AssetModel,
@@ -16,7 +16,7 @@ from market_overview.models.market_prices import (
     PriceUpdateLogModel,
     SpecialComment,
 )
-from market_overview.services import holidays
+from market_overview.services.holidays import is_holiday_at_location
 from market_overview.services.scrapers.bb_jgb import get_jgb_yield_from_bb
 from market_overview.services.scrapers.boj_mutan import get_mutan_rate_from_boj
 from market_overview.services.scrapers.bundesbank import get_bund_yield_from_bundesbank
@@ -71,7 +71,7 @@ class MarketData(TypedDict):
 
 def _is_holiday_at_location(target_date: date, location: LocationChoices) -> bool:
     """Check if target date is a holiday at a given location."""
-    return holidays.is_holiday_at_location(target_date=target_date, location=location)
+    return is_holiday_at_location(target_date=target_date, location=location)
 
 
 def _get_market_data(
@@ -177,7 +177,7 @@ def ingest_market_data(
                 asset_not_updated_holiday.append(data)
             else:
                 asset_not_updated.append(data)
-        core_services.upsert_with_logs(
+        upsert_with_logs(
             model=MarketPriceModel,
             log_model=PriceUpdateLogModel,
             lookup_kwargs={"date": data["date"], "asset": data["asset"]},

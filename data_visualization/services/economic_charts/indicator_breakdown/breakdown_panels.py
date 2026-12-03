@@ -8,15 +8,7 @@ from data_visualization.services.config import (
     ChartPeriodWindow,
     CompositionPanelConfig,
 )
-from data_visualization.services.economic_charts.line_charts.series_window_alignment import (
-    get_time_series_by_indicator_id,
-)
-from economic_overview.models.common import EconomicDataLocationChoices
-from economic_overview.models.economic_indicators import (
-    EconomicIndicatorInformationModel,
-)
-
-from .composition_config import (
+from data_visualization.services.economic_charts.indicator_breakdown.composition_config import (
     CompositionChartPanel,
     CompositionLocationData,
     CompositionLocationOption,
@@ -31,12 +23,19 @@ from .composition_config import (
     list_composition_periods_newest_first,
     list_default_composition_series_labels,
 )
-from .trend_and_pie_charts import (
+from data_visualization.services.economic_charts.indicator_breakdown.trend_and_pie_charts import (
     PiePayloadsByGranularity,
     build_line_data_by_mode,
     build_pie_payloads_by_granularity,
     get_breakdown_mode_axis_label,
     get_default_pie_granularity,
+)
+from data_visualization.services.economic_charts.line_charts.series_window_alignment import (
+    get_time_series_by_indicator_id,
+)
+from economic_overview.models.common import EconomicDataLocationChoices
+from economic_overview.models.economic_indicators import (
+    EconomicIndicatorInformationModel,
 )
 
 

@@ -5,23 +5,25 @@ from datetime import date, datetime
 from enum import StrEnum
 from typing import NamedTuple, NotRequired, TypedDict
 
-from core.services.calendar import get_market_watch_as_of_date
+from core.services.calendar import (
+    convert_to_display_timezone,
+    get_market_watch_as_of_date,
+)
 from core.services.concurrency import map_concurrently
 from data_visualization.services.cache import bump_sector_analysis_page_cache
 from market_overview.models.common import EquityIndexChoices
 from market_overview.models.earnings import EarningsWatchlistModel
 from market_overview.services.cache import bump_earnings_watchlist_companies_cache
+from market_overview.services.earnings_watchlist.watchlist_companies_listings import (
+    EarningsWatchlistCatalogEntry,
+    list_earnings_watchlist_catalog_entries,
+)
 from market_overview.services.scrapers.yahoo import (
     YahooEarningsInformation,
     YahooEarningsSnapshot,
     get_yahoo_finance_earnings_snapshot,
 )
 from market_overview.services.sector_analysis import WEIGHT_SCRAP_MAP
-
-from .watchlist_companies_listings import (
-    EarningsWatchlistCatalogEntry,
-    list_earnings_watchlist_catalog_entries,
-)
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 # Usage of tuple: ordered stems for current_/previous_ reported-result fields.
@@ -256,10 +258,17 @@ def _should_roll_on_as_of(
     upcoming: YahooEarningsInformation | None,
     as_of: date,
 ) -> bool:
-    """Return whether 'as_of' is the Market Watch T+1 morning for the upcoming call."""
+    """Return whether 'as_of' is the Market Watch T+1 morning for the upcoming call.
+
+    Compares Paris display calendar date (not UTC '.date()') so US after-hours
+    calls that cross the UTC midnight boundary still roll on the intended local day.
+    """
     if upcoming is None or upcoming.announcement_datetime is None:
         return False
-    return upcoming.announcement_datetime.date() == as_of
+    return (
+        convert_to_display_timezone(value=upcoming.announcement_datetime).date()
+        == as_of
+    )
 
 
 def _get_upcoming_current_and_previous_for_ingest(

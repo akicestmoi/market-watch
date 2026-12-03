@@ -68,10 +68,10 @@ class TestFRBIntegrationScenarios(TestCase):
         )
 
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.central_banks_meetings.get_central_bank_meeting_dates"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_central_bank_meeting_dates"
     )
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.stir_prices_ingestion.get_futures_prices"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_futures_prices"
     )
     def test_single_meeting_rate_cut(
         self, mock_get_futures: MagicMock, mock_get_meetings: MagicMock
@@ -149,10 +149,10 @@ class TestFRBIntegrationScenarios(TestCase):
         ]
 
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.central_banks_meetings.get_central_bank_meeting_dates"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_central_bank_meeting_dates"
     )
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.stir_prices_ingestion.get_futures_prices"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_futures_prices"
     )
     def test_two_meetings_consecutive_rate_cuts(
         self, mock_get_futures: MagicMock, mock_get_meetings: MagicMock
@@ -255,10 +255,10 @@ class TestFRBIntegrationScenarios(TestCase):
         ]
 
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.central_banks_meetings.get_central_bank_meeting_dates"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_central_bank_meeting_dates"
     )
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.stir_prices_ingestion.get_futures_prices"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_futures_prices"
     )
     def test_three_meetings_mixed_rate_path(
         self, mock_get_futures: MagicMock, mock_get_meetings: MagicMock
@@ -392,10 +392,10 @@ class TestFRBIntegrationScenarios(TestCase):
         ]
 
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.central_banks_meetings.get_central_bank_meeting_dates"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_central_bank_meeting_dates"
     )
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.stir_prices_ingestion.get_futures_prices"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_futures_prices"
     )
     def test_no_meetings_raises_error(
         self, mock_get_futures: MagicMock, mock_get_meetings: MagicMock
@@ -436,10 +436,10 @@ class TestFRBIntegrationScenarios(TestCase):
         assert "No meeting dates found for FRB" in str(exc_info.value)
 
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.central_banks_meetings.get_central_bank_meeting_dates"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_central_bank_meeting_dates"
     )
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.stir_prices_ingestion.get_futures_prices"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_futures_prices"
     )
     def test_meeting_with_intervening_contract(
         self, mock_get_futures: MagicMock, mock_get_meetings: MagicMock

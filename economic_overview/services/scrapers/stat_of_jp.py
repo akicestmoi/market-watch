@@ -41,6 +41,9 @@ from economic_overview.services.config.japan_economics import (
     StatOfJpSeriesConfig,
     StatOfJpSeriesParams,
 )
+from economic_overview.services.config.publication_schedules import (
+    PUBLICATION_REVISION_MARKERS,
+)
 from economic_overview.services.scrapers.common import (
     ScrapingResult,
     calculate_equal_group_gini,
@@ -643,6 +646,14 @@ def _list_estat_release_calendar_events() -> list[tuple[datetime, str]]:
     return events
 
 
+def _does_estat_title_include_revision_marker(title: str) -> bool:
+    """Return True when an e-Stat calendar title looks like a revised print."""
+    title_lower: str = title.casefold()
+    return any(
+        marker.casefold() in title_lower for marker in PUBLICATION_REVISION_MARKERS
+    )
+
+
 def _get_publication_dates_from_estat_title_keywords(
     title_keywords: list[str],
     *,
@@ -652,11 +663,14 @@ def _get_publication_dates_from_estat_title_keywords(
     """Return upcoming UTC datetimes for e-Stat titles matching keywords.
 
     Stamped hour/minute from the detail URL are Japan local wall times.
+    When prefer keywords are set, preferred titles are kept and revision-marked
+    titles (e.g. 改訂) are unioned back in so both release days stay scheduled.
     """
     preferred: list[str] = prefer_keywords or []
     excluded: list[str] = exclude_keywords or []
     matched: list[datetime] = []
     preferred_matched: list[datetime] = []
+    revision_matched: list[datetime] = []
     for release_local, title in _list_estat_release_calendar_events():
         if not any(keyword in title for keyword in title_keywords):
             continue
@@ -672,11 +686,15 @@ def _get_publication_dates_from_estat_title_keywords(
         )
         if preferred and any(keyword in title for keyword in preferred):
             preferred_matched.append(utc_datetime)
+        elif _does_estat_title_include_revision_marker(title=title):
+            revision_matched.append(utc_datetime)
         else:
             matched.append(utc_datetime)
-    upcoming_source: list[datetime] = (
-        preferred_matched if preferred_matched else matched
-    )
+    upcoming_source: list[datetime]
+    if preferred_matched:
+        upcoming_source = preferred_matched + revision_matched
+    else:
+        upcoming_source = matched + revision_matched
     upcoming_source = sorted(set(upcoming_source))
     return filter_upcoming_publication_dates(publication_datetimes=upcoming_source)
 

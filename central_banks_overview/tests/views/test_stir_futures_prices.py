@@ -75,10 +75,10 @@ class TestStirFuturesViews(APITestCase):
         )
 
     @patch(
-        "central_banks_overview.services.stir_prices_ingestion.extract_all_stir_futures_prices"
+        "central_banks_overview.views.stir_futures_prices.extract_all_stir_futures_prices"
     )
     @patch(
-        "central_banks_overview.services.stir_prices_ingestion.ingest_stir_futures_prices"
+        "central_banks_overview.views.stir_futures_prices.ingest_stir_futures_prices"
     )
     def test_ingest_stir_futures_prices_success(
         self, mock_ingest: MagicMock, mock_extract: MagicMock
@@ -130,10 +130,10 @@ class TestStirFuturesViews(APITestCase):
         mock_ingest.assert_called_once()
 
     @patch(
-        "central_banks_overview.services.stir_prices_ingestion.extract_all_stir_futures_prices"
+        "central_banks_overview.views.stir_futures_prices.extract_all_stir_futures_prices"
     )
     @patch(
-        "central_banks_overview.services.stir_prices_ingestion.ingest_stir_futures_prices"
+        "central_banks_overview.views.stir_futures_prices.ingest_stir_futures_prices"
     )
     def test_ingest_stir_futures_prices_empty_result(
         self, mock_ingest: MagicMock, mock_extract: MagicMock
@@ -181,7 +181,7 @@ class TestStirFuturesViews(APITestCase):
         "central_banks_overview.views.stir_futures_prices.extract_estr_prices_from_pdf"
     )
     @patch(
-        "central_banks_overview.services.stir_prices_ingestion.ingest_stir_futures_prices"
+        "central_banks_overview.views.stir_futures_prices.ingest_stir_futures_prices"
     )
     def test_ingest_estr_prices_via_pdf_success(
         self, mock_ingest: MagicMock, mock_extract: MagicMock

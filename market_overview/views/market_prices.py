@@ -8,8 +8,6 @@ from django.core.files.uploadedfile import UploadedFile
 from rest_framework import status
 from rest_framework.response import Response
 
-import market_overview.services.market_data as market_data
-import market_overview.services.price_ingestion as price_ingestion
 from core.open_api.schema import (
     ApiTags,
     BadRequestOpenApiResponse,
@@ -47,12 +45,22 @@ from market_overview.services.market_data import (
     BulkUpdateAssetsPricesItem,
     MarkAsHolidayItem,
     MarkAsHolidayResult,
+    bulk_update_assets_prices,
+    bulk_update_assets_prices_from_csv,
+    delete_market_prices,
+    get_all_asset_prices_for_date,
+    get_assets_without_prices,
+    mark_prices_as_holiday,
 )
 from market_overview.services.price_ingestion import (
     BatchPriceIngestionItem,
     BatchPriceIngestionResult,
     IngestionNotUpdatedResult,
     MarketData,
+    batch_ingest_specific_asset_market_prices,
+    get_lock_key_for_market_price_ingestion,
+    get_market_data,
+    ingest_market_data,
 )
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -88,17 +96,13 @@ class IngestMarketPricesView(BaseAPIView):
 
         logger.info(msg=f"Ingesting market data for date: {price_date}")
         with acquire_redis_lock(
-            key=price_ingestion.get_lock_key_for_market_price_ingestion(
-                price_date=price_date
-            ),
+            key=get_lock_key_for_market_price_ingestion(price_date=price_date),
             locked_detail="Market price ingestion is already in progress for "
             f"{price_date.isoformat()}.",
         ):
-            prices_to_ingest: list[MarketData] = price_ingestion.get_market_data(
-                target_date=price_date
-            )
-            ingestion_result: IngestionNotUpdatedResult = (
-                price_ingestion.ingest_market_data(market_data=prices_to_ingest)
+            prices_to_ingest: list[MarketData] = get_market_data(target_date=price_date)
+            ingestion_result: IngestionNotUpdatedResult = ingest_market_data(
+                market_data=prices_to_ingest
             )
         return Response(
             data=get_serializer_payload(
@@ -157,7 +161,7 @@ class BatchIngestMarketPricesView(BaseAPIView):
         ]
 
         results: list[BatchPriceIngestionResult] = (
-            price_ingestion.batch_ingest_specific_asset_market_prices(
+            batch_ingest_specific_asset_market_prices(
                 batch_ingestion_items=batch_ingestion_items
             )
         )
@@ -235,7 +239,7 @@ class GetMarketPriceView(BaseAPIView):
         """Delete market prices by IDs."""
         ids: list[int] = validated_data.get("ids") or []
 
-        deleted_count: int = market_data.delete_market_prices(ids=ids)
+        deleted_count: int = delete_market_prices(ids=ids)
         return Response(
             data=get_serializer_payload(
                 serializer=DeleteMarketPricesResponseSerializer(
@@ -270,8 +274,8 @@ class ListMarketPricesView(BaseAPIView):
         """List all market prices for a specific date."""
         price_date: date = validated_data["date"]
 
-        market_prices: list[MarketPriceModel] = (
-            market_data.get_all_asset_prices_for_date(price_date=price_date)
+        market_prices: list[MarketPriceModel] = get_all_asset_prices_for_date(
+            price_date=price_date
         )
         return Response(
             data=get_serializer_payload(
@@ -313,12 +317,10 @@ class GetAssetsWithoutPricesView(BaseAPIView):
         start_date: date | None = validated_data.get("start_date")
         end_date: date | None = validated_data.get("end_date")
         include_holidays: bool = validated_data.get("include_holidays", False)
-        assets_without_prices: list[AssetWithoutPrice] = (
-            market_data.get_assets_without_prices(
-                start_date=start_date,
-                end_date=end_date,
-                include_holidays=include_holidays,
-            )
+        assets_without_prices: list[AssetWithoutPrice] = get_assets_without_prices(
+            start_date=start_date,
+            end_date=end_date,
+            include_holidays=include_holidays,
         )
         return Response(
             data=get_serializer_payload(
@@ -370,7 +372,7 @@ class BulkUpdateAssetsPricesView(BaseAPIView):
             for item in validated_data
         ]
 
-        updated_prices: list[MarketPriceModel] = market_data.bulk_update_assets_prices(
+        updated_prices: list[MarketPriceModel] = bulk_update_assets_prices(
             updates=updates
         )
         return Response(
@@ -409,8 +411,8 @@ class CsvBulkUpdateAssetsPricesView(BaseAPIView):
         """Bulk update assets prices from a CSV file."""
         uploaded_file: UploadedFile[bytes] = validated_data["csv_file"]
         csv_file_bytes: bytes = uploaded_file.read()
-        updated_prices: list[MarketPriceModel] = (
-            market_data.bulk_update_assets_prices_from_csv(csv_file=csv_file_bytes)
+        updated_prices: list[MarketPriceModel] = bulk_update_assets_prices_from_csv(
+            csv_file=csv_file_bytes
         )
         return Response(
             data=get_serializer_payload(
@@ -450,9 +452,7 @@ class MarkAsHolidayView(BaseAPIView):
             for item in validated_data
         ]
 
-        holiday_mark_result: MarkAsHolidayResult = market_data.mark_prices_as_holiday(
-            items=items
-        )
+        holiday_mark_result: MarkAsHolidayResult = mark_prices_as_holiday(items=items)
 
         return Response(
             data=get_serializer_payload(

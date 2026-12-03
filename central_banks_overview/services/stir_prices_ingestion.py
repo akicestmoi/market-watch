@@ -11,7 +11,6 @@ import pandas as pd
 from django.db.models.query import QuerySet
 from django.utils import timezone
 
-import core.services.orm as core_services
 from central_banks_overview.models import (
     CentralBankChoices,
     StirFuturesModel,
@@ -26,6 +25,7 @@ from central_banks_overview.services.scrapers.fedfunds_futures import (
 from central_banks_overview.services.scrapers.tfx_mutan_futures import (
     get_mutan_futures_prices,
 )
+from core.services.orm import update_with_logs
 
 logger: Logger = logging.getLogger(name=__name__)
 
@@ -256,7 +256,7 @@ def bulk_update_futures_prices(
             "comment": update["logs"],
         }
         updated_futures.append(
-            core_services.update_with_logs(
+            update_with_logs(
                 model_to_update=future,
                 log_model=StirFuturesPriceUpdateLogModel,
                 updates=updates_payload,

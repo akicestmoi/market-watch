@@ -7,7 +7,6 @@ from django.db.models import QuerySet
 from rest_framework import status
 from rest_framework.response import Response
 
-import central_banks_overview.services.central_banks_data as central_banks_data
 from central_banks_overview.models import CentralBankChoices, CentralBankDataModel
 from central_banks_overview.open_api.request_serializers import (
     CentralBankDataIngestionSerializer,
@@ -19,7 +18,14 @@ from central_banks_overview.open_api.response_serializers import (
     CentralBankDataResponseSerializer,
     DeleteCentralBankDataResponseSerializer,
 )
-from central_banks_overview.services.central_banks_data import CentralBankDataDate
+from central_banks_overview.services.central_banks_data import (
+    CentralBankDataDate,
+    CentralBankDataIngestionResponseItem,
+    delete_central_bank_data,
+    get_central_bank_data,
+    get_lock_key_for_cb_data_ingestion,
+    ingest_requested_central_bank_data,
+)
 from core.open_api.schema import (
     ApiTags,
     BadRequestOpenApiResponse,
@@ -72,7 +78,7 @@ class CentralBankDataIngestionView(BaseAPIView):
             for item in validated_data
         ]
         lock_keys: list[str] = [
-            central_banks_data.get_lock_key_for_cb_data_ingestion(
+            get_lock_key_for_cb_data_ingestion(
                 central_bank=item["central_bank"], price_date=item["date"]
             )
             for item in dates_to_ingest_by_central_bank
@@ -81,10 +87,10 @@ class CentralBankDataIngestionView(BaseAPIView):
             keys=lock_keys,
             locked_detail="Central bank data ingestion is already in progress.",
         ):
-            central_bank_data_updated: list[
-                central_banks_data.CentralBankDataIngestionResponseItem
-            ] = central_banks_data.ingest_requested_central_bank_data(
-                dates_to_ingest_by_central_bank=dates_to_ingest_by_central_bank
+            central_bank_data_updated: list[CentralBankDataIngestionResponseItem] = (
+                ingest_requested_central_bank_data(
+                    dates_to_ingest_by_central_bank=dates_to_ingest_by_central_bank
+                )
             )
         return Response(
             data=get_serializer_payload(
@@ -139,12 +145,10 @@ class ListCentralBankDataView(BaseAPIView):
             validated_data.get("central_banks") or []
         )
 
-        central_bank_data: QuerySet[CentralBankDataModel] = (
-            central_banks_data.get_central_bank_data(
-                target_date=target_date,
-                central_banks=central_banks,
-                last_value=last_value,
-            )
+        central_bank_data: QuerySet[CentralBankDataModel] = get_central_bank_data(
+            target_date=target_date,
+            central_banks=central_banks,
+            last_value=last_value,
         )
         return Response(
             data=get_serializer_payload(
@@ -171,7 +175,7 @@ class ListCentralBankDataView(BaseAPIView):
         """Delete Central Bank Data by IDs."""
         ids: list[int] = validated_data.get("ids") or []
 
-        deleted_count: int = central_banks_data.delete_central_bank_data(ids=ids)
+        deleted_count: int = delete_central_bank_data(ids=ids)
         return Response(
             data=get_serializer_payload(
                 serializer=DeleteCentralBankDataResponseSerializer(

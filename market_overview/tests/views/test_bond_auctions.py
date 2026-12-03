@@ -33,9 +33,7 @@ class TestBondAuctionViews(APITestCase):
 
     @patch(target="market_overview.views.bond_auctions.try_acquire_redis_lock")
     @patch(target="market_overview.views.bond_auctions.release_redis_lock")
-    @patch(
-        target="market_overview.views.bond_auctions.bond_auctions.ingest_bond_auctions"
-    )
+    @patch(target="market_overview.views.bond_auctions.ingest_bond_auctions")
     def test_ingest_bond_auctions(
         self,
         mock_ingest: MagicMock,
@@ -93,9 +91,7 @@ class TestBondAuctionViews(APITestCase):
 
     @patch(target="market_overview.views.bond_auctions.try_acquire_redis_lock")
     @patch(target="market_overview.views.bond_auctions.release_redis_lock")
-    @patch(
-        target="market_overview.views.bond_auctions.bond_auctions.ingest_bond_auctions"
-    )
+    @patch(target="market_overview.views.bond_auctions.ingest_bond_auctions")
     def test_ingest_historical_bond_auctions(
         self,
         mock_ingest: MagicMock,

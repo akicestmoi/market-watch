@@ -8,7 +8,6 @@ import pytest
 from django.test import TestCase
 from freezegun import freeze_time
 
-import economic_overview.tasks as tasks
 from core.testing import MockResponse, parse_query_for_testing, read_file_content
 from economic_overview.models.common import (
     EconomicDataLocationChoices,
@@ -33,6 +32,10 @@ from economic_overview.services.scrapers.insee import (
 )
 from economic_overview.tasks import (
     _CeleryTaskResult,
+    scheduled_economic_data_and_schedule_update,
+    scheduled_economic_data_lookback_reingest,
+    scheduled_economic_data_update_logs_cleanup,
+    scheduled_industry_profitability_ingest,
 )
 
 LOCK_ACQUIRED = sentinel.LOCK_ACQUIRED
@@ -96,6 +99,60 @@ class TestScheduledEconomicDataAndScheduleUpdate(TestCase):
         _get_insee_publication_schedule.cache_clear()
         get_publication_dates_from_insee.cache_clear()
 
+    def _expected_latest_economic_data(self) -> list[dict[str, object]]:
+        """Return the newest INSEE fixture period upserted by due-day ingest."""
+        # Usage of dict: parse_query_for_testing ORM dump shape for EconomicDataModel.
+        return [
+            {
+                "indicator_id": self.indicator.pk,
+                "period": date(year=2025, month=11, day=1),
+                "data_value": 97.6,
+                "comment": "",
+            },
+        ]
+
+    def _expected_lookback_economic_data(self) -> list[dict[str, object]]:
+        """Return the six newest INSEE fixture periods upserted by weekly lookback."""
+        # Usage of dict: parse_query_for_testing ORM dump shape for EconomicDataModel.
+        return [
+            {
+                "indicator_id": self.indicator.pk,
+                "period": date(year=2025, month=11, day=1),
+                "data_value": 97.6,
+                "comment": "",
+            },
+            {
+                "indicator_id": self.indicator.pk,
+                "period": date(year=2025, month=10, day=1),
+                "data_value": 96.5,
+                "comment": "",
+            },
+            {
+                "indicator_id": self.indicator.pk,
+                "period": date(year=2025, month=9, day=1),
+                "data_value": 95.9,
+                "comment": "",
+            },
+            {
+                "indicator_id": self.indicator.pk,
+                "period": date(year=2025, month=8, day=1),
+                "data_value": 96.2,
+                "comment": "",
+            },
+            {
+                "indicator_id": self.indicator.pk,
+                "period": date(year=2025, month=7, day=1),
+                "data_value": 95.8,
+                "comment": "",
+            },
+            {
+                "indicator_id": self.indicator.pk,
+                "period": date(year=2025, month=6, day=1),
+                "data_value": 96.0,
+                "comment": "",
+            },
+        ]
+
     @freeze_time(time_to_freeze="2025-12-15")
     @patch(target="economic_overview.services.scrapers.insee.requests.post")
     @patch(target="economic_overview.services.scrapers.insee.requests.get")
@@ -119,20 +176,16 @@ class TestScheduledEconomicDataAndScheduleUpdate(TestCase):
 
         assert EconomicDataModel.objects.all().count() == 0
 
-        result: _CeleryTaskResult = tasks.scheduled_economic_data_and_schedule_update()
+        result: _CeleryTaskResult = scheduled_economic_data_and_schedule_update()
         assert result == _CeleryTaskResult(
             status="success",
             message="Economic data ingested successfully.",
             date="2025-12-15",
         )
-        assert parse_query_for_testing(queryset=EconomicDataModel.objects.all()) == [
-            {
-                "indicator_id": self.indicator.pk,
-                "period": date(year=2025, month=11, day=1),
-                "data_value": 97.6,
-                "comment": "",
-            }
-        ]
+        assert (
+            parse_query_for_testing(queryset=EconomicDataModel.objects.all())
+            == self._expected_latest_economic_data()
+        )
         assert parse_query_for_testing(
             queryset=PublicationScheduleModel.objects.all()
         ) == [
@@ -173,7 +226,7 @@ class TestScheduledEconomicDataAndScheduleUpdate(TestCase):
         mock_requests_get.return_value = self.mock_insee_response
         mock_requests_post.return_value = self.mock_publication_response
 
-        result: _CeleryTaskResult = tasks.scheduled_economic_data_and_schedule_update()
+        result: _CeleryTaskResult = scheduled_economic_data_and_schedule_update()
 
         assert result == _CeleryTaskResult(
             status="success",
@@ -190,14 +243,10 @@ class TestScheduledEconomicDataAndScheduleUpdate(TestCase):
                 "next_publication_date": "2026-01-15 10:00:00+0000",
             }
         ]
-        assert parse_query_for_testing(queryset=EconomicDataModel.objects.all()) == [
-            {
-                "indicator_id": self.indicator.pk,
-                "period": date(year=2025, month=11, day=1),
-                "data_value": 97.6,
-                "comment": "",
-            }
-        ]
+        assert (
+            parse_query_for_testing(queryset=EconomicDataModel.objects.all())
+            == self._expected_latest_economic_data()
+        )
 
     @freeze_time(time_to_freeze="2025-12-15")
     @patch(target="economic_overview.services.scrapers.insee.requests.post")
@@ -213,7 +262,7 @@ class TestScheduledEconomicDataAndScheduleUpdate(TestCase):
         PublicationScheduleModel.objects.all().delete()
         mock_requests_post.return_value = self.mock_publication_response
 
-        result: _CeleryTaskResult = tasks.scheduled_economic_data_and_schedule_update()
+        result: _CeleryTaskResult = scheduled_economic_data_and_schedule_update()
 
         assert result == _CeleryTaskResult(
             status="success",
@@ -258,7 +307,7 @@ class TestScheduledEconomicDataAndScheduleUpdate(TestCase):
         mock_requests_post.return_value = self.mock_publication_response
 
         with pytest.raises(expected_exception=Exception, match="Network error"):
-            tasks.scheduled_economic_data_and_schedule_update()
+            scheduled_economic_data_and_schedule_update()
         assert (
             parse_query_for_testing(queryset=PublicationScheduleModel.objects.all())
             == initial_publication_data
@@ -301,7 +350,7 @@ class TestScheduledEconomicDataAndScheduleUpdate(TestCase):
             == initial_publication_data
         )
 
-        result: _CeleryTaskResult = tasks.scheduled_economic_data_and_schedule_update()
+        result: _CeleryTaskResult = scheduled_economic_data_and_schedule_update()
         assert result == _CeleryTaskResult(
             status="success",
             message="Economic data ingested successfully.",
@@ -311,14 +360,36 @@ class TestScheduledEconomicDataAndScheduleUpdate(TestCase):
             parse_query_for_testing(queryset=PublicationScheduleModel.objects.all())
             == initial_publication_data
         )
-        assert parse_query_for_testing(queryset=EconomicDataModel.objects.all()) == [
-            {
-                "indicator_id": self.indicator.pk,
-                "period": date(year=2025, month=11, day=1),
-                "data_value": 97.6,
-                "comment": "",
-            }
-        ]
+        assert (
+            parse_query_for_testing(queryset=EconomicDataModel.objects.all())
+            == self._expected_latest_economic_data()
+        )
+
+    @freeze_time(time_to_freeze="2025-12-15")
+    @patch(target="economic_overview.services.scrapers.insee.requests.post")
+    @patch(target="economic_overview.services.scrapers.insee.requests.get")
+    def test_scheduled_economic_data_lookback_reingest_upserts_recent_periods(
+        self, mock_requests_get: MagicMock, mock_requests_post: MagicMock
+    ) -> None:
+        """
+        GIVEN an indicator and successful INSEE scrapes
+        WHEN scheduled_economic_data_lookback_reingest is called
+        THEN the frequency lookback window of periods is upserted
+        """
+        mock_requests_get.return_value = self.mock_insee_response
+        mock_requests_post.return_value = self.mock_publication_response
+
+        result: _CeleryTaskResult = scheduled_economic_data_lookback_reingest()
+
+        assert result == _CeleryTaskResult(
+            status="success",
+            message="Economic data lookback reingest finished. Not updated: 0.",
+            date="2025-12-15",
+        )
+        assert (
+            parse_query_for_testing(queryset=EconomicDataModel.objects.all())
+            == self._expected_lookback_economic_data()
+        )
 
 
 class TestScheduledEconomicDataUpdateLogsCleanup(TestCase):
@@ -390,7 +461,7 @@ class TestScheduledEconomicDataUpdateLogsCleanup(TestCase):
             },
         ]
 
-        result: _CeleryTaskResult = tasks.scheduled_economic_data_update_logs_cleanup()
+        result: _CeleryTaskResult = scheduled_economic_data_update_logs_cleanup()
         assert result == _CeleryTaskResult(
             status="success",
             message="Economic data update logs deleted successfully for 2025-11-01",
@@ -469,7 +540,7 @@ class TestScheduledEconomicDataUpdateLogsCleanup(TestCase):
             },
         ]
 
-        result: _CeleryTaskResult = tasks.scheduled_economic_data_update_logs_cleanup()
+        result: _CeleryTaskResult = scheduled_economic_data_update_logs_cleanup()
         assert result == _CeleryTaskResult(
             status="success",
             message="Economic data update logs deleted successfully for 2024-12-01",
@@ -486,7 +557,7 @@ class TestScheduledEconomicDataUpdateLogsCleanup(TestCase):
 
     @freeze_time(time_to_freeze="2025-12-15")
     @patch(
-        target="economic_overview.tasks.economic_indicators.delete_economic_data_update_logs_before_date"
+        target="economic_overview.tasks.delete_economic_data_update_logs_before_date"
     )
     def test_scheduled_economic_data_update_logs_cleanup_error(
         self, mock_delete: MagicMock
@@ -499,7 +570,7 @@ class TestScheduledEconomicDataUpdateLogsCleanup(TestCase):
         mock_delete.side_effect = Exception("Database error")
 
         with pytest.raises(expected_exception=Exception, match="Database error"):
-            tasks.scheduled_economic_data_update_logs_cleanup()
+            scheduled_economic_data_update_logs_cleanup()
 
 
 class TestScheduledIndustryProfitabilityIngest(TestCase):
@@ -508,9 +579,7 @@ class TestScheduledIndustryProfitabilityIngest(TestCase):
     @freeze_time(time_to_freeze="2025-11-03")
     @patch(target="economic_overview.tasks.release_redis_lock")
     @patch(target="economic_overview.tasks.try_acquire_redis_lock")
-    @patch(
-        target="economic_overview.tasks.industry_profitability.ingest_industry_profitability"
-    )
+    @patch(target="economic_overview.tasks.ingest_industry_profitability")
     def test_scheduled_industry_profitability_ingest_success(
         self,
         mock_ingest: MagicMock,
@@ -530,7 +599,7 @@ class TestScheduledIndustryProfitabilityIngest(TestCase):
             results=[],
         )
         result: IndustryProfitabilityIngestReport = (
-            tasks.scheduled_industry_profitability_ingest()
+            scheduled_industry_profitability_ingest()
         )
         assert result == IndustryProfitabilityIngestReport(
             as_of="2025-11-03",
@@ -543,9 +612,7 @@ class TestScheduledIndustryProfitabilityIngest(TestCase):
 
     @freeze_time(time_to_freeze="2025-11-03")
     @patch(target="economic_overview.tasks.try_acquire_redis_lock")
-    @patch(
-        target="economic_overview.tasks.industry_profitability.ingest_industry_profitability"
-    )
+    @patch(target="economic_overview.tasks.ingest_industry_profitability")
     def test_scheduled_industry_profitability_ingest_lock_held(
         self,
         mock_ingest: MagicMock,
@@ -558,7 +625,7 @@ class TestScheduledIndustryProfitabilityIngest(TestCase):
         """
         mock_acquire_lock.return_value = None
         result: IndustryProfitabilityIngestReport = (
-            tasks.scheduled_industry_profitability_ingest()
+            scheduled_industry_profitability_ingest()
         )
         assert result == IndustryProfitabilityIngestReport(
             as_of="2025-11-03",

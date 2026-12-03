@@ -1,9 +1,10 @@
 """LLM market recap — daily recap."""
 
+import hashlib
 import json
 import logging
 from datetime import date
-from typing import TypedDict
+from typing import NamedTuple, TypedDict
 
 from django.conf import settings
 from django.db.models import QuerySet
@@ -18,29 +19,43 @@ from market_analysis.llm.config import (
 from market_analysis.llm.schemas import DailyRecapOutput
 from market_analysis.models import ArticleRegionChoices, DailyRecapModel
 from market_analysis.services.article_extraction import ArticleExtractionResult
-
-from .article_analysis import AnalyzedArticle, ArticleAnalysisFailure
-from .auction_context import AuctionContextEntry, build_auction_context
-from .central_bank_context import (
+from market_analysis.services.llm_market_recap.article_analysis import (
+    AnalyzedArticle,
+    ArticleAnalysisFailure,
+)
+from market_analysis.services.llm_market_recap.auction_context import (
+    AuctionContextEntry,
+    build_auction_context,
+)
+from market_analysis.services.llm_market_recap.central_bank_context import (
     CentralBankContextEntry,
     ProbabilityMatrixShiftContextEntry,
     build_central_bank_context,
     build_probability_matrix_shift_context,
 )
-from .earnings_context import EarningsContextEntry, build_earnings_context
-from .economic_context import EconomicContextEntry, build_economic_context
-from .market_context import (
+from market_analysis.services.llm_market_recap.earnings_context import (
+    EarningsContextEntry,
+    build_earnings_context,
+)
+from market_analysis.services.llm_market_recap.economic_context import (
+    EconomicContextEntry,
+    build_economic_context,
+)
+from market_analysis.services.llm_market_recap.market_context import (
     FxHeatmapContext,
     MarketContextEntry,
     build_market_context,
     get_fx_heatmap_context,
 )
-from .market_technical_context import (
+from market_analysis.services.llm_market_recap.market_technical_context import (
     MarketTechnicalContextEntry,
     build_market_technical_context,
 )
-from .sector_context import SectorContextEntry, build_sector_context
-from .upcoming_calendar_context import (
+from market_analysis.services.llm_market_recap.sector_context import (
+    SectorContextEntry,
+    build_sector_context,
+)
+from market_analysis.services.llm_market_recap.upcoming_calendar_context import (
     UpcomingCalendarContext,
     build_upcoming_calendar_context,
 )
@@ -96,7 +111,7 @@ def _build_pipeline_issues(
     )
 
 
-class _DailyRecapLlmContext(TypedDict):
+class DailyRecapLlmContext(TypedDict):
     """Database-backed context blocks assembled for daily recap generation."""
 
     market_context: list[MarketContextEntry]
@@ -111,7 +126,7 @@ class _DailyRecapLlmContext(TypedDict):
     market_technical_context: list[MarketTechnicalContextEntry]
 
 
-def _gather_daily_recap_llm_context(reporting_date: date) -> _DailyRecapLlmContext:
+def gather_daily_recap_llm_context(reporting_date: date) -> DailyRecapLlmContext:
     """Load market, economic, and central-bank context for recap generation."""
     market_context: list[MarketContextEntry] = build_market_context(
         as_of=reporting_date
@@ -159,7 +174,7 @@ def _gather_daily_recap_llm_context(reporting_date: date) -> _DailyRecapLlmConte
         len(upcoming_calendar_context["events"]),
         len(market_technical_context),
     )
-    return _DailyRecapLlmContext(
+    return DailyRecapLlmContext(
         market_context=market_context,
         economic_context=economic_context,
         central_bank_context=central_bank_context,
@@ -171,6 +186,31 @@ def _gather_daily_recap_llm_context(reporting_date: date) -> _DailyRecapLlmConte
         upcoming_calendar_context=upcoming_calendar_context,
         market_technical_context=market_technical_context,
     )
+
+
+def generate_daily_recap_input_fingerprint(
+    llm_context: DailyRecapLlmContext,
+    article_urls: list[str],
+    *,
+    prompt_version: str,
+    model_name: str,
+) -> str:
+    """Build a stable hash of the inputs that shape a daily recap."""
+    fingerprint_payload: str = "\n".join(
+        [
+            json.dumps(
+                obj=llm_context, ensure_ascii=False, sort_keys=True, default=str
+            ),
+            json.dumps(
+                obj=sorted(article_urls),
+                ensure_ascii=False,
+                sort_keys=True,
+            ),
+            prompt_version,
+            model_name,
+        ]
+    )
+    return hashlib.sha256(fingerprint_payload.encode(encoding="utf-8")).hexdigest()
 
 
 class RecapSourceUrl(TypedDict):
@@ -195,11 +235,16 @@ def _list_recap_source_urls(analyses: list[AnalyzedArticle]) -> list[RecapSource
 
 
 def _format_daily_recap_market_prompt_sections(
-    llm_context: _DailyRecapLlmContext,
+    llm_context: DailyRecapLlmContext,
 ) -> str:
     """Format market, technical, economic, and central-bank prompt sections."""
     return (
-        "Verified market prices from the database (authoritative):\n"
+        "Verified market prices from the database (authoritative). Each asset "
+        "includes as-of DoD (change_dod*) plus the prior session's DoD "
+        "(previous_change_dod* = move on previous_date vs "
+        "previous_previous_date) for cross-market session timing / skill §3f — "
+        "e.g. whether Japan on the reporting date is following the prior US "
+        "session rather than contradicting day-T US/EU:\n"
         f"{json.dumps(obj=llm_context['market_context'], ensure_ascii=False)}\n\n"
         "Equity-index directional streaks (authoritative — consecutive same-sign "
         "DoD sessions ending on the reporting date; length >= 3 only. A multi-day "
@@ -227,7 +272,7 @@ def _format_daily_recap_market_prompt_sections(
 
 
 def _format_daily_recap_session_prompt_sections(
-    llm_context: _DailyRecapLlmContext,
+    llm_context: DailyRecapLlmContext,
 ) -> str:
     """Format FX, probability, auction, earnings, and sector prompt sections."""
     return (
@@ -295,7 +340,7 @@ def _build_daily_recap_generation_prompt(
     reporting_date: date,
     analyses: list[AnalyzedArticle],
     pipeline_issues: _PipelineIssues,
-    llm_context: _DailyRecapLlmContext,
+    llm_context: DailyRecapLlmContext,
 ) -> str:
     """Assemble the daily recap LLM prompt from authoritative DB context."""
     return (
@@ -318,6 +363,7 @@ def _upsert_daily_recap_from_llm_output(
     output: DailyRecapOutput,
     model_name: str,
     source_urls: list[RecapSourceUrl],
+    input_fingerprint: str,
 ) -> DailyRecapModel:
     """Upsert the DailyRecap from structured LLM recap output."""
     logger.info(
@@ -336,6 +382,7 @@ def _upsert_daily_recap_from_llm_output(
             "source_urls": source_urls,
             "model_name": model_name,
             "prompt_version": PROMPT_VERSION,
+            "input_fingerprint": input_fingerprint,
         },
     )
     logger.info(
@@ -348,17 +395,25 @@ def _upsert_daily_recap_from_llm_output(
     return recap
 
 
-def generate_daily_recap(
-    reporting_date: date,
-    analyses: list[AnalyzedArticle] | None = None,
-    extraction_sources: list[ArticleExtractionResult] | None = None,
-    analysis_failures: list[ArticleAnalysisFailure] | None = None,
-) -> DailyRecapModel:
-    """Generate and upsert a DailyRecap from analyses plus market/econ data."""
-    if not is_llm_configured():
-        raise RuntimeError("OPENAI_API_KEY is not configured.")
+class _DailyRecapLlmGenerationPrep(NamedTuple):
+    """Prompt, model, sources, and fingerprint ready for the daily-recap LLM call."""
 
-    analyses = analyses or []
+    prompt: str
+    model_name: str
+    source_urls: list[RecapSourceUrl]
+    input_fingerprint: str
+
+
+def _prepare_daily_recap_llm_generation(
+    *,
+    reporting_date: date,
+    analyses: list[AnalyzedArticle],
+    extraction_sources: list[ArticleExtractionResult] | None,
+    analysis_failures: list[ArticleAnalysisFailure] | None,
+    llm_context: DailyRecapLlmContext | None,
+    input_fingerprint: str | None,
+) -> _DailyRecapLlmGenerationPrep:
+    """Build the daily-recap prompt and fingerprint inputs before the LLM runs."""
     pipeline_issues: _PipelineIssues = _build_pipeline_issues(
         extraction_sources=extraction_sources, analysis_failures=analysis_failures
     )
@@ -368,37 +423,75 @@ def generate_daily_recap(
         len(analyses),
         pipeline_issues.get("has_issues"),
     )
-
     model_name: str = settings.LLM_MODEL_NAME
-    llm_context: _DailyRecapLlmContext = _gather_daily_recap_llm_context(
-        reporting_date=reporting_date
+    gathered_llm_context: DailyRecapLlmContext = (
+        llm_context
+        if llm_context is not None
+        else gather_daily_recap_llm_context(reporting_date=reporting_date)
     )
     source_urls: list[RecapSourceUrl] = _list_recap_source_urls(analyses=analyses)
+    fingerprint: str = (
+        input_fingerprint
+        if input_fingerprint is not None
+        else generate_daily_recap_input_fingerprint(
+            llm_context=gathered_llm_context,
+            article_urls=[source_url["url"] for source_url in source_urls],
+            prompt_version=PROMPT_VERSION,
+            model_name=model_name,
+        )
+    )
     prompt: str = _build_daily_recap_generation_prompt(
         reporting_date=reporting_date,
         analyses=analyses,
         pipeline_issues=pipeline_issues,
-        llm_context=llm_context,
+        llm_context=gathered_llm_context,
+    )
+    return _DailyRecapLlmGenerationPrep(
+        prompt=prompt,
+        model_name=model_name,
+        source_urls=source_urls,
+        input_fingerprint=fingerprint,
     )
 
+
+def generate_daily_recap(
+    reporting_date: date,
+    analyses: list[AnalyzedArticle] | None = None,
+    extraction_sources: list[ArticleExtractionResult] | None = None,
+    analysis_failures: list[ArticleAnalysisFailure] | None = None,
+    llm_context: DailyRecapLlmContext | None = None,
+    input_fingerprint: str | None = None,
+) -> DailyRecapModel:
+    """Generate and upsert a DailyRecap from analyses plus market/econ data."""
+    if not is_llm_configured():
+        raise RuntimeError("OPENAI_API_KEY is not configured.")
+
+    prepared: _DailyRecapLlmGenerationPrep = _prepare_daily_recap_llm_generation(
+        reporting_date=reporting_date,
+        analyses=analyses or [],
+        extraction_sources=extraction_sources,
+        analysis_failures=analysis_failures,
+        llm_context=llm_context,
+        input_fingerprint=input_fingerprint,
+    )
     agent: Agent[None, DailyRecapOutput] = Agent(
         model=settings.LLM_MODEL_NAME,
         output_type=DailyRecapOutput,
         instructions=load_instruction(name="recap_system.md"),
     )
-
     try:
         logger.info(
             "LLM daily recap generation starting for %s (model=%s)",
             reporting_date.isoformat(),
-            model_name,
+            prepared.model_name,
         )
-        output: DailyRecapOutput = agent.run_sync(user_prompt=prompt).output
+        output: DailyRecapOutput = agent.run_sync(user_prompt=prepared.prompt).output
         return _upsert_daily_recap_from_llm_output(
             reporting_date=reporting_date,
             output=output,
-            model_name=model_name,
-            source_urls=source_urls,
+            model_name=prepared.model_name,
+            source_urls=prepared.source_urls,
+            input_fingerprint=prepared.input_fingerprint,
         )
     except Exception as exc:
         logger.error("Daily analysis failed for %s: %s", reporting_date, exc)

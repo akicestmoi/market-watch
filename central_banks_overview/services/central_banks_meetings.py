@@ -8,13 +8,16 @@ from typing import NamedTuple, Protocol, TypedDict
 from django.db.models.query import QuerySet
 from redis.lock import Lock
 
-import central_banks_overview.services.central_banks_data as central_banks_data
 from central_banks_overview.models import (
     CentralBankChoices,
     CentralBankMeetingModel,
     CentralBankMeetingStatusChoices,
 )
 from central_banks_overview.services.cache import bump_probability_matrix_cache
+from central_banks_overview.services.central_banks_data import (
+    get_lock_key_for_cb_data_ingestion,
+    ingest_central_bank_data,
+)
 from central_banks_overview.services.config import (
     MEETING_HISTORY_LOOKBACK_DAYS,
     NB_MEETINGS_TO_INGEST,
@@ -365,7 +368,7 @@ def ingest_pending_decision_day_key_rates(central_bank: CentralBankChoices) -> N
         # Ingest key rates on the meeting's display calendar day so market
         # recap economic releases can join them via that event date.
         key_rate_date: date = convert_to_display_timezone(value=meeting.date).date()
-        lock_key: str = central_banks_data.get_lock_key_for_cb_data_ingestion(
+        lock_key: str = get_lock_key_for_cb_data_ingestion(
             central_bank=central_bank, price_date=key_rate_date
         )
         lock: Lock | None = try_acquire_redis_lock(key=lock_key)
@@ -377,7 +380,7 @@ def ingest_pending_decision_day_key_rates(central_bank: CentralBankChoices) -> N
             )
             continue
         try:
-            central_banks_data.ingest_central_bank_data(
+            ingest_central_bank_data(
                 central_bank=central_bank,
                 date_to_ingest=key_rate_date,
             )

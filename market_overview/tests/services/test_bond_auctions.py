@@ -12,13 +12,16 @@ from market_overview.models.bond_auctions import (
     BondAuctionTenorBucketChoices,
 )
 from market_overview.models.common import LocationChoices
-from market_overview.services import bond_auctions
 from market_overview.services.bond_auctions import (
+    BondAuctionResult,
+    BondAuctionResultMetricChoices,
     get_lock_key_for_bond_auction_calendar_ingestion,
     get_lock_key_for_bond_auction_ingestion,
     get_lock_key_for_bond_auction_results_ingestion,
     get_tenor_bucket_for_auction,
     get_tenor_bucket_from_remaining_days,
+    ingest_bond_auctions,
+    list_bond_auction_results,
 )
 from market_overview.services.scrapers.common import (
     ScrapedBondAuction,
@@ -192,12 +195,12 @@ class TestIngestBondAuctions(TestCase):
 
         mock_scrap_map[LocationChoices.US] = _scrap_us
 
-        bond_auctions.ingest_bond_auctions(
+        ingest_bond_auctions(
             location=LocationChoices.US,
             start_date=date(year=2026, month=1, day=1),
             end_date=date(year=2026, month=1, day=10),
         )
-        bond_auctions.ingest_bond_auctions(
+        ingest_bond_auctions(
             location=LocationChoices.US,
             start_date=date(year=2026, month=1, day=11),
             end_date=date(year=2026, month=1, day=20),
@@ -270,7 +273,7 @@ class TestIngestBondAuctions(TestCase):
 
         mock_scrap_map[LocationChoices.US] = _scrap_us
 
-        bond_auctions.ingest_bond_auctions(
+        ingest_bond_auctions(
             location=LocationChoices.US,
             start_date=date(year=2026, month=1, day=1),
             end_date=date(year=2026, month=1, day=20),
@@ -303,18 +306,16 @@ class TestIngestBondAuctions(TestCase):
             bid_to_cover=2.25,
         )
 
-        results: list[bond_auctions.BondAuctionResult] = (
-            bond_auctions.list_bond_auction_results(
-                location=LocationChoices.US,
-                tenor_bucket=BondAuctionTenorBucketChoices.TEN_YEAR,
-                metric=bond_auctions.BondAuctionResultMetricChoices.BID_WIDTH_BPS.value,
-                start_date=date(year=2026, month=1, day=1),
-                end_date=date(year=2026, month=1, day=31),
-            )
+        results: list[BondAuctionResult] = list_bond_auction_results(
+            location=LocationChoices.US,
+            tenor_bucket=BondAuctionTenorBucketChoices.TEN_YEAR,
+            metric=BondAuctionResultMetricChoices.BID_WIDTH_BPS.value,
+            start_date=date(year=2026, month=1, day=1),
+            end_date=date(year=2026, month=1, day=31),
         )
 
         assert results == [
-            bond_auctions.BondAuctionResult(
+            BondAuctionResult(
                 auction_date="2026-01-15",
                 security_identifier="912810TEST",
                 value=25.0,

@@ -107,7 +107,9 @@ document.addEventListener("DOMContentLoaded", function () {
   const quickActionsContainer = document.getElementById("quick-actions-endpoints");
   Object.entries(ENDPOINTS.quickActions).forEach(([subcategory, endpoints]) => {
     const sortedEndpoints = sortEndpointsByMethod(endpoints);
-    const subcategorySection = createSubcategorySection(subcategory);
+    const subcategorySection = createSubcategorySection(subcategory, {
+      collapsible: false,
+    });
     quickActionsContainer.appendChild(subcategorySection.container);
     sortedEndpoints.forEach((endpoint) => {
       const card = createEndpointCard(endpoint, globalIndex, "quickActions");
@@ -195,22 +197,72 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 
+  initCollapsibleSections();
 });
 
-function createSubcategorySection(subcategory) {
+function createSubcategorySection(subcategory, options = {}) {
+  const collapsible = options.collapsible !== false;
   const container = document.createElement("div");
-  container.className = "subcategory-section";
+  container.className = collapsible
+    ? "subcategory-section collapsible-section is-collapsed"
+    : "subcategory-section";
 
   const title = document.createElement("h3");
-  title.className = "subcategory-title";
+  title.className = collapsible
+    ? "subcategory-title collapsible-toggle"
+    : "subcategory-title";
+  if (collapsible) {
+    title.setAttribute("role", "button");
+    title.setAttribute("tabindex", "0");
+    title.setAttribute("aria-expanded", "false");
+  }
   title.textContent = subcategory;
   container.appendChild(title);
 
   const grid = document.createElement("div");
-  grid.className = "endpoints-grid";
+  grid.className = collapsible
+    ? "endpoints-grid collapsible-body"
+    : "endpoints-grid";
   container.appendChild(grid);
 
   return { container, grid };
+}
+
+function setCollapsibleExpanded(section, isExpanded) {
+  section.classList.toggle("is-collapsed", !isExpanded);
+  const toggle = section.querySelector(":scope > .collapsible-toggle");
+  if (toggle) {
+    toggle.setAttribute("aria-expanded", isExpanded ? "true" : "false");
+  }
+}
+
+function toggleCollapsibleSection(section) {
+  setCollapsibleExpanded(section, section.classList.contains("is-collapsed"));
+}
+
+function initCollapsibleSections() {
+  document.querySelectorAll(".collapsible-section").forEach((section) => {
+    const toggle = section.querySelector(":scope > .collapsible-toggle");
+    if (!toggle || toggle.dataset.collapseBound === "true") {
+      return;
+    }
+    toggle.dataset.collapseBound = "true";
+
+    const onToggle = (event) => {
+      if (event.target.closest("a, button.flower-tasks-button")) {
+        return;
+      }
+      event.preventDefault();
+      toggleCollapsibleSection(section);
+    };
+
+    toggle.addEventListener("click", onToggle);
+    toggle.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        onToggle(event);
+      }
+    });
+  });
 }
 
 function createEndpointCard(endpoint, index, category) {

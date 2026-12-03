@@ -1,12 +1,14 @@
 """Tests for the e-Stat Statistics Dashboard scraper."""
 
 import io
-from datetime import date
+from datetime import date, datetime
 from io import BytesIO
 from unittest.mock import MagicMock, patch
+from zoneinfo import ZoneInfo
 
 import openpyxl
 from django.test import TestCase
+from freezegun import freeze_time
 from openpyxl.worksheet.worksheet import Worksheet
 
 from core.testing import MockResponse, load_json_mock
@@ -24,6 +26,7 @@ from economic_overview.services.scrapers.common import (
 )
 from economic_overview.services.scrapers.stat_of_jp import (
     _extract_fies_decile_means_from_xlsx,
+    _get_publication_dates_from_estat_title_keywords,
     get_data_from_stat_of_jp,
 )
 
@@ -274,4 +277,62 @@ class TestStatOfJpDataIngestion(TestCase):
                 data_value=1.4865735767991408,
                 comment="",
             )
+        ]
+
+
+class TestEstatPublicationRevisionSlots(TestCase):
+    """Tests for keeping 改訂 days alongside preferred 速報 calendar slots."""
+
+    @freeze_time(time_to_freeze="2026-01-01")
+    @patch(
+        target=(
+            "economic_overview.services.scrapers.stat_of_jp."
+            "_list_estat_release_calendar_events"
+        )
+    )
+    def test_get_publication_dates_from_estat_keeps_revision_with_prefer(
+        self, mock_list_events: MagicMock
+    ) -> None:
+        """
+        GIVEN e-Stat titles with preferred 速報 and a 改訂 slot
+        WHEN resolving publication dates with prefer_keywords
+        THEN both the preferred and revised days are returned
+        """
+        tokyo: ZoneInfo = ZoneInfo(key="Asia/Tokyo")
+        mock_list_events.return_value = [
+            (
+                datetime(year=2026, month=2, day=10, hour=14, minute=0, tzinfo=tokyo),
+                "鉱工業生産・出荷・在庫指数 速報",
+            ),
+            (
+                datetime(year=2026, month=2, day=20, hour=14, minute=0, tzinfo=tokyo),
+                "鉱工業生産・出荷・在庫指数 改訂",
+            ),
+            (
+                datetime(year=2026, month=2, day=15, hour=14, minute=0, tzinfo=tokyo),
+                "鉱工業生産・出荷・在庫指数 出荷内訳",
+            ),
+        ]
+        result: list[datetime] = _get_publication_dates_from_estat_title_keywords(
+            title_keywords=["鉱工業生産・出荷・在庫指数"],
+            prefer_keywords=["速報"],
+            exclude_keywords=["出荷内訳"],
+        )
+        assert result == [
+            datetime(
+                year=2026,
+                month=2,
+                day=10,
+                hour=5,
+                minute=0,
+                tzinfo=ZoneInfo(key="UTC"),
+            ),
+            datetime(
+                year=2026,
+                month=2,
+                day=20,
+                hour=5,
+                minute=0,
+                tzinfo=ZoneInfo(key="UTC"),
+            ),
         ]

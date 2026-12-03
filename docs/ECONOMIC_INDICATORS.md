@@ -108,7 +108,7 @@ Frequency: `QUARTERLY` · Measure: `FLOW`
 
 - **US:** The printed level is a seasonally adjusted annual rate, not the unscaled period total. Published by the Bureau of Economic Analysis (BEA).
 - **FR:** The printed level is the seasonally adjusted flow for that period (not annualized). Published by the National Institute of Statistics and Economic Studies (INSEE).
-- **JP:** The printed level is a seasonally adjusted annual rate, not the unscaled period total. Published by the Cabinet Office Economic and Social Research Institute (ESRI).
+- **JP:** Private non-residential investment (business capex), not total GFCF. The printed level is a seasonally adjusted annual rate, not the unscaled period total. Published by the Cabinet Office Economic and Social Research Institute (ESRI).
 - **DE:** The printed level is the seasonally adjusted flow for that period (not annualized). Published by Eurostat (Statistical Office of the European Union).
 - **ES:** The printed level is the seasonally adjusted flow for that period (not annualized). Published by Eurostat (Statistical Office of the European Union).
 - **IT:** The printed level is the seasonally adjusted flow for that period (not annualized). Published by Eurostat (Statistical Office of the European Union).
@@ -117,7 +117,7 @@ Frequency: `QUARTERLY` · Measure: `FLOW`
 | --- | ---: | --- | --- | --- | --- | --- | --- | --- |
 | US | 2 | FRED | `GPDIC1` | B / USD | Rel YoY | `Gross Domestic Product` | [FRED](https://fred.stlouisfed.org/series/GPDIC1) | COMPONENT; parent: Real GDP |
 | FR | 96 | INSEE | `011794884` | M / EUR | Rel YoY | `Quarterly national accounts - first estimate` | [INSEE](https://www.insee.fr/en/statistiques/serie/011794884) | COMPONENT; parent: Real GDP |
-| JP | 186 | JP_CABINET_OFFICE | `gaku-jk-gfcf` | B / JPY | Rel YoY | `Quarterly Estimates of GDP` | [ESRI](https://www.esri.cao.go.jp/en/sna/sokuhou/sokuhou_top.html) | COMPONENT; parent: Real GDP |
+| JP | 186 | JP_CABINET_OFFICE | `gaku-jk-pni` | B / JPY | Rel YoY | `Quarterly Estimates of GDP` | [ESRI](https://www.esri.cao.go.jp/en/sna/sokuhou/sokuhou_top.html) | COMPONENT; parent: Real GDP |
 | DE | 275 | EUROSTAT | `namq_10_gdp_gfcf` | M / EUR | Rel YoY | `Quarterly national accounts` | [Eurostat](https://ec.europa.eu/eurostat/databrowser/view/namq_10_gdp/default/table) | COMPONENT; parent: Real GDP |
 | ES | 326 | EUROSTAT | `namq_10_gdp_gfcf` | M / EUR | Rel YoY | `Quarterly national accounts` | [Eurostat](https://ec.europa.eu/eurostat/databrowser/view/namq_10_gdp/default/table) | COMPONENT; parent: Real GDP |
 | IT | 377 | EUROSTAT | `namq_10_gdp_gfcf` | M / EUR | Rel YoY | `Quarterly national accounts` | [Eurostat](https://ec.europa.eu/eurostat/databrowser/view/namq_10_gdp/default/table) | COMPONENT; parent: Real GDP |
@@ -469,7 +469,7 @@ Frequency: `MONTHLY` · Measure: `STOCK` · Agenda `technical_name`: `Internatio
 
 ## Confidence
 
-Macro confidence line: S&P Global Composite PMI (via Trading Economics).
+Macro confidence line: S&P Global Composite PMI (via Trading Economics). Japan also publishes Cabinet Office Leading and Coincident Indexes.
 
 ### S&P Composite PMI
 
@@ -482,6 +482,26 @@ Frequency: `MONTHLY` · Measure: `INDEX` · Agenda `technical_name`: `S&P Global
 | US | 18 | TRADING_ECONOMICS | `us_sp_composite_pmi` | — | Raw | [TE](https://tradingeconomics.com/united-states/composite-pmi) | — |
 | FR | 112 | TRADING_ECONOMICS | `fr_sp_composite_pmi` | — | Raw | [TE](https://tradingeconomics.com/france/composite-pmi) | — |
 | JP | 202 | TRADING_ECONOMICS | `jp_sp_composite_pmi` | — | Raw | [TE](https://tradingeconomics.com/japan/composite-pmi) | — |
+
+### Leading Index
+
+Frequency: `MONTHLY` · Measure: `INDEX` · Agenda `technical_name`: `Indexes of Business Conditions`
+
+**What it is.** Composite index of leading business-cycle indicators (2020=100). Published by the Cabinet Office Economic and Social Research Institute (ESRI) in the Indexes of Business Conditions.
+
+| Location | Id | Source | Ticker | Unit | Default mode | Series page | Notes |
+| --- | ---: | --- | --- | --- | --- | --- | --- |
+| JP | 427 | JP_CABINET_OFFICE | `jp_cao_leading_ci` | — | Raw | [ESRI](https://www.esri.cao.go.jp/en/stat/di/di-e.html) | — |
+
+### Coincident Index
+
+Frequency: `MONTHLY` · Measure: `INDEX` · Agenda `technical_name`: `Indexes of Business Conditions`
+
+**What it is.** Composite index of coincident business-cycle indicators (2020=100). Published by the Cabinet Office Economic and Social Research Institute (ESRI) in the Indexes of Business Conditions.
+
+| Location | Id | Source | Ticker | Unit | Default mode | Series page | Notes |
+| --- | ---: | --- | --- | --- | --- | --- | --- |
+| JP | 428 | JP_CABINET_OFFICE | `jp_cao_coincident_ci` | — | Raw | [ESRI](https://www.esri.cao.go.jp/en/stat/di/di-e.html) | — |
 
 ---
 

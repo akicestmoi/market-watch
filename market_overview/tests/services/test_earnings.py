@@ -489,6 +489,100 @@ class TestIngestEarningsWatchlist(TestCase):
         )
         assert apple.upcoming_eps_expected == 3.05
 
+    @patch(
+        target="market_overview.services.earnings_watchlist.watchlist_update.WEIGHT_SCRAP_MAP",
+        new_callable=dict,
+    )
+    @patch(
+        target="market_overview.services.earnings_watchlist.watchlist_update.list_earnings_watchlist_catalog_entries"
+    )
+    @patch(
+        target="market_overview.services.earnings_watchlist.watchlist_update.get_yahoo_finance_earnings_snapshot"
+    )
+    def test_ingest_rolls_on_paris_date_when_utc_date_differs(
+        self,
+        mock_get_snapshot: MagicMock,
+        mock_list_catalog: MagicMock,
+        mock_weight_scrap_map: MagicMock,
+    ) -> None:
+        """
+        GIVEN an upcoming call whose UTC date is before the Paris display date
+        WHEN ingest runs on the Paris calendar day
+        THEN the T+1 roll still fires
+        """
+        mock_weight_scrap_map[EquityIndexChoices.SPX] = lambda: {"MSFT": 6.0}
+        # 2026-03-15 23:30 UTC → 2026-03-16 00:30 Europe/Paris (CET).
+        EarningsWatchlistModel.objects.create(
+            company="Microsoft",
+            ticker="MSFT",
+            equity_index=EquityIndexChoices.SPX.value,
+            upcoming_announcement_datetime=datetime(
+                year=2026, month=3, day=15, hour=23, minute=30, tzinfo=UTC
+            ),
+            upcoming_reporting_period_end=date(year=2026, month=3, day=31),
+            upcoming_eps_expected=2.50,
+            upcoming_revenue_expected=60_000_000_000.0,
+            current_reporting_period_end=date(year=2025, month=12, day=31),
+            current_eps=2.40,
+            current_eps_expected=2.35,
+            current_revenue=58_000_000_000.0,
+        )
+        mock_list_catalog.return_value = [
+            EarningsWatchlistCatalogEntry(
+                company="Microsoft",
+                ticker="MSFT",
+                equity_index=EquityIndexChoices.SPX,
+            )
+        ]
+        mock_get_snapshot.return_value = YahooEarningsSnapshot(
+            upcoming=YahooEarningsInformation(
+                announcement_datetime=datetime(
+                    year=2026, month=7, day=28, hour=20, minute=0, tzinfo=UTC
+                ),
+                reporting_period_end=None,
+                is_reported=False,
+                eps_actual=None,
+                eps_expected=2.60,
+                revenue_expected=62_000_000_000.0,
+                revenue=None,
+                operating_income=None,
+                gross_profit=None,
+                ebitda=None,
+            ),
+            current=YahooEarningsInformation(
+                announcement_datetime=None,
+                reporting_period_end=date(year=2026, month=3, day=31),
+                is_reported=True,
+                eps_actual=2.55,
+                eps_expected=None,
+                revenue_expected=None,
+                revenue=61_000_000_000.0,
+                operating_income=None,
+                gross_profit=None,
+                ebitda=None,
+            ),
+            previous=None,
+        )
+
+        ingest_earnings_watchlist(
+            as_of=date(year=2026, month=3, day=16),
+            equity_index=EquityIndexChoices.SPX,
+        )
+
+        microsoft: EarningsWatchlistModel = EarningsWatchlistModel.objects.get(
+            ticker="MSFT"
+        )
+        assert microsoft.previous_reporting_period_end == date(
+            year=2025, month=12, day=31
+        )
+        assert microsoft.previous_eps == 2.40
+        assert microsoft.current_reporting_period_end == date(
+            year=2026, month=3, day=31
+        )
+        assert microsoft.current_eps_expected == 2.50
+        assert microsoft.current_eps == 2.55
+        assert microsoft.upcoming_eps_expected == 2.60
+
 
 class TestListEarningsWatchlistCompaniesForLocation(TestCase):
     """Test cases for 'list_earnings_watchlist_companies_for_location'."""

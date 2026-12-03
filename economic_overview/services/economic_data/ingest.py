@@ -7,10 +7,8 @@ from typing import NamedTuple, Protocol, TypedDict
 from django.db.models import QuerySet
 from django.utils import timezone
 
-import core.services.orm as core_services
-import economic_overview.services.economic_data.indicators as economic_indicators
-import economic_overview.services.publication as publication
 from core.services.concurrency import map_concurrently
+from core.services.orm import upsert_with_logs
 from data_visualization.services.cache import bump_economic_display_cache
 from economic_overview.models.common import (
     EconomicDataLocationChoices,
@@ -23,8 +21,13 @@ from economic_overview.models.economic_indicators import (
     EconomicPublicationFrequencyChoices,
 )
 from economic_overview.services.config.common import (
+    ECONOMIC_DATA_LOOKBACK_PERIODS_BY_FREQUENCY,
     INDICATOR_TICKERS_TO_SKIP_DURING_INGEST,
 )
+from economic_overview.services.economic_data.indicators import (
+    get_economic_indicators_to_update,
+)
+from economic_overview.services.publication import update_publication_schedules
 from economic_overview.services.scrapers.banque_de_france import (
     get_data_from_banque_de_france,
 )
@@ -265,6 +268,17 @@ def _get_scraping_result_for_logged_upsert(
     )
 
 
+def _list_scraping_results_to_upsert(
+    economic_data: list[ScrapingResult] | None,
+    period_count: int,
+) -> list[ScrapingResult]:
+    """Return the newest scraped periods to upsert (or one logged miss)."""
+    if not economic_data:
+        return [_get_scraping_result_for_logged_upsert(economic_data=economic_data)]
+    # Scrapers return newest-first; take the recent window for overwrites.
+    return economic_data[:period_count]
+
+
 def _upsert_economic_data_item(
     indicator: EconomicIndicatorInformationModel,
     period: date | None,
@@ -273,7 +287,7 @@ def _upsert_economic_data_item(
 ) -> bool:
     """Upsert one economic data item and return whether a value was stored."""
     is_success: bool = data_value is not None
-    core_services.upsert_with_logs(
+    upsert_with_logs(
         model=EconomicDataModel,
         log_model=EconomicDataUpdateLogModel,
         lookup_kwargs={"indicator": indicator, "period": period},
@@ -288,13 +302,43 @@ def _upsert_economic_data_item(
     return is_success
 
 
-def ingest_latest_economic_data(
+def _upsert_scraped_periods_for_indicator(
+    indicator: EconomicIndicatorInformationModel,
+    economic_data: list[ScrapingResult] | None,
+    period_count: int,
+) -> bool:
+    """Upsert up to 'period_count' newest scraped values; True if any stored."""
+    scraping_results: list[ScrapingResult] = _list_scraping_results_to_upsert(
+        economic_data=economic_data,
+        period_count=period_count,
+    )
+    stored_any_value: bool = False
+    for scraping_result in scraping_results:
+        is_success: bool = _upsert_economic_data_item(
+            indicator=indicator,
+            period=scraping_result.get("period"),
+            data_value=scraping_result.get("data_value"),
+            comment=scraping_result.get("comment"),
+        )
+        if is_success:
+            stored_any_value = True
+    return stored_any_value
+
+
+def ingest_economic_data(
     indicators: (
         list[EconomicIndicatorInformationModel]
         | QuerySet[EconomicIndicatorInformationModel]
     ),
+    *,
+    use_frequency_lookback: bool,
 ) -> list[str]:
-    """Ingest the latest economic data for each indicator."""
+    """Ingest economic data for all indicators.
+
+    When 'use_frequency_lookback' is False, only the newest period is kept.
+    When True, the weekly revision window from
+    'ECONOMIC_DATA_LOOKBACK_PERIODS_BY_FREQUENCY' is upserted.
+    """
     indicator_list: list[EconomicIndicatorInformationModel] = [
         indicator
         for indicator in indicators
@@ -308,14 +352,16 @@ def ingest_latest_economic_data(
     for indicator, economic_data in zip(
         indicator_list, scraped_economic_data, strict=True
     ):
-        scraping_result: ScrapingResult = _get_scraping_result_for_logged_upsert(
-            economic_data=economic_data
-        )
-        is_success: bool = _upsert_economic_data_item(
+        period_count: int = 1
+        if use_frequency_lookback:
+            period_count = ECONOMIC_DATA_LOOKBACK_PERIODS_BY_FREQUENCY.get(
+                EconomicPublicationFrequencyChoices(value=indicator.frequency),
+                1,
+            )
+        is_success: bool = _upsert_scraped_periods_for_indicator(
             indicator=indicator,
-            period=scraping_result.get("period"),
-            data_value=scraping_result.get("data_value"),
-            comment=scraping_result.get("comment"),
+            economic_data=economic_data,
+            period_count=period_count,
         )
         if not is_success:
             economic_data_not_updated.append(indicator.full_name)
@@ -345,7 +391,7 @@ def ingest_economic_data_for_publication_day(
     """
     due_before: date = publication_day + timedelta(days=1)
     indicators: list[EconomicIndicatorInformationModel] = list(
-        economic_indicators.get_economic_indicators_to_update(
+        get_economic_indicators_to_update(
             start_date=publication_day,
             due_before=due_before,
         )
@@ -357,14 +403,13 @@ def ingest_economic_data_for_publication_day(
             indicator_not_updated=[],
             schedule_not_updated=[],
         )
-    indicator_not_updated: list[str] = ingest_latest_economic_data(
-        indicators=indicators
+    indicator_not_updated: list[str] = ingest_economic_data(
+        indicators=indicators,
+        use_frequency_lookback=False,
     )
     schedule_not_updated: list[str] = []
     if update_schedule:
-        schedule_not_updated = publication.update_publication_schedules(
-            indicators=indicators
-        )
+        schedule_not_updated = update_publication_schedules(indicators=indicators)
     return EconomicPublicationDayIngestResult(
         date=publication_day.isoformat(),
         updated_indicators=[indicator.full_name for indicator in indicators],

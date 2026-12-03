@@ -10,7 +10,6 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-import market_overview.services.market_data as market_data
 from core.open_api.schema import (
     ApiTags,
     BadRequestOpenApiResponse,
@@ -36,7 +35,7 @@ from market_overview.open_api.response_serializers import (
     DeleteAssetResponseSerializer,
     GetAssetNamesResponseSerializer,
 )
-from market_overview.services.market_data import AssetNames
+from market_overview.services.market_data import AssetNames, get_asset_names
 
 MARKET_DATA_JSON: str = "market_overview/data_sources/market_data.json"
 
@@ -161,9 +160,7 @@ class GetAssetNamesView(BaseAPIView):
     )
     def get(self, validated_data: _GetAssetNamesValidatedData) -> Response:
         """List all asset names in the database."""
-        asset_names: list[AssetNames] = market_data.get_asset_names(
-            filters=validated_data
-        )
+        asset_names: list[AssetNames] = get_asset_names(filters=validated_data)
         return Response(
             data=get_serializer_payload(
                 serializer=GetAssetNamesResponseSerializer(

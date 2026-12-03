@@ -7,7 +7,6 @@ import pytest
 from django.test import TestCase
 from freezegun import freeze_time
 
-import central_banks_overview.tasks as tasks
 from central_banks_overview.models import (
     CentralBankChoices,
     CentralBankMeetingModel,
@@ -35,7 +34,12 @@ from central_banks_overview.services.scrapers.tfx_mutan_futures import (
     _get_mutan_futures_accrual_dates,
     _get_mutan_futures_prices_from_tfx,
 )
-from central_banks_overview.tasks import _CeleryTaskResult
+from central_banks_overview.tasks import (
+    _CeleryTaskResult,
+    scheduled_stir_futures_price_update_logs_cleanup,
+    scheduled_stir_prices_ingestion,
+    scheduled_update_cb_info_and_stir_futures_prices_cleanup_after_meetings,
+)
 from core.testing import MockResponse, parse_query_for_testing, read_file_content
 from market_overview.services.scrapers.common import ScrapingResult
 
@@ -115,9 +119,7 @@ class TestScheduledStirPricesIngestion(TestCase):
         # Verify no STIR futures prices exist before
         assert StirFuturesModel.objects.filter(date=price_date).count() == 0
 
-        result: _CeleryTaskResult = tasks.scheduled_stir_prices_ingestion(
-            two_bdays_ago=False
-        )
+        result: _CeleryTaskResult = scheduled_stir_prices_ingestion(two_bdays_ago=False)
         assert result == _CeleryTaskResult(
             status="success",
             message="STIR Futures prices successfully ingested for 2025-12-05",
@@ -265,9 +267,7 @@ class TestScheduledStirPricesIngestion(TestCase):
         # Verify no STIR futures prices exist before
         StirFuturesModel.objects.filter(date=price_date).count()
 
-        result: _CeleryTaskResult = tasks.scheduled_stir_prices_ingestion(
-            two_bdays_ago=True
-        )
+        result: _CeleryTaskResult = scheduled_stir_prices_ingestion(two_bdays_ago=True)
         assert result == _CeleryTaskResult(
             status="success",
             message="STIR Futures prices successfully ingested for 2025-12-04",
@@ -379,7 +379,7 @@ class TestScheduledStirPricesIngestion(TestCase):
         mock_yahoo_finance.side_effect = Exception("Network error")
 
         with pytest.raises(Exception, match="Network error"):
-            tasks.scheduled_stir_prices_ingestion(two_bdays_ago=False)
+            scheduled_stir_prices_ingestion(two_bdays_ago=False)
 
 
 class TestScheduledStirFuturesPriceUpdateLogsCleanup(TestCase):
@@ -446,9 +446,7 @@ class TestScheduledStirFuturesPriceUpdateLogsCleanup(TestCase):
             },
         ]
 
-        result: _CeleryTaskResult = (
-            tasks.scheduled_stir_futures_price_update_logs_cleanup()
-        )
+        result: _CeleryTaskResult = scheduled_stir_futures_price_update_logs_cleanup()
         assert result == _CeleryTaskResult(
             status="success",
             message="Stir futures price update logs deleted successfully for 2025-11-01",
@@ -524,9 +522,7 @@ class TestScheduledStirFuturesPriceUpdateLogsCleanup(TestCase):
             },
         ]
 
-        result: _CeleryTaskResult = (
-            tasks.scheduled_stir_futures_price_update_logs_cleanup()
-        )
+        result: _CeleryTaskResult = scheduled_stir_futures_price_update_logs_cleanup()
         assert result == _CeleryTaskResult(
             status="success",
             message="Stir futures price update logs deleted successfully for 2024-12-01",
@@ -543,7 +539,7 @@ class TestScheduledStirFuturesPriceUpdateLogsCleanup(TestCase):
 
     @freeze_time(time_to_freeze="2025-12-15")
     @patch(
-        "central_banks_overview.tasks.stir_prices_ingestion.delete_stir_futures_price_update_logs_before_date"
+        "central_banks_overview.tasks.delete_stir_futures_price_update_logs_before_date"
     )
     def test_scheduled_stir_futures_price_update_logs_cleanup_error(
         self, mock_delete: MagicMock
@@ -556,7 +552,7 @@ class TestScheduledStirFuturesPriceUpdateLogsCleanup(TestCase):
         mock_delete.side_effect = Exception("Database error")
 
         with pytest.raises(Exception, match="Database error"):
-            tasks.scheduled_stir_futures_price_update_logs_cleanup()
+            scheduled_stir_futures_price_update_logs_cleanup()
 
 
 class TestScheduledUpdateCbInfoAndStirFuturesPricesCleanupAfterMeetings(TestCase):
@@ -583,7 +579,7 @@ class TestScheduledUpdateCbInfoAndStirFuturesPricesCleanupAfterMeetings(TestCase
 
     @freeze_time(time_to_freeze="2025-12-15")
     @patch(
-        "central_banks_overview.services.central_banks_data.ingest_central_bank_data"
+        "central_banks_overview.services.central_banks_meetings.ingest_central_bank_data"
     )
     @patch(
         "central_banks_overview.services.central_banks_meetings.extract_fomc_meeting_dates"
@@ -672,7 +668,9 @@ class TestScheduledUpdateCbInfoAndStirFuturesPricesCleanupAfterMeetings(TestCase
         assert StirFuturesModel.objects.count() == 4
         assert CentralBankMeetingModel.objects.count() == 3
 
-        result: _CeleryTaskResult = tasks.scheduled_update_cb_info_and_stir_futures_prices_cleanup_after_meetings()
+        result: _CeleryTaskResult = (
+            scheduled_update_cb_info_and_stir_futures_prices_cleanup_after_meetings()
+        )
         assert result == {
             "status": "success",
             "message": (
@@ -729,7 +727,7 @@ class TestScheduledUpdateCbInfoAndStirFuturesPricesCleanupAfterMeetings(TestCase
 
     @freeze_time(time_to_freeze="2025-12-15")
     @patch(
-        "central_banks_overview.services.central_banks_data.ingest_central_bank_data"
+        "central_banks_overview.services.central_banks_meetings.ingest_central_bank_data"
     )
     @patch(
         "central_banks_overview.services.central_banks_meetings.extract_fomc_meeting_dates"
@@ -839,7 +837,9 @@ class TestScheduledUpdateCbInfoAndStirFuturesPricesCleanupAfterMeetings(TestCase
             },
         ]
 
-        result: _CeleryTaskResult = tasks.scheduled_update_cb_info_and_stir_futures_prices_cleanup_after_meetings()
+        result: _CeleryTaskResult = (
+            scheduled_update_cb_info_and_stir_futures_prices_cleanup_after_meetings()
+        )
         assert result == {
             "status": "success",
             "message": "Past-meeting cleanup completed for ['FRB - 2025-12-08']",
@@ -976,7 +976,9 @@ class TestScheduledUpdateCbInfoAndStirFuturesPricesCleanupAfterMeetings(TestCase
             == initial_meetings
         )
 
-        result: _CeleryTaskResult = tasks.scheduled_update_cb_info_and_stir_futures_prices_cleanup_after_meetings()
+        result: _CeleryTaskResult = (
+            scheduled_update_cb_info_and_stir_futures_prices_cleanup_after_meetings()
+        )
         assert result == {
             "status": "success",
             "message": "No central banks with past meetings to process",
@@ -1052,7 +1054,9 @@ class TestScheduledUpdateCbInfoAndStirFuturesPricesCleanupAfterMeetings(TestCase
         assert parse_query_for_testing(StirFuturesModel.objects.all()) == initial_prices
         assert CentralBankMeetingModel.objects.all().count() == 0
 
-        result: _CeleryTaskResult = tasks.scheduled_update_cb_info_and_stir_futures_prices_cleanup_after_meetings()
+        result: _CeleryTaskResult = (
+            scheduled_update_cb_info_and_stir_futures_prices_cleanup_after_meetings()
+        )
         assert result == {
             "status": "success",
             "message": "No central banks with past meetings to process",
@@ -1063,7 +1067,7 @@ class TestScheduledUpdateCbInfoAndStirFuturesPricesCleanupAfterMeetings(TestCase
 
     @freeze_time(time_to_freeze="2025-12-15")
     @patch(
-        "central_banks_overview.services.central_banks_data.ingest_central_bank_data"
+        "central_banks_overview.services.central_banks_meetings.ingest_central_bank_data"
     )
     @patch(
         "central_banks_overview.services.central_banks_meetings.extract_fomc_meeting_dates"
@@ -1120,7 +1124,7 @@ class TestScheduledUpdateCbInfoAndStirFuturesPricesCleanupAfterMeetings(TestCase
         assert StirFuturesModel.objects.count() == 1
 
         with pytest.raises(Exception, match="Ingestion error"):
-            tasks.scheduled_update_cb_info_and_stir_futures_prices_cleanup_after_meetings()
+            scheduled_update_cb_info_and_stir_futures_prices_cleanup_after_meetings()
         # Key-rate ingest runs before STIR cleanup, so the price remains on error.
         assert StirFuturesModel.objects.count() == 1
         mock_ingest_data.assert_called_once_with(
@@ -1129,11 +1133,9 @@ class TestScheduledUpdateCbInfoAndStirFuturesPricesCleanupAfterMeetings(TestCase
         )
 
     @freeze_time(time_to_freeze="2025-12-15")
+    @patch("central_banks_overview.tasks.ingest_central_bank_meeting_dates")
     @patch(
-        "central_banks_overview.services.central_banks_meetings.ingest_central_bank_meeting_dates"
-    )
-    @patch(
-        "central_banks_overview.services.central_banks_data.ingest_central_bank_data"
+        "central_banks_overview.services.central_banks_meetings.ingest_central_bank_data"
     )
     @patch(
         "central_banks_overview.services.central_banks_meetings.extract_fomc_meeting_dates"
@@ -1192,7 +1194,7 @@ class TestScheduledUpdateCbInfoAndStirFuturesPricesCleanupAfterMeetings(TestCase
         assert StirFuturesModel.objects.count() == 1
 
         with pytest.raises(Exception, match="Meetings ingestion error"):
-            tasks.scheduled_update_cb_info_and_stir_futures_prices_cleanup_after_meetings()
+            scheduled_update_cb_info_and_stir_futures_prices_cleanup_after_meetings()
         # Meetings ingest runs before STIR cleanup, so the price remains on error.
         assert StirFuturesModel.objects.count() == 1
         mock_ingest_data.assert_called_once_with(

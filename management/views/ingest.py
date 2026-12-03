@@ -3,10 +3,12 @@
 from datetime import date
 from typing import TypedDict
 
+from celery.result import AsyncResult
 from rest_framework import status
 from rest_framework.response import Response
 
 from core.open_api.schema import (
+    AcceptedOpenApiResponse,
     ApiTags,
     BadRequestOpenApiResponse,
     CreatedOpenApiResponse,
@@ -14,21 +16,24 @@ from core.open_api.schema import (
 )
 from core.open_api.serializers import get_serializer_payload
 from core.views import BaseAPIView
+from management.delayed import (
+    HistoricalIngestTaskResult,
+    ingest_market_watch_historical_task,
+)
 from management.open_api.request_serializers import (
     IngestHistoricalSerializer,
     IngestSerializer,
 )
 from management.open_api.response_serializers import (
-    IngestHistoricalResponseSerializer,
+    IngestHistoricalQueuedResponseSerializer,
     IngestResponseSerializer,
 )
 from management.services.ingest import (
     DayIngestRunResult,
     DayIngestStepResult,
-    HistoricalIngestRunResult,
-    ingest_market_watch_date_range,
     ingest_market_watch_day,
 )
+from market_analysis.tasks import schedule_market_analysis_after_ingestion
 
 
 class _IngestValidatedData(TypedDict):
@@ -52,13 +57,13 @@ class _IngestResponseBody(TypedDict):
     steps: list[DayIngestStepResult]
 
 
-class _IngestHistoricalResponseBody(TypedDict):
-    """JSON body returned by the historical ingest endpoint."""
+class _IngestHistoricalQueuedResponseBody(TypedDict):
+    """JSON body returned when historical ingest is queued on Celery."""
 
     message: str
+    task_id: str
     start_date: str
     end_date: str
-    days: list[DayIngestRunResult]
 
 
 class IngestView(BaseAPIView):
@@ -72,7 +77,8 @@ class IngestView(BaseAPIView):
             "prices, STIR futures, sector analysis, earnings watchlist, bond "
             "auctions, and economic indicators due that publication day. Each "
             "step uses its own Redis lock; locked or failing steps are reported "
-            "and the remaining steps still run."
+            "and the remaining steps still run. Afterwards queues the "
+            "market-analysis pipeline for the same requested date."
         ),
         request_serializer=IngestSerializer,
         response=CreatedOpenApiResponse(response_serializer=IngestResponseSerializer),
@@ -86,6 +92,7 @@ class IngestView(BaseAPIView):
         run_result: DayIngestRunResult = ingest_market_watch_day(
             target_date=target_date
         )
+        schedule_market_analysis_after_ingestion(price_date=target_date)
         response_body: _IngestResponseBody = _IngestResponseBody(
             message="Market Watch day ingest finished",
             date=run_result["date"],
@@ -100,20 +107,21 @@ class IngestView(BaseAPIView):
 
 
 class IngestHistoricalView(BaseAPIView):
-    """Ingest every Market Watch day feed for an inclusive calendar-day window."""
+    """Queue Market Watch day ingest for an inclusive calendar-day window."""
 
     @open_api(
         tags=[ApiTags.MANAGEMENT],
         summary="Ingest All Data (Historical)",
         description=(
-            "Run the Market Watch ingest bundle for every calendar day from "
-            "start_date through end_date inclusive. Each day uses the same "
-            "per-step Redis locks as the single-day endpoint; locked or failing "
-            "steps are reported per day and remaining steps / days still run."
+            "Queue the Market Watch ingest bundle for every calendar day from "
+            "start_date through end_date inclusive on Celery. Returns 202 with "
+            "a task_id immediately; follow progress in Flower / Celery logs. "
+            "Each day uses the same per-step Redis locks as the single-day "
+            "endpoint."
         ),
         request_serializer=IngestHistoricalSerializer,
-        response=CreatedOpenApiResponse(
-            response_serializer=IngestHistoricalResponseSerializer
+        response=AcceptedOpenApiResponse(
+            response_serializer=IngestHistoricalQueuedResponseSerializer
         ),
         error_responses=[
             BadRequestOpenApiResponse(
@@ -123,20 +131,28 @@ class IngestHistoricalView(BaseAPIView):
         ],
     )
     def post(self, validated_data: _IngestHistoricalValidatedData) -> Response:
-        """Ingest every Market Watch day feed for the requested date window."""
-        run_result: HistoricalIngestRunResult = ingest_market_watch_date_range(
-            start_date=validated_data["start_date"],
-            end_date=validated_data["end_date"],
+        """Queue historical Market Watch ingest for the requested date window."""
+        start_date: date = validated_data["start_date"]
+        end_date: date = validated_data["end_date"]
+        async_result: AsyncResult[HistoricalIngestTaskResult] = (
+            ingest_market_watch_historical_task.delay(
+                start_date=start_date.isoformat(),
+                end_date=end_date.isoformat(),
+            )
         )
-        response_body: _IngestHistoricalResponseBody = _IngestHistoricalResponseBody(
-            message="Market Watch historical ingest finished",
-            start_date=run_result["start_date"],
-            end_date=run_result["end_date"],
-            days=run_result["days"],
+        response_body: _IngestHistoricalQueuedResponseBody = (
+            _IngestHistoricalQueuedResponseBody(
+                message="Market Watch historical ingest queued",
+                task_id=str(async_result.id),
+                start_date=start_date.isoformat(),
+                end_date=end_date.isoformat(),
+            )
         )
         return Response(
             data=get_serializer_payload(
-                serializer=IngestHistoricalResponseSerializer(instance=response_body)
+                serializer=IngestHistoricalQueuedResponseSerializer(
+                    instance=response_body
+                )
             ),
-            status=status.HTTP_201_CREATED,
+            status=status.HTTP_202_ACCEPTED,
         )

@@ -7,7 +7,6 @@ from unittest.mock import MagicMock, patch
 from django.test import TestCase
 from openpyxl import Workbook
 
-import market_overview.services.scrapers.bond_auctions.schedules as bond_auction_schedules
 from core.testing import read_file_content
 from market_overview.models.bond_auctions import (
     BondAuctionBondTypeChoices,
@@ -41,14 +40,12 @@ class TestListAftBondAuctions(TestCase):
     @patch(
         target="market_overview.services.scrapers.bond_auctions.aft._list_aft_oat_history_auctions"
     )
-    @patch(target=f"{bond_auction_schedules.__name__}.fetch_aft_page_html")
     @patch(
         target="market_overview.services.scrapers.bond_auctions.aft.fetch_aft_page_html"
     )
     def test_list_aft_bond_auctions(
         self,
-        mock_fetch_results: MagicMock,
-        mock_fetch_calendar: MagicMock,
+        mock_fetch_aft_page_html: MagicMock,
         mock_list_aft_oat_history_auctions: MagicMock,
         mock_sleep: MagicMock,
     ) -> None:
@@ -67,7 +64,7 @@ class TestListAftBondAuctions(TestCase):
         mock_list_aft_oat_history_auctions.return_value = []
         mock_sleep.return_value = None
 
-        def _mock_fetch_aft_page_html(
+        def _fetch_aft_page_html_by_url(
             url: str, form_data_items: object = ()
         ) -> str | None:
             if url == AFT_AUCTION_CALENDAR_URL:
@@ -76,8 +73,7 @@ class TestListAftBondAuctions(TestCase):
                 return latest_html
             return None
 
-        mock_fetch_results.side_effect = _mock_fetch_aft_page_html
-        mock_fetch_calendar.side_effect = _mock_fetch_aft_page_html
+        mock_fetch_aft_page_html.side_effect = _fetch_aft_page_html_by_url
 
         result: list[ScrapedBondAuction] = list_aft_bond_auctions(
             start_date=date(year=2026, month=11, day=1),

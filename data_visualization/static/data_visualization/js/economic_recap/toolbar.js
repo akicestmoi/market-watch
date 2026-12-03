@@ -325,9 +325,12 @@ const economicRecapTableBody = document.querySelector(
 let activeIndicatorInfoBubbleRow = null;
 if (indicatorInfoBubble && economicRecapTableBody) {
   economicRecapTableBody.addEventListener("mouseover", (event) => {
-    // Source column owns the docs URL link — no methodology bubble there.
-    if (isSourceCellTarget(event.target)) {
-      hideIndicatorInfoBubble();
+    // Methodology bubble only on the Name cell — not value / period / source /
+    // category / subcategory (or any other) cells.
+    if (!isNameCellTarget(event.target)) {
+      if (activeIndicatorInfoBubbleRow) {
+        hideIndicatorInfoBubble();
+      }
       return;
     }
     const row = event.target.closest("tr.indicator-row");
@@ -348,31 +351,33 @@ if (indicatorInfoBubble && economicRecapTableBody) {
     positionIndicatorInfoBubble(indicatorInfoBubble, event);
   });
   economicRecapTableBody.addEventListener("mousemove", (event) => {
-    if (isSourceCellTarget(event.target)) {
-      hideIndicatorInfoBubble();
+    if (!isNameCellTarget(event.target)) {
+      if (activeIndicatorInfoBubbleRow) {
+        hideIndicatorInfoBubble();
+      }
       return;
     }
     if (indicatorInfoBubble.hidden) {
       return;
     }
-    const row = event.target.closest("tr.indicator-row");
-    if (!row) {
-      return;
-    }
     positionIndicatorInfoBubble(indicatorInfoBubble, event);
   });
   economicRecapTableBody.addEventListener("mouseout", (event) => {
-    const row = event.target.closest("tr.indicator-row");
-    if (!row) {
-      return;
-    }
-    const nextRow = event.relatedTarget
-      ? event.relatedTarget.closest("tr.indicator-row")
+    const nameCell = event.target.closest
+      ? event.target.closest(".name-cell")
       : null;
-    if (nextRow === row && !isSourceCellTarget(event.relatedTarget)) {
+    if (!nameCell) {
       return;
     }
-    if (activeIndicatorInfoBubbleRow === row) {
+    const nextNameCell =
+      event.relatedTarget && event.relatedTarget.closest
+        ? event.relatedTarget.closest(".name-cell")
+        : null;
+    if (nextNameCell === nameCell) {
+      return;
+    }
+    const row = nameCell.closest("tr.indicator-row");
+    if (row && activeIndicatorInfoBubbleRow === row) {
       hideIndicatorInfoBubble();
     }
   });

@@ -176,6 +176,16 @@ class CreatedOpenApiResponse(SuccessResponse):
         )
 
 
+class AcceptedOpenApiResponse(SuccessResponse):
+    """202 Accepted Response (async work queued)."""
+
+    def __init__(self, response_serializer: type[S] | None = None) -> None:
+        super().__init__(
+            response_serializer=response_serializer or DefaultOpenApiResponseSerializer,
+            status_code=status.HTTP_202_ACCEPTED,
+        )
+
+
 def _build_parameters_for_get_requests(
     request_serializer: type[APISerializer | APIListSerializer],
 ) -> list[OpenApiParameter]:

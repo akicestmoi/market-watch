@@ -9,7 +9,6 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-import market_overview.services.sector_analysis as sector_analysis
 from core.open_api.schema import (
     ApiTags,
     BadRequestOpenApiResponse,
@@ -32,7 +31,15 @@ from market_overview.open_api.response_serializers import (
     GetSectorAnalysisResponseSerializer,
     IngestSectorAnalysisResponseSerializer,
 )
-from market_overview.services.sector_analysis import SectorAnalysisIngestionResult
+from market_overview.services.sector_analysis import (
+    SectorAnalysisIngestionResult,
+    SubsectorDailyMovesForLocation,
+    get_lock_key_for_sector_analysis_ingestion,
+    ingest_all_equity_index_subsector_daily_moves_for_date_range,
+    ingest_equity_index_subsector_daily_moves_for_date_range,
+    list_subsector_daily_moves_for_location_on_date,
+    seed_single_name_catalog_from_json,
+)
 
 
 class GenerateBaseSingleNameCatalogView(BaseAPIView):
@@ -55,9 +62,7 @@ class GenerateBaseSingleNameCatalogView(BaseAPIView):
     def post(self, _request: Request) -> Response:
         """Seed the single-name catalog from the JSON file."""
         try:
-            catalog_entry_count: int = (
-                sector_analysis.seed_single_name_catalog_from_json()
-            )
+            catalog_entry_count: int = seed_single_name_catalog_from_json()
         except ValueError as exc:
             raise ValidationError(detail=str(exc)) from exc
         return Response(
@@ -96,12 +101,12 @@ def _ingest_sector_analysis_window(
     """Ingest one or all equity indexes for an inclusive date window."""
     try:
         if equity_index_raw:
-            return sector_analysis.ingest_equity_index_subsector_daily_moves_for_date_range(
+            return ingest_equity_index_subsector_daily_moves_for_date_range(
                 equity_index=EquityIndexChoices(value=equity_index_raw),
                 start_date=start_date,
                 end_date=end_date,
             )
-        return sector_analysis.ingest_all_equity_index_subsector_daily_moves_for_date_range(
+        return ingest_all_equity_index_subsector_daily_moves_for_date_range(
             start_date=start_date,
             end_date=end_date,
         )
@@ -115,7 +120,7 @@ def _post_sector_analysis_ingest(
     equity_index_raw: str | None,
 ) -> Response:
     """Lock, ingest, and return the sector-analysis ingest response."""
-    lock_key: str = sector_analysis.get_lock_key_for_sector_analysis_ingestion(
+    lock_key: str = get_lock_key_for_sector_analysis_ingestion(
         start_date=start_date,
         end_date=end_date,
     )
@@ -262,8 +267,8 @@ class GetSectorAnalysisView(BaseAPIView):
     )
     def get(self, validated_data: _GetSectorAnalysisValidatedData) -> Response:
         """Return stored subsector day moves for the requested location and date."""
-        payload: sector_analysis.SubsectorDailyMovesForLocation = (
-            sector_analysis.list_subsector_daily_moves_for_location_on_date(
+        payload: SubsectorDailyMovesForLocation = (
+            list_subsector_daily_moves_for_location_on_date(
                 location=LocationChoices(value=validated_data["location"]),
                 target_date=validated_data["date"],
             )

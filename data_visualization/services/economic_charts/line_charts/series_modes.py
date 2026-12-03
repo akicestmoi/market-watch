@@ -7,6 +7,9 @@ from data_visualization.services.config import (
     ECONOMIC_CHARTS_CROSS_REGION_LOCATIONS,
     YTD_CHART_MODES,
 )
+from data_visualization.services.economic_charts.line_charts.series_window_alignment import (
+    parse_base_unit,
+)
 from data_visualization.services.economic_recap.table_content.display_values import (
     get_indicator_price_basis,
 )
@@ -30,8 +33,6 @@ from economic_overview.models.economic_indicators import (
     IndicatorPriceBasisChoices,
 )
 from economic_overview.services.config.common import ANNUALIZED_ABS_LEVEL_TICKERS
-
-from .series_window_alignment import parse_base_unit
 
 
 class SelectedIndicatorAndMode(TypedDict):

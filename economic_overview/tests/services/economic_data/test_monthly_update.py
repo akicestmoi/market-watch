@@ -65,7 +65,7 @@ class TestRunMonthlyPublicationUpdate(TestCase):
 
     @freeze_time(time_to_freeze="2026-11-01")
     @patch(
-        target="economic_overview.services.economic_data.monthly_update.ingest_latest_economic_data"
+        target="economic_overview.services.economic_data.monthly_update.ingest_economic_data"
     )
     def test_run_monthly_publication_update_ingests_on_first_of_month(
         self, mock_ingest_latest: MagicMock
@@ -91,11 +91,14 @@ class TestRunMonthlyPublicationUpdate(TestCase):
                 )
             ],
         )
-        mock_ingest_latest.assert_called_once_with(indicators=[self.indicator])
+        mock_ingest_latest.assert_called_once_with(
+            indicators=[self.indicator],
+            use_frequency_lookback=False,
+        )
 
     @freeze_time(time_to_freeze="2026-11-11")
     @patch(
-        target="economic_overview.services.economic_data.monthly_update.ingest_latest_economic_data"
+        target="economic_overview.services.economic_data.monthly_update.ingest_economic_data"
     )
     def test_run_monthly_publication_update_force_reports_failed(
         self, mock_ingest_latest: MagicMock

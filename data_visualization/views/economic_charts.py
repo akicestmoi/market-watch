@@ -11,11 +11,6 @@ from data_visualization.services.config import (
     ECONOMIC_CHARTS_CROSS_REGION_LOCATIONS,
     ChartPeriodWindow,
 )
-from data_visualization.services.economic_charts import (
-    indicator_selection,
-    industry_profitability,
-    trade_rankings,
-)
 from data_visualization.services.economic_charts.indicator_breakdown.breakdown_panels import (
     get_composition_chart_panels,
 )
@@ -25,9 +20,14 @@ from data_visualization.services.economic_charts.indicator_breakdown.composition
 from data_visualization.services.economic_charts.indicator_selection import (
     EconomicChartsDropdownValues,
     SelectedIndicatorsByCategorySubcategory,
+    get_default_cross_region_indicator_selections,
+    get_default_indicator_selections,
+    get_economic_charts_dropdown_values,
+    get_selected_indicators_by_category_subcategory,
 )
 from data_visualization.services.economic_charts.industry_profitability import (
     IndustryProfitabilityPanel,
+    get_industry_profitability_panels,
 )
 from data_visualization.services.economic_charts.line_charts.charts_data import (
     EconomicChartsData,
@@ -35,6 +35,7 @@ from data_visualization.services.economic_charts.line_charts.charts_data import 
 )
 from data_visualization.services.economic_charts.trade_rankings import (
     TradeRankingChartsPanel,
+    get_trade_ranking_panels,
 )
 from economic_overview.models.common import EconomicDataLocationChoices
 from economic_overview.models.economic_indicators import EconomicDataCategoryChoices
@@ -44,19 +45,17 @@ from economic_overview.models.economic_indicators import EconomicDataCategoryCho
 def _get_economic_charts_default_values() -> dict[str, str]:
     """Return default GET param values for the economic charts page."""
     # Usage of dict: keys are '{region}_{category}_{subcategory}_indicator' suffixes; values are encoded selections.
-    us_defaults: dict[str, str] = indicator_selection.get_default_indicator_selections(
+    us_defaults: dict[str, str] = get_default_indicator_selections(
         location=EconomicDataLocationChoices.US,
     )
     # Usage of dict: keys are runtime-derived strings; values match the annotated value type.
-    cross_defaults: dict[str, str] = (
-        indicator_selection.get_default_cross_region_indicator_selections()
-    )
+    cross_defaults: dict[str, str] = get_default_cross_region_indicator_selections()
     # Usage of dict: keys are '{region}_{category}_{subcategory}_indicator' suffixes; values are encoded selections.
-    fr_defaults: dict[str, str] = indicator_selection.get_default_indicator_selections(
+    fr_defaults: dict[str, str] = get_default_indicator_selections(
         location=EconomicDataLocationChoices.FR,
     )
     # Usage of dict: keys are '{region}_{category}_{subcategory}_indicator' suffixes; values are encoded selections.
-    jp_defaults: dict[str, str] = indicator_selection.get_default_indicator_selections(
+    jp_defaults: dict[str, str] = get_default_indicator_selections(
         location=EconomicDataLocationChoices.JP,
     )
     # Usage of dict: GET param names mapped to default string values.
@@ -210,14 +209,12 @@ def _load_economic_charts_panel_payload(
 ) -> _EconomicChartsPanelPayload:
     """Load dropdown options and chart panel data for economic charts."""
     region_selection: _EconomicChartsRegionSelection = page_state.region_selection
-    dropdown_values: EconomicChartsDropdownValues = (
-        indicator_selection.get_economic_charts_dropdown_values(
-            cross_region=region_selection.cross_region,
-            location=region_selection.location,
-        )
+    dropdown_values: EconomicChartsDropdownValues = get_economic_charts_dropdown_values(
+        cross_region=region_selection.cross_region,
+        location=region_selection.location,
     )
     selected_indicators_by_chart: list[SelectedIndicatorsByCategorySubcategory] = (
-        indicator_selection.get_selected_indicators_by_category_subcategory(
+        get_selected_indicators_by_category_subcategory(
             region_key=region_selection.region_key,
             front_data=page_state.front_data,
         )
@@ -237,17 +234,15 @@ def _load_economic_charts_panel_payload(
         cross_region=region_selection.cross_region,
     )
     industry_profitability_panels: list[IndustryProfitabilityPanel] = (
-        industry_profitability.get_industry_profitability_panels(
+        get_industry_profitability_panels(
             location=region_selection.location,
             cross_region=region_selection.cross_region,
             period_window=page_state.period_window,
         )
     )
-    trade_ranking_panels: list[TradeRankingChartsPanel] = (
-        trade_rankings.get_trade_ranking_panels(
-            location=region_selection.location,
-            cross_region=region_selection.cross_region,
-        )
+    trade_ranking_panels: list[TradeRankingChartsPanel] = get_trade_ranking_panels(
+        location=region_selection.location,
+        cross_region=region_selection.cross_region,
     )
     return _EconomicChartsPanelPayload(
         dropdown_values=dropdown_values,

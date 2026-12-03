@@ -24,8 +24,8 @@ JP_CAO_REAL_SA_CSV_FILENAME_PREFIX: str = "gaku-jk"
 JP_CAO_REAL_SA_COLUMN_BY_TICKER: dict[str, int] = {
     "gaku-jk": 1,  # GDP (expenditure approach)
     "gaku-jk-hh": 3,  # Consumption of Households
+    "gaku-jk-pni": 6,  # Business capex
     "gaku-jk-gov": 8,  # Government Spending
-    "gaku-jk-gfcf": 27,  # Gross Fixed Capital Formation
     "gaku-jk-nx": 11,  # Net Exports (goods & services)
     "gaku-jk-ex": 12,  # Exports
     "gaku-jk-im": 13,  # Imports
@@ -124,6 +124,22 @@ JP_CAO_SHOUHI_COLUMN_BY_TICKER: dict[str, int] = {
     JP_CAO_CONSUMER_CONFIDENCE_TICKER: JP_CAO_SHOUHI_CCI_COLUMN,
     JP_CAO_EMPLOYMENT_CONFIDENCE_TICKER: JP_CAO_SHOUHI_EMPLOYMENT_COLUMN,
 }
+
+# Indexes of Business Conditions — historical CI Leading / Coincident workbook.
+# Release page lists a dated 'MMddci.xlsx' historical file that changes each print.
+JP_CAO_DI_PAGE_URL: str = "https://www.esri.cao.go.jp/jp/stat/di/di.html"
+JP_CAO_DI_FILES_ORIGIN: str = "https://www.esri.cao.go.jp/jp/stat/di/"
+JP_CAO_LEADING_INDEX_TICKER: str = "jp_cao_leading_ci"
+JP_CAO_COINCIDENT_INDEX_TICKER: str = "jp_cao_coincident_ci"
+# 1-based Excel columns on '指数 Indexes' (Composite Indexes, 2020=100).
+JP_CAO_DI_LEADING_COLUMN: int = 4
+JP_CAO_DI_COINCIDENT_COLUMN: int = 5
+JP_CAO_DI_COLUMN_BY_TICKER: dict[str, int] = {
+    JP_CAO_LEADING_INDEX_TICKER: JP_CAO_DI_LEADING_COLUMN,
+    JP_CAO_COINCIDENT_INDEX_TICKER: JP_CAO_DI_COINCIDENT_COLUMN,
+}
+# Dated historical workbook filenames look like '1126ci.xlsx' (not ci1/ci2/…).
+JP_CAO_DI_HISTORICAL_XLSX_NAME_PATTERN: str = r"(\d{4}ci\.xlsx)"
 
 # Machinery Orders — private excl. ships/power, monthly SA via e-Stat.
 JP_CAO_MACHINERY_ORDERS_TICKER: str = "machinery_orders_private_ex_volatile_sa"
@@ -278,6 +294,9 @@ ESTAT_SCHEDULE_MATCH_BY_TECHNICAL_NAME: dict[str, EstatCalendarMatch] = {
     "Consumer Confidence Survey": EstatCalendarMatch(
         title_keywords=("消費動向調査",),
         exclude_keywords=("消費動向指数",),
+    ),
+    "Indexes of Business Conditions": EstatCalendarMatch(
+        title_keywords=("景気動向指数",),
     ),
     "Consumer Price Index": EstatCalendarMatch(
         title_keywords=("消費者物価指数",),

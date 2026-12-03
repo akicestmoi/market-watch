@@ -8,6 +8,15 @@ from data_visualization.services.config import (
     REAL_GDP_SERIES_LABEL,
     TIME_SERIES_HISTORY_WINDOW,
 )
+from data_visualization.services.economic_recap.table_content.annual_gdp_growth import (
+    AnnualGdpGrowthTriplet,
+    EconomicRecapTimeSeriesValue,
+    compute_annual_gdp_growth_triplet,
+    list_gdp_level_points_newest_first,
+)
+from data_visualization.services.economic_recap.table_content.display_values import (
+    get_indicator_price_basis,
+)
 from economic_overview.models.common import (
     EconomicDataLocationChoices,
     EconomicDataSourceChoices,
@@ -32,14 +41,6 @@ from economic_overview.services.config.common import (
     VS_GDP_SERIES_LABELS,
 )
 from economic_overview.services.config.eurostat import NON_SEASONALLY_ADJUSTED_TICKERS
-
-from .annual_gdp_growth import (
-    AnnualGdpGrowthTriplet,
-    EconomicRecapTimeSeriesValue,
-    compute_annual_gdp_growth_triplet,
-    list_gdp_level_points_newest_first,
-)
-from .display_values import get_indicator_price_basis
 
 
 class RecapLineKey(NamedTuple):

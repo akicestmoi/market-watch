@@ -499,10 +499,10 @@ class TestCentralBankInferenceServices(TestCase):
         )
 
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.stir_prices_ingestion.get_futures_prices"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_futures_prices"
     )
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.central_banks_meetings.get_central_bank_meeting_dates"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_central_bank_meeting_dates"
     )
     def test_get_central_bank_probability_matrices_empty_list_invalid_prices(
         self,
@@ -584,10 +584,10 @@ class TestCentralBankInferenceServices(TestCase):
         ]
 
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.stir_prices_ingestion.get_futures_prices"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_futures_prices"
     )
     @patch(
-        "central_banks_overview.services.probability_inference.output_probability_matrix.central_banks_meetings.get_central_bank_meeting_dates"
+        "central_banks_overview.services.probability_inference.output_probability_matrix.get_central_bank_meeting_dates"
     )
     def test_get_central_bank_probability_matrices_empty_list_zero_prices(
         self,

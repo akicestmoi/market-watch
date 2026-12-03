@@ -135,6 +135,24 @@ def delete_economic_data_update_logs_before_date(logs_date: date) -> None:
     EconomicDataUpdateLogModel.objects.filter(date_added__lt=logs_date).delete()
 
 
+def get_economic_data_update_logs(
+    period: date | None = None,
+    ticker: str | None = None,
+) -> list[EconomicDataUpdateLogModel]:
+    """Get economic data update logs with optional period and ticker filters."""
+    logs_queryset: QuerySet[EconomicDataUpdateLogModel] = (
+        EconomicDataUpdateLogModel.objects.select_related(
+            "economic_data__indicator"
+        ).all()
+    )
+    if period is not None:
+        logs_queryset = logs_queryset.filter(economic_data__period=period)
+    if ticker is not None:
+        logs_queryset = logs_queryset.filter(economic_data__indicator__ticker=ticker)
+    # Tie-break on pk so same-second inserts stay newest-first under freezegun.
+    return list(logs_queryset.order_by("-date_added", "-pk"))
+
+
 def get_lock_key_for_economic_data_ingestion() -> str:
     """Return Redis lock key for economic data ingestion."""
     return "lock:economic_data_ingestion"

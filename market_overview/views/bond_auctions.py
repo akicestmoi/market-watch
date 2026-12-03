@@ -7,7 +7,6 @@ import redis.lock
 from rest_framework import status
 from rest_framework.response import Response
 
-import market_overview.services.bond_auctions as bond_auctions
 from core.open_api.schema import (
     ApiTags,
     BadRequestOpenApiResponse,
@@ -29,7 +28,14 @@ from market_overview.open_api.response_serializers import (
     GetBondAuctionsResponseSerializer,
     IngestBondAuctionsResponseSerializer,
 )
-from market_overview.services.bond_auctions import BondAuctionIngestionRunResult
+from market_overview.services.bond_auctions import (
+    BondAuctionIngestionResult,
+    BondAuctionIngestionRunResult,
+    BondAuctionRecord,
+    get_lock_key_for_bond_auction_ingestion,
+    ingest_bond_auctions,
+    list_bond_auctions,
+)
 from market_overview.services.config import BOND_AUCTION_LOCATIONS
 
 
@@ -54,7 +60,7 @@ class _IngestBondAuctionsResponse(TypedDict):
     message: str
     start_date: str
     end_date: str
-    results: list[bond_auctions.BondAuctionIngestionResult]
+    results: list[BondAuctionIngestionResult]
 
 
 def _parse_optional_bond_auction_location(
@@ -79,9 +85,7 @@ def _ingest_bond_auctions_for_window(
     end_date: date,
 ) -> Response:
     """Acquire the ingest lock and scrape/upsert auctions for the date window."""
-    lock_key: str = bond_auctions.get_lock_key_for_bond_auction_ingestion(
-        location=location
-    )
+    lock_key: str = get_lock_key_for_bond_auction_ingestion(location=location)
     lock: redis.lock.Lock | None = try_acquire_redis_lock(key=lock_key)
     if lock is None:
         return Response(
@@ -89,7 +93,7 @@ def _ingest_bond_auctions_for_window(
             status=status.HTTP_409_CONFLICT,
         )
     try:
-        run_result: BondAuctionIngestionRunResult = bond_auctions.ingest_bond_auctions(
+        run_result: BondAuctionIngestionRunResult = ingest_bond_auctions(
             location=location,
             start_date=start_date,
             end_date=end_date,
@@ -202,7 +206,7 @@ class _GetBondAuctionsValidatedData(TypedDict):
 class _GetBondAuctionsResponse(TypedDict):
     """Hold stored bond auctions returned by the list endpoint."""
 
-    auctions: list[bond_auctions.BondAuctionRecord]
+    auctions: list[BondAuctionRecord]
 
 
 class GetBondAuctionsView(BaseAPIView):
@@ -243,7 +247,7 @@ class GetBondAuctionsView(BaseAPIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         response_body: _GetBondAuctionsResponse = _GetBondAuctionsResponse(
-            auctions=bond_auctions.list_bond_auctions(
+            auctions=list_bond_auctions(
                 location=location_or_error,
                 start_date=start_date,
                 end_date=end_date,

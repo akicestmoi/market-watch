@@ -6,7 +6,6 @@ from enum import StrEnum
 from types import MappingProxyType
 from typing import TypedDict
 
-import market_overview.services.bond_auctions as bond_auctions
 from economic_overview.models.common import (
     EconomicDataLocationChoices,
     IndicatorBaseUnitChoices,
@@ -18,6 +17,7 @@ from economic_overview.models.economic_indicators import (
 )
 from market_overview.models.bond_auctions import BondAuctionTenorBucketChoices
 from market_overview.models.common import LocationChoices
+from market_overview.services.bond_auctions import BondAuctionResultMetricChoices
 
 # ---------------------------------------------------------------------------
 # Economic events
@@ -852,19 +852,19 @@ SECTOR_ANALYSIS_PAGE_REGIONS: frozenset[str] = frozenset(
 # Load the full stored history; the page filters to 1Y / 3Y / 5Y / 10Y / Max in JS.
 BOND_AUCTION_RESULT_SERIES_HISTORY_START: date = date(year=1990, month=1, day=1)
 BOND_AUCTION_CHART_RESULT_METRICS_BY_LOCATION: dict[
-    LocationChoices, list[bond_auctions.BondAuctionResultMetricChoices]
+    LocationChoices, list[BondAuctionResultMetricChoices]
 ] = {
     LocationChoices.US: [
-        bond_auctions.BondAuctionResultMetricChoices.BID_TO_COVER,
-        bond_auctions.BondAuctionResultMetricChoices.BID_WIDTH_BPS,
+        BondAuctionResultMetricChoices.BID_TO_COVER,
+        BondAuctionResultMetricChoices.BID_WIDTH_BPS,
     ],
     LocationChoices.FR: [
-        bond_auctions.BondAuctionResultMetricChoices.BID_TO_COVER,
-        bond_auctions.BondAuctionResultMetricChoices.YIELD_TAIL_BPS,
+        BondAuctionResultMetricChoices.BID_TO_COVER,
+        BondAuctionResultMetricChoices.YIELD_TAIL_BPS,
     ],
     LocationChoices.JP: [
-        bond_auctions.BondAuctionResultMetricChoices.BID_TO_COVER,
-        bond_auctions.BondAuctionResultMetricChoices.YIELD_TAIL_BPS,
+        BondAuctionResultMetricChoices.BID_TO_COVER,
+        BondAuctionResultMetricChoices.YIELD_TAIL_BPS,
     ],
 }
 BOND_AUCTION_ALL_PAGE_TENOR_BUCKETS: list[str] = [

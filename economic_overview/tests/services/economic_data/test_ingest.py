@@ -21,8 +21,8 @@ from economic_overview.models.economic_indicators import (
 )
 from economic_overview.services.economic_data.ingest import (
     SpecificEconomicDataNotUpdatedItem,
+    ingest_economic_data,
     ingest_historical_economic_data,
-    ingest_latest_economic_data,
     ingest_specific_economic_data,
 )
 from economic_overview.services.scrapers.common import ScrapingResult
@@ -123,7 +123,9 @@ class TestEconomicDataIngest(TestCase):
         ]
         mock_source_scrap_map[EconomicDataSourceChoices.INSEE] = mock_scraper
 
-        result: list[str] = ingest_latest_economic_data(indicators=[self.indicator])
+        result: list[str] = ingest_economic_data(
+            indicators=[self.indicator], use_frequency_lookback=False
+        )
 
         assert result == []
         economic_data: QuerySet[EconomicDataModel] = EconomicDataModel.objects.filter(
@@ -157,7 +159,9 @@ class TestEconomicDataIngest(TestCase):
         mock_scraper.return_value = [_miss_scraping_result()]
         mock_source_scrap_map[EconomicDataSourceChoices.INSEE] = mock_scraper
 
-        result: list[str] = ingest_latest_economic_data(indicators=[self.indicator])
+        result: list[str] = ingest_economic_data(
+            indicators=[self.indicator], use_frequency_lookback=False
+        )
 
         assert result == [self.indicator.full_name]
         economic_data: QuerySet[EconomicDataModel] = EconomicDataModel.objects.filter(
@@ -206,8 +210,9 @@ class TestEconomicDataIngest(TestCase):
         mock_scraper.side_effect = _scraper_side_effect
         mock_source_scrap_map[EconomicDataSourceChoices.INSEE] = mock_scraper
 
-        result: list[str] = ingest_latest_economic_data(
-            indicators=[self.indicator, other_indicator]
+        result: list[str] = ingest_economic_data(
+            indicators=[self.indicator, other_indicator],
+            use_frequency_lookback=False,
         )
 
         assert result == [other_indicator.full_name]
@@ -500,7 +505,7 @@ class TestEconomicDataIngest(TestCase):
         ]
         mock_source_scrap_map[EconomicDataSourceChoices.INSEE] = mock_scraper
 
-        ingest_latest_economic_data(indicators=[self.indicator])
+        ingest_economic_data(indicators=[self.indicator], use_frequency_lookback=False)
 
         economic_data: EconomicDataModel = EconomicDataModel.objects.get(
             indicator=self.indicator, period=date(year=2024, month=1, day=15)

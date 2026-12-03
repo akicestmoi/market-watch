@@ -1,6 +1,31 @@
 """Banque de France, ECB QSA, and OECD EO calendar / series config."""
 
 # ---------------------------------------------------------------------------
+# Publication revision markers (JP / FR / EN calendar title fragments)
+# ---------------------------------------------------------------------------
+"""Title fragments that mark a revised / second-print release day.
+
+Used when a calendar also prefers first-print titles (e.g. 速報) so both slots
+stay on the rolling schedule for JP / FR / US sources.
+"""
+
+PUBLICATION_REVISION_MARKERS: tuple[str, ...] = (
+    "改訂",
+    "révisé",
+    "révisée",
+    "révision",
+    "définitif",
+    "définitive",
+    "chiffres détaillés",
+    "revised",
+    "revision",
+    "second estimate",
+    "third estimate",
+    "final",
+    "detailed figures",
+)
+
+# ---------------------------------------------------------------------------
 # Banque de France (Webstat) — national business surveys
 # ---------------------------------------------------------------------------
 """Banque de France Webstat CSV catalog export for economic series."""
@@ -78,5 +103,3 @@ December 2026 slot from the public EO release calendar (06:00 Paris).
 OECD_ECONOMIC_OUTLOOK_PARIS_RELEASE_DATETIMES: list[tuple[int, int, int, int, int]] = [
     (2026, 12, 2, 6, 0),
 ]
-
-# ---------------------------------------------------------------------------

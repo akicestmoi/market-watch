@@ -8,7 +8,6 @@ from django.db.models import QuerySet
 from rest_framework import status
 from rest_framework.response import Response
 
-import market_overview.services.holidays as holidays
 from core.open_api.schema import (
     ApiTags,
     BadRequestOpenApiResponse,
@@ -31,6 +30,11 @@ from market_overview.open_api.response_serializers import (
     HolidayResponseSerializer,
 )
 from market_overview.services.config import HOLIDAY_COUNTRIES
+from market_overview.services.holidays import (
+    delete_holidays_before_date,
+    get_holidays,
+    ingest_one_year_holidays,
+)
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -72,9 +76,7 @@ class IngestHolidaysView(BaseAPIView):
             logger.info(
                 msg=f"Ingesting holidays for {location.value} starting from {holiday_date}",
             )
-            holidays.ingest_one_year_holidays(
-                holiday_start_date=holiday_date, location=location
-            )
+            ingest_one_year_holidays(holiday_start_date=holiday_date, location=location)
         return Response(
             data={"message": "Holidays successfully ingested."},
             status=status.HTTP_201_CREATED,
@@ -115,7 +117,7 @@ class HolidaysDetailsView(BaseAPIView):
         year: int | None = validated_data.get("year")
         months: list[int] = validated_data.get("months") or []
 
-        holiday_rows: QuerySet[HolidayModel] = holidays.get_holidays(
+        holiday_rows: QuerySet[HolidayModel] = get_holidays(
             location=location, year=year, months=months
         )
         return Response(
@@ -139,7 +141,7 @@ class HolidaysDetailsView(BaseAPIView):
         """Delete holidays before a given year."""
         holiday_date: date = validated_data["date"]
 
-        holidays.delete_holidays_before_date(holiday_date=holiday_date)
+        delete_holidays_before_date(holiday_date=holiday_date)
         return Response(
             data=get_serializer_payload(
                 serializer=DeleteHolidaysResponseSerializer(

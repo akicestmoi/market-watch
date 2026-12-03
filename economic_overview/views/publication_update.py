@@ -7,9 +7,6 @@ from rest_framework import status
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-import economic_overview.services.economic_data.indicators as economic_indicators
-import economic_overview.services.economic_data.monthly_update as economic_monthly
-import economic_overview.services.publication as publication
 from core.open_api.schema import (
     ApiTags,
     BadRequestOpenApiResponse,
@@ -32,7 +29,14 @@ from economic_overview.open_api.response_serializers import (
     MonthlyPublicationUpdateResponseSerializer,
     UpdatePublicationScheduleResponseSerializer,
 )
-from economic_overview.services.economic_data.monthly_update import MonthlyUpdateReport
+from economic_overview.services.economic_data.indicators import (
+    get_economic_indicators_by_names,
+)
+from economic_overview.services.economic_data.monthly_update import (
+    MonthlyUpdateReport,
+    run_monthly_publication_update,
+)
+from economic_overview.services.publication import update_publication_schedules
 from economic_overview.views.economic_data import EconomicOverviewBaseView
 
 
@@ -62,9 +66,7 @@ class RunMonthlyPublicationUpdateView(BaseAPIView):
             key="economic_overview:monthly_publication_update",
             locked_detail="Monthly publication update is already in progress.",
         ):
-            report: MonthlyUpdateReport = (
-                economic_monthly.run_monthly_publication_update(force=True)
-            )
+            report: MonthlyUpdateReport = run_monthly_publication_update(force=True)
         return Response(
             data=get_serializer_payload(
                 serializer=MonthlyPublicationUpdateResponseSerializer(instance=report)
@@ -107,11 +109,9 @@ class UpdatePublicationScheduleView(EconomicOverviewBaseView):
         self._validate_indicators_exist(indicator_names=indicator_names)
 
         indicators: QuerySet[EconomicIndicatorInformationModel] = (
-            economic_indicators.get_economic_indicators_by_names(
-                indicator_names=indicator_names
-            )
+            get_economic_indicators_by_names(indicator_names=indicator_names)
         )
-        schedule_not_updated: list[str] = publication.update_publication_schedules(
+        schedule_not_updated: list[str] = update_publication_schedules(
             indicators=indicators
         )
         return Response(

@@ -12,9 +12,7 @@ from market_analysis.tasks import scheduled_analysis_pipeline
 class ScheduledAnalysisPipelineTests(TestCase):
     """Tests for scheduled_analysis_pipeline Celery task."""
 
-    @patch(
-        target="market_analysis.tasks.market_analysis.run_daily_analysis_pipeline_with_lock"
-    )
+    @patch(target="market_analysis.tasks.run_daily_analysis_pipeline_with_lock")
     def test_logs_force_without_typeerror(self, mock_pipeline: MagicMock) -> None:
         """
         GIVEN a Celery market-analysis task

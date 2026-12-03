@@ -735,7 +735,9 @@ def get_publication_dates_from_fred(name: str) -> list[datetime]:
 
     Source: https://fred.stlouisfed.org/docs/api/fred/release_dates.html
     When FRED has no future schedules (BIS / Credit / ECI), fall back to the
-    publisher calendar so we still feed a real date and clock.
+    publisher calendar so we still feed a real date and clock. Multi-estimate
+    calendars (Advance / Second / Third) keep every upcoming release row so
+    revised days stay on the rolling schedule.
     """
     release_id: int | None = FRED_RELEASE_ID_BY_TECHNICAL_NAME.get(name)
     if release_id is None:

@@ -19,7 +19,7 @@ from economic_overview.models.economic_indicators import (
     EconomicPublicationFrequencyChoices,
 )
 from economic_overview.services.config.insee import (
-    INSEE_CALENDAR_TITLE_BY_TECHNICAL_NAME,
+    INSEE_CALENDAR_TITLES_BY_TECHNICAL_NAME,
     INSEE_CSV_NAME_BY_FREQUENCY,
     INSEE_HH_FCE_CHAINED_VOLUME_TICKER,
     INSEE_HH_FCE_CURRENT_PRICE_TICKER,
@@ -363,6 +363,7 @@ class _InseeAgendaFacetteConjoncture(TypedDict, total=False):
     """Nested INSEE facetteConjoncture block (fields we read)."""
 
     libelleEn: str
+    libelleFr: str
 
 
 class _InseeAgendaFamille(TypedDict, total=False):
@@ -396,13 +397,8 @@ _INSEE_AGENDA_RESPONSE_ADAPTER: TypeAdapter[_InseeAgendaResponse] = TypeAdapter[
 ](type=_InseeAgendaResponse)
 
 
-@ttl_cache(maxsize=CACHE_MAXSIZE, ttl=CACHE_TTL_SECONDS)
-def _get_insee_publication_schedule() -> pd.DataFrame:
-    """Get INSEE publication schedule.
-
-    Source: https://www.insee.fr/fr/agenda-diffusion
-    """
-    default_df: pd.DataFrame = pd.DataFrame(columns=["name", "publication_date"])
+def _fetch_validated_insee_agenda_response() -> _InseeAgendaResponse | None:
+    """POST the INSEE agenda search and validate the JSON body."""
     payload: _InseeAgendaRequest = _InseeAgendaRequest(
         q="*:*",
         start=0,
@@ -419,10 +415,9 @@ def _get_insee_publication_schedule() -> pd.DataFrame:
         logger.warning(
             msg=f"Error scraping INSEE publication schedule: {response.text}"
         )
-        return default_df
-
+        return None
     try:
-        agenda: _InseeAgendaResponse = _INSEE_AGENDA_RESPONSE_ADAPTER.validate_python(
+        return _INSEE_AGENDA_RESPONSE_ADAPTER.validate_python(
             json.loads(s=response.content),
         )
     except (
@@ -431,21 +426,51 @@ def _get_insee_publication_schedule() -> pd.DataFrame:
         ValidationError,
     ):
         logger.warning(msg="Invalid INSEE publication schedule JSON")
-        return default_df
+        return None
 
+
+def _list_insee_agenda_schedule_entries(
+    documents: list[_InseeAgendaDocument],
+) -> list[_InseePublicationScheduleRow]:
+    """Map agenda documents to bilingual schedule entries (EN then FR labels)."""
     records: list[_InseePublicationScheduleRow] = []
-    for document in agenda.get("documents", []):
+    for document in documents:
         famille: _InseeAgendaFamille | None = document.get("famille")
         facette: _InseeAgendaFacetteConjoncture | None = (
             famille.get("facetteConjoncture") if famille is not None else None
         )
-        records.append(
-            _InseePublicationScheduleRow(
-                name=(facette.get("libelleEn") or "") if facette is not None else "",
-                publication_date=document.get("embargo"),
-            )
+        english_label: str = (
+            (facette.get("libelleEn") or "") if facette is not None else ""
         )
+        french_label: str = (
+            (facette.get("libelleFr") or "") if facette is not None else ""
+        )
+        embargo: str | None = document.get("embargo")
+        for agenda_label in (english_label, french_label):
+            if not agenda_label:
+                continue
+            records.append(
+                _InseePublicationScheduleRow(
+                    name=agenda_label,
+                    publication_date=embargo,
+                )
+            )
+    return records
 
+
+@ttl_cache(maxsize=CACHE_MAXSIZE, ttl=CACHE_TTL_SECONDS)
+def _get_insee_publication_schedule() -> pd.DataFrame:
+    """Get INSEE publication schedule.
+
+    Source: https://www.insee.fr/fr/agenda-diffusion
+    """
+    default_df: pd.DataFrame = pd.DataFrame(columns=["name", "publication_date"])
+    agenda: _InseeAgendaResponse | None = _fetch_validated_insee_agenda_response()
+    if agenda is None:
+        return default_df
+    records: list[_InseePublicationScheduleRow] = _list_insee_agenda_schedule_entries(
+        documents=agenda.get("documents", [])
+    )
     df: pd.DataFrame = pd.DataFrame(data=records)
     if df.empty:
         return default_df
@@ -456,11 +481,17 @@ def _get_insee_publication_schedule() -> pd.DataFrame:
 
 @ttl_cache(maxsize=CACHE_MAXSIZE, ttl=CACHE_TTL_SECONDS)
 def get_publication_dates_from_insee(name: str) -> list[datetime]:
-    """Get upcoming publication dates from INSEE."""
-    calendar_title: str | None = INSEE_CALENDAR_TITLE_BY_TECHNICAL_NAME.get(name, name)
+    """Get upcoming publication dates from INSEE.
+
+    When a technical name maps to several agenda titles (e.g. first estimate and
+    detailed figures), all matching release days are kept.
+    """
+    calendar_titles: tuple[str, ...] = INSEE_CALENDAR_TITLES_BY_TECHNICAL_NAME.get(
+        name, (name,)
+    )
     publication_schedule: pd.DataFrame = _get_insee_publication_schedule()
     publication_date_series: pd.Series = publication_schedule[
-        publication_schedule["name"] == calendar_title
+        publication_schedule["name"].isin(values=calendar_titles)
     ]["publication_date"]
     publication_datetimes: list[datetime] = []
     for raw_timestamp in publication_date_series.tolist():

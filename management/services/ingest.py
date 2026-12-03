@@ -3,33 +3,48 @@
 import logging
 from datetime import date, timedelta
 from enum import StrEnum
-from typing import Protocol, TypedDict
+from typing import NamedTuple, Protocol, TypedDict
 
-import central_banks_overview.services.stir_prices_ingestion as stir_prices_ingestion
-import economic_overview.services.economic_data.indicators as economic_indicators
-import economic_overview.services.economic_data.ingest as economic_ingest
-import market_overview.services.bond_auctions as bond_auctions
-import market_overview.services.earnings_watchlist.watchlist_companies_listings as earnings_listings
-import market_overview.services.earnings_watchlist.watchlist_update as earnings_watchlist
-import market_overview.services.price_ingestion as price_ingestion
-import market_overview.services.sector_analysis as sector_analysis
 from central_banks_overview.services.scrapers.common import StirFutures
+from central_banks_overview.services.stir_prices_ingestion import (
+    extract_all_stir_futures_prices,
+    get_lock_key_for_stir_price_ingestion,
+    ingest_stir_futures_prices,
+)
 from core.services.locks import ResourceLocked, acquire_redis_lock
+from economic_overview.services.economic_data.indicators import (
+    get_lock_key_for_economic_data_ingestion,
+)
 from economic_overview.services.economic_data.ingest import (
     EconomicPublicationDayIngestResult,
+    ingest_economic_data_for_publication_day,
 )
 from market_overview.services.bond_auctions import (
     BondAuctionIngestionResult,
     BondAuctionIngestionRunResult,
+    get_lock_key_for_bond_auction_results_ingestion,
+    get_lookback_start_for_bond_auction_results,
+    ingest_bond_auctions,
+)
+from market_overview.services.earnings_watchlist.watchlist_companies_listings import (
+    get_lock_key_for_earnings_watchlist_ingestion,
 )
 from market_overview.services.earnings_watchlist.watchlist_update import (
     EarningsWatchlistRunResult,
+    ingest_earnings_watchlist,
 )
 from market_overview.services.price_ingestion import (
     IngestionNotUpdatedResult,
     MarketData,
+    get_lock_key_for_market_price_ingestion,
+    get_market_data,
+    ingest_market_data,
 )
-from market_overview.services.sector_analysis import SectorAnalysisIngestionResult
+from market_overview.services.sector_analysis import (
+    SectorAnalysisIngestionResult,
+    get_lock_key_for_sector_analysis_ingestion,
+    ingest_all_equity_index_subsector_daily_moves,
+)
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -53,7 +68,7 @@ class DayIngestStepStatus(StrEnum):
     SKIPPED = "skipped"
 
 
-class _MarketPricesStepDetail(TypedDict):
+class MarketPricesStepDetail(TypedDict):
     """Metrics from the market-prices day-ingest step."""
 
     asset_not_updated: list[str]
@@ -61,14 +76,14 @@ class _MarketPricesStepDetail(TypedDict):
     assets_attempted: int
 
 
-class _StirStepDetail(TypedDict):
+class StirStepDetail(TypedDict):
     """Metrics from the STIR day-ingest step."""
 
     scraped_count: int
     ingested_count: int
 
 
-class _SectorAnalysisStepIndexResult(TypedDict):
+class SectorAnalysisStepIndexResult(TypedDict):
     """One equity-index sector-ingest summary inside the sector step detail."""
 
     date: str
@@ -78,13 +93,13 @@ class _SectorAnalysisStepIndexResult(TypedDict):
     names_missing_return_count: int
 
 
-class _SectorAnalysisStepDetail(TypedDict):
+class SectorAnalysisStepDetail(TypedDict):
     """Metrics from the sector-analysis day-ingest step."""
 
-    results: list[_SectorAnalysisStepIndexResult]
+    results: list[SectorAnalysisStepIndexResult]
 
 
-class _EarningsStepDetail(TypedDict):
+class EarningsStepDetail(TypedDict):
     """Metrics from the earnings day-ingest step."""
 
     as_of: str
@@ -93,7 +108,7 @@ class _EarningsStepDetail(TypedDict):
     tickers_failed: list[str]
 
 
-class _BondAuctionsStepDetail(TypedDict):
+class BondAuctionsStepDetail(TypedDict):
     """Metrics from the bond-auctions day-ingest step."""
 
     start_date: str
@@ -101,7 +116,7 @@ class _BondAuctionsStepDetail(TypedDict):
     results: list[BondAuctionIngestionResult]
 
 
-class _EconomicsStepDetail(TypedDict):
+class EconomicsStepDetail(TypedDict):
     """Metrics from the economics day-ingest step."""
 
     updated_indicators: list[str]
@@ -109,15 +124,18 @@ class _EconomicsStepDetail(TypedDict):
     schedule_not_updated: list[str]
 
 
-# Usage of dict: empty detail on skip/fail; otherwise one of the step TypedDicts.
+class EmptyDayIngestStepDetail(TypedDict):
+    """Empty detail when a day-ingest step did not produce metrics."""
+
+
 type _StepDetail = (
-    _MarketPricesStepDetail
-    | _StirStepDetail
-    | _SectorAnalysisStepDetail
-    | _EarningsStepDetail
-    | _BondAuctionsStepDetail
-    | _EconomicsStepDetail
-    | dict[str, object]
+    MarketPricesStepDetail
+    | StirStepDetail
+    | SectorAnalysisStepDetail
+    | EarningsStepDetail
+    | BondAuctionsStepDetail
+    | EconomicsStepDetail
+    | EmptyDayIngestStepDetail
 )
 
 
@@ -167,7 +185,7 @@ def _run_step(
         return DayIngestStepResult(
             name=name,
             status=DayIngestStepStatus.SKIPPED,
-            detail={},
+            detail=EmptyDayIngestStepDetail(),
             error=str(exc.detail),
         )
     except Exception as exc:
@@ -175,7 +193,7 @@ def _run_step(
         return DayIngestStepResult(
             name=name,
             status=DayIngestStepStatus.FAILED,
-            detail={},
+            detail=EmptyDayIngestStepDetail(),
             error=str(exc),
         )
     return DayIngestStepResult(
@@ -186,44 +204,38 @@ def _run_step(
     )
 
 
-def _ingest_market_prices_step(target_date: date) -> _MarketPricesStepDetail:
+def ingest_market_prices_step(target_date: date) -> MarketPricesStepDetail:
     """Scrape and upsert market prices for 'target_date'."""
-    prices_to_ingest: list[MarketData] = price_ingestion.get_market_data(
-        target_date=target_date
-    )
-    ingestion_result: IngestionNotUpdatedResult = price_ingestion.ingest_market_data(
+    prices_to_ingest: list[MarketData] = get_market_data(target_date=target_date)
+    ingestion_result: IngestionNotUpdatedResult = ingest_market_data(
         market_data=prices_to_ingest
     )
-    return _MarketPricesStepDetail(
+    return MarketPricesStepDetail(
         asset_not_updated=ingestion_result["asset_not_updated"],
         asset_not_updated_holiday=ingestion_result["asset_not_updated_holiday"],
         assets_attempted=len(prices_to_ingest),
     )
 
 
-def _ingest_stir_step(target_date: date) -> _StirStepDetail:
+def ingest_stir_step(target_date: date) -> StirStepDetail:
     """Scrape and upsert STIR futures prices for 'target_date'."""
-    scraped: list[StirFutures] = stir_prices_ingestion.extract_all_stir_futures_prices(
-        price_date=target_date
-    )
-    ingested: list[StirFutures] = stir_prices_ingestion.ingest_stir_futures_prices(
+    scraped: list[StirFutures] = extract_all_stir_futures_prices(price_date=target_date)
+    ingested: list[StirFutures] = ingest_stir_futures_prices(
         stir_futures_prices=scraped
     )
-    return _StirStepDetail(
+    return StirStepDetail(
         scraped_count=len(scraped),
         ingested_count=len(ingested),
     )
 
 
-def _ingest_sector_analysis_step(target_date: date) -> _SectorAnalysisStepDetail:
+def ingest_sector_analysis_step(target_date: date) -> SectorAnalysisStepDetail:
     """Ingest sector / subsector day moves for every equity index on 'target_date'."""
     results: list[SectorAnalysisIngestionResult] = (
-        sector_analysis.ingest_all_equity_index_subsector_daily_moves(
-            target_date=target_date
-        )
+        ingest_all_equity_index_subsector_daily_moves(target_date=target_date)
     )
-    index_results: list[_SectorAnalysisStepIndexResult] = [
-        _SectorAnalysisStepIndexResult(
+    index_results: list[SectorAnalysisStepIndexResult] = [
+        SectorAnalysisStepIndexResult(
             date=result["date"],
             equity_index=str(result["equity_index"]),
             subsectors_upserted=result["subsectors_upserted"],
@@ -232,15 +244,13 @@ def _ingest_sector_analysis_step(target_date: date) -> _SectorAnalysisStepDetail
         )
         for result in results
     ]
-    return _SectorAnalysisStepDetail(results=index_results)
+    return SectorAnalysisStepDetail(results=index_results)
 
 
-def _ingest_earnings_step(target_date: date) -> _EarningsStepDetail:
+def ingest_earnings_step(target_date: date) -> EarningsStepDetail:
     """Roll / refresh the earnings watchlist as of 'target_date'."""
-    result: EarningsWatchlistRunResult = earnings_watchlist.ingest_earnings_watchlist(
-        as_of=target_date
-    )
-    return _EarningsStepDetail(
+    result: EarningsWatchlistRunResult = ingest_earnings_watchlist(as_of=target_date)
+    return EarningsStepDetail(
         as_of=result["as_of"],
         earnings_results_count=len(result["earnings_results"]),
         weight_results_count=len(result["weight_results"]),
@@ -248,89 +258,128 @@ def _ingest_earnings_step(target_date: date) -> _EarningsStepDetail:
     )
 
 
-def _ingest_bond_auctions_step(target_date: date) -> _BondAuctionsStepDetail:
-    """Scrape and upsert bond auctions for the single-day window at 'target_date'."""
-    result: BondAuctionIngestionRunResult = bond_auctions.ingest_bond_auctions(
-        start_date=target_date,
+def ingest_bond_auctions_step(target_date: date) -> BondAuctionsStepDetail:
+    """Scrape and upsert bond auctions with the scheduled results lookback."""
+    start_date: date = get_lookback_start_for_bond_auction_results(as_of=target_date)
+    result: BondAuctionIngestionRunResult = ingest_bond_auctions(
+        start_date=start_date,
         end_date=target_date,
     )
-    return _BondAuctionsStepDetail(
+    return BondAuctionsStepDetail(
         start_date=result["start_date"],
         end_date=result["end_date"],
         results=result["results"],
     )
 
 
-def _ingest_economics_step(target_date: date) -> _EconomicsStepDetail:
+def ingest_economics_step(target_date: date) -> EconomicsStepDetail:
     """Ingest indicators scheduled to publish on 'target_date'."""
     result: EconomicPublicationDayIngestResult = (
-        economic_ingest.ingest_economic_data_for_publication_day(
+        ingest_economic_data_for_publication_day(
             publication_day=target_date,
             update_schedule=True,
         )
     )
-    return _EconomicsStepDetail(
+    return EconomicsStepDetail(
         updated_indicators=result["updated_indicators"],
         indicator_not_updated=result["indicator_not_updated"],
         schedule_not_updated=result["schedule_not_updated"],
     )
 
 
+class _DayIngestStepSpec(NamedTuple):
+    """One day-ingest step's lock key, busy message, and runner."""
+
+    name: DayIngestStepName
+    lock_key: str
+    locked_detail: str
+    run: _StepRunner
+
+
+def _build_day_ingest_step_locked_detail(*, label: str, target_date: date) -> str:
+    """Build the lock-busy message for a date-scoped day-ingest step."""
+    return f"{label} is already in progress for {target_date.isoformat()}."
+
+
+def _build_day_ingest_step_spec(
+    *,
+    name: DayIngestStepName,
+    lock_key: str,
+    label: str,
+    target_date: date,
+    run: _StepRunner,
+) -> _DayIngestStepSpec:
+    """Build one date-scoped day-ingest step spec."""
+    return _DayIngestStepSpec(
+        name=name,
+        lock_key=lock_key,
+        locked_detail=_build_day_ingest_step_locked_detail(
+            label=label, target_date=target_date
+        ),
+        run=run,
+    )
+
+
+def _list_day_ingest_step_specs(target_date: date) -> list[_DayIngestStepSpec]:
+    """Build lock keys, busy messages, and runners for every day-ingest step."""
+    return [
+        _build_day_ingest_step_spec(
+            name=DayIngestStepName.MARKET_PRICES,
+            lock_key=get_lock_key_for_market_price_ingestion(price_date=target_date),
+            label="Market price ingestion",
+            target_date=target_date,
+            run=lambda: ingest_market_prices_step(target_date=target_date),
+        ),
+        _build_day_ingest_step_spec(
+            name=DayIngestStepName.STIR,
+            lock_key=get_lock_key_for_stir_price_ingestion(price_date=target_date),
+            label="STIR price ingestion",
+            target_date=target_date,
+            run=lambda: ingest_stir_step(target_date=target_date),
+        ),
+        _build_day_ingest_step_spec(
+            name=DayIngestStepName.SECTOR_ANALYSIS,
+            lock_key=get_lock_key_for_sector_analysis_ingestion(
+                start_date=target_date,
+                end_date=target_date,
+            ),
+            label="Sector analysis ingestion",
+            target_date=target_date,
+            run=lambda: ingest_sector_analysis_step(target_date=target_date),
+        ),
+        _build_day_ingest_step_spec(
+            name=DayIngestStepName.EARNINGS,
+            lock_key=get_lock_key_for_earnings_watchlist_ingestion(as_of=target_date),
+            label="Earnings watchlist ingestion",
+            target_date=target_date,
+            run=lambda: ingest_earnings_step(target_date=target_date),
+        ),
+        _build_day_ingest_step_spec(
+            name=DayIngestStepName.BOND_AUCTIONS,
+            lock_key=get_lock_key_for_bond_auction_results_ingestion(as_of=target_date),
+            label="Bond auction results ingestion",
+            target_date=target_date,
+            run=lambda: ingest_bond_auctions_step(target_date=target_date),
+        ),
+        _DayIngestStepSpec(
+            name=DayIngestStepName.ECONOMICS,
+            lock_key=get_lock_key_for_economic_data_ingestion(),
+            locked_detail="Economic data ingestion is already in progress.",
+            run=lambda: ingest_economics_step(target_date=target_date),
+        ),
+    ]
+
+
 def _list_day_ingest_step_results(target_date: date) -> list[DayIngestStepResult]:
     """Run every day-ingest step for 'target_date' with per-step locks."""
     return [
         _run_step(
-            name=DayIngestStepName.MARKET_PRICES,
-            lock_key=price_ingestion.get_lock_key_for_market_price_ingestion(
-                price_date=target_date
-            ),
-            locked_detail=(
-                "Market price ingestion is already in progress for "
-                f"{target_date.isoformat()}."
-            ),
-            run=lambda: _ingest_market_prices_step(target_date=target_date),
-        ),
-        _run_step(
-            name=DayIngestStepName.STIR,
-            lock_key=stir_prices_ingestion.get_lock_key_for_stir_price_ingestion(
-                price_date=target_date
-            ),
-            locked_detail=(
-                "STIR price ingestion is already in progress for "
-                f"{target_date.isoformat()}."
-            ),
-            run=lambda: _ingest_stir_step(target_date=target_date),
-        ),
-        _run_step(
-            name=DayIngestStepName.SECTOR_ANALYSIS,
-            lock_key=sector_analysis.get_lock_key_for_sector_analysis_ingestion(
-                start_date=target_date,
-                end_date=target_date,
-            ),
-            locked_detail=(
-                "Sector analysis ingestion is already in progress for "
-                f"{target_date.isoformat()}."
-            ),
-            run=lambda: _ingest_sector_analysis_step(target_date=target_date),
-        ),
-        _run_step(
-            name=DayIngestStepName.EARNINGS,
-            lock_key=earnings_listings.get_lock_key_for_earnings_watchlist_ingestion(),
-            locked_detail="Earnings watchlist ingestion is already in progress.",
-            run=lambda: _ingest_earnings_step(target_date=target_date),
-        ),
-        _run_step(
-            name=DayIngestStepName.BOND_AUCTIONS,
-            lock_key=bond_auctions.get_lock_key_for_bond_auction_ingestion(),
-            locked_detail="Bond auction ingestion is already in progress.",
-            run=lambda: _ingest_bond_auctions_step(target_date=target_date),
-        ),
-        _run_step(
-            name=DayIngestStepName.ECONOMICS,
-            lock_key=economic_indicators.get_lock_key_for_economic_data_ingestion(),
-            locked_detail="Economic data ingestion is already in progress.",
-            run=lambda: _ingest_economics_step(target_date=target_date),
-        ),
+            name=step_spec.name,
+            lock_key=step_spec.lock_key,
+            locked_detail=step_spec.locked_detail,
+            run=step_spec.run,
+        )
+        for step_spec in _list_day_ingest_step_specs(target_date=target_date)
     ]
 
 

@@ -26,22 +26,7 @@ from data_visualization.services.economic_charts.indicator_selection import (
     SelectedIndicatorsByCategorySubcategory,
     get_indicator_for_line_chart_comparison,
 )
-from data_visualization.services.economic_recap.table_content.display_values import (
-    get_indicator_price_basis,
-)
-from data_visualization.services.time_series import (
-    transform_time_series_for_display_mode,
-)
-from economic_overview.models.common import EconomicDataLocationChoices
-from economic_overview.models.economic_indicators import (
-    EconomicDataCategoryChoices,
-    EconomicDataSubcategoryChoices,
-    EconomicIndicatorInformationModel,
-    EconomicPublicationFrequencyChoices,
-    IndicatorDisplayModeChoices,
-)
-
-from .series_modes import (
+from data_visualization.services.economic_charts.line_charts.series_modes import (
     EMPTY_GDP_SERIES_MAPS,
     CategoryChartSeries,
     ChartDataPoint,
@@ -55,7 +40,7 @@ from .series_modes import (
     get_time_series_for_display_mode,
     parse_selected_indicator_and_mode,
 )
-from .series_window_alignment import (
+from data_visualization.services.economic_charts.line_charts.series_window_alignment import (
     AlignedCrossRegionSeries,
     align_cross_region_time_series,
     extract_unit_label_from_axis_label,
@@ -67,6 +52,20 @@ from .series_window_alignment import (
     get_value_axis_label,
     parse_base_currency,
     parse_base_unit,
+)
+from data_visualization.services.economic_recap.table_content.display_values import (
+    get_indicator_price_basis,
+)
+from data_visualization.services.time_series import (
+    transform_time_series_for_display_mode,
+)
+from economic_overview.models.common import EconomicDataLocationChoices
+from economic_overview.models.economic_indicators import (
+    EconomicDataCategoryChoices,
+    EconomicDataSubcategoryChoices,
+    EconomicIndicatorInformationModel,
+    EconomicPublicationFrequencyChoices,
+    IndicatorDisplayModeChoices,
 )
 
 

@@ -23,7 +23,7 @@ class TestIngestSectorAnalysisView(APITestCase):
     @patch(target="market_overview.views.sector_analysis.release_redis_lock")
     @patch(target="market_overview.views.sector_analysis.try_acquire_redis_lock")
     @patch(
-        target="market_overview.services.sector_analysis."
+        target="market_overview.views.sector_analysis."
         "ingest_all_equity_index_subsector_daily_moves_for_date_range"
     )
     def test_ingest_sector_analysis_all_indexes(
@@ -76,7 +76,7 @@ class TestIngestSectorAnalysisView(APITestCase):
     @patch(target="market_overview.views.sector_analysis.release_redis_lock")
     @patch(target="market_overview.views.sector_analysis.try_acquire_redis_lock")
     @patch(
-        target="market_overview.services.sector_analysis."
+        target="market_overview.views.sector_analysis."
         "ingest_equity_index_subsector_daily_moves_for_date_range"
     )
     def test_ingest_sector_analysis_one_index(
@@ -130,7 +130,7 @@ class TestIngestSectorAnalysisView(APITestCase):
     @patch(target="market_overview.views.sector_analysis.release_redis_lock")
     @patch(target="market_overview.views.sector_analysis.try_acquire_redis_lock")
     @patch(
-        target="market_overview.services.sector_analysis."
+        target="market_overview.views.sector_analysis."
         "ingest_all_equity_index_subsector_daily_moves_for_date_range"
     )
     def test_ingest_sector_analysis_empty_catalog_returns_400(
@@ -185,7 +185,7 @@ class TestIngestHistoricalSectorAnalysisView(APITestCase):
     @patch(target="market_overview.views.sector_analysis.release_redis_lock")
     @patch(target="market_overview.views.sector_analysis.try_acquire_redis_lock")
     @patch(
-        target="market_overview.services.sector_analysis."
+        target="market_overview.views.sector_analysis."
         "ingest_all_equity_index_subsector_daily_moves_for_date_range"
     )
     def test_ingest_historical_sector_analysis_all_indexes(
@@ -240,7 +240,7 @@ class TestIngestHistoricalSectorAnalysisView(APITestCase):
     @patch(target="market_overview.views.sector_analysis.release_redis_lock")
     @patch(target="market_overview.views.sector_analysis.try_acquire_redis_lock")
     @patch(
-        target="market_overview.services.sector_analysis."
+        target="market_overview.views.sector_analysis."
         "ingest_equity_index_subsector_daily_moves_for_date_range"
     )
     def test_ingest_historical_sector_analysis_one_index(
@@ -313,7 +313,7 @@ class TestGenerateBaseSingleNameCatalogView(APITestCase):
         self.base_url: str = "/markets/sector-analysis/generate-base-catalog"
 
     @patch(
-        target="market_overview.services.sector_analysis.seed_single_name_catalog_from_json"
+        target="market_overview.views.sector_analysis.seed_single_name_catalog_from_json"
     )
     def test_generate_base_catalog_success(self, mock_seed: MagicMock) -> None:
         """
@@ -335,7 +335,7 @@ class TestGenerateBaseSingleNameCatalogView(APITestCase):
         mock_seed.assert_called_once_with()
 
     @patch(
-        target="market_overview.services.sector_analysis.seed_single_name_catalog_from_json"
+        target="market_overview.views.sector_analysis.seed_single_name_catalog_from_json"
     )
     def test_generate_base_catalog_invalid_json(self, mock_seed: MagicMock) -> None:
         """

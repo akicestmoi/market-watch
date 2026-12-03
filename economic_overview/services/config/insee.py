@@ -27,28 +27,36 @@ INSEE_HH_FCE_CHAINED_VOLUME_TICKER: str = "011794864"
 INSEE_REAL_RDB_TICKER: str = "011794746_real"
 
 
-# Seeded 'technical_name' → INSEE agenda English label when they differ.
-INSEE_CALENDAR_TITLE_BY_TECHNICAL_NAME: dict[str, str] = {
+# Seeded 'technical_name' → one or more INSEE agenda labels (EN / FR).
+# Usage of tuple: fixed ordered agenda titles whose release days are all kept.
+INSEE_CALENDAR_TITLES_BY_TECHNICAL_NAME: dict[str, tuple[str, ...]] = {
     "Industrial producer price indices": (
-        "Industrial Producer and Import Price Indices"
+        "Industrial Producer and Import Price Indices",
     ),
-    # First-estimate slots often drop off the short agenda window; detailed
-    # figures share the same national-accounts release family.
+    # Keep first-estimate and detailed / revised national-accounts slots.
     "Quarterly national accounts - first estimate": (
-        "Quarterly national accounts - detailed figures"
+        "Quarterly national accounts - first estimate",
+        "Quarterly national accounts - detailed figures",
+        "Comptes nationaux trimestriels - première estimation",
+        "Comptes nationaux trimestriels - résultats détaillés",
     ),
-    "Comptes nationaux trimestriels": "Quarterly national accounts - detailed figures",
-    "Turnover in retail trade": "Sales volume in wholesale and retail trade",
+    "Comptes nationaux trimestriels": (
+        "Quarterly national accounts - first estimate",
+        "Quarterly national accounts - detailed figures",
+        "Comptes nationaux trimestriels - première estimation",
+        "Comptes nationaux trimestriels - résultats détaillés",
+    ),
+    "Turnover in retail trade": ("Sales volume in wholesale and retail trade",),
     "General government expenditure": (
-        "Debt of the general government according to the Maastricht definition"
+        "Debt of the general government according to the Maastricht definition",
     ),
     "General government revenue": (
-        "Debt of the general government according to the Maastricht definition"
+        "Debt of the general government according to the Maastricht definition",
     ),
     "General government interest paid": (
-        "Debt of the general government according to the Maastricht definition"
+        "Debt of the general government according to the Maastricht definition",
     ),
     "Net lending (+) or net borrowing (-) of general government": (
-        "Debt of the general government according to the Maastricht definition"
+        "Debt of the general government according to the Maastricht definition",
     ),
 }

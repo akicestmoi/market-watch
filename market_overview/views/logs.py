@@ -6,7 +6,6 @@ from typing import TypedDict
 from rest_framework import status
 from rest_framework.response import Response
 
-import market_overview.services.market_data as market_data
 from core.open_api.schema import (
     ApiTags,
     BadRequestOpenApiResponse,
@@ -21,6 +20,7 @@ from market_overview.open_api.request_serializers import GetPriceUpdateLogsSeria
 from market_overview.open_api.response_serializers import (
     PriceUpdateLogResponseSerializer,
 )
+from market_overview.services.market_data import get_price_update_logs
 
 
 class _GetPriceUpdateLogsValidatedData(TypedDict, total=False):
@@ -54,10 +54,8 @@ class GetPriceUpdateLogsView(BaseAPIView):
         if short_name:
             AssetModel.objects.get(short_name=short_name)
 
-        price_update_logs: list[PriceUpdateLogModel] = (
-            market_data.get_price_update_logs(
-                price_date=price_date, short_name=short_name
-            )
+        price_update_logs: list[PriceUpdateLogModel] = get_price_update_logs(
+            price_date=price_date, short_name=short_name
         )
         return Response(
             data=get_serializer_payload(

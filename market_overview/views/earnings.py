@@ -76,17 +76,25 @@ class IngestEarningsWatchlistView(BaseAPIView):
         error_responses=[
             BadRequestOpenApiResponse(message="equity_index is not a valid choice"),
             ConflictOpenApiResponse(
-                message="Earnings watchlist ingestion already in progress."
+                message=(
+                    "Earnings watchlist ingestion already in progress for this date."
+                )
             ),
         ],
     )
     def post(self, validated_data: _IngestEarningsWatchlistValidatedData) -> Response:
         """Ingest earnings and weights for the full watchlist or one equity index."""
-        lock_key: str = get_lock_key_for_earnings_watchlist_ingestion()
+        as_of: date = get_market_watch_as_of_date()
+        lock_key: str = get_lock_key_for_earnings_watchlist_ingestion(as_of=as_of)
         lock: redis.lock.Lock | None = try_acquire_redis_lock(key=lock_key)
         if lock is None:
             return Response(
-                data={"message": "Earnings watchlist ingestion already in progress."},
+                data={
+                    "message": (
+                        "Earnings watchlist ingestion already in progress for "
+                        f"{as_of.isoformat()}."
+                    )
+                },
                 status=status.HTTP_409_CONFLICT,
             )
         try:
@@ -95,7 +103,7 @@ class IngestEarningsWatchlistView(BaseAPIView):
                 EquityIndexChoices(value=equity_index_raw) if equity_index_raw else None
             )
             run_result: EarningsWatchlistRunResult = ingest_earnings_watchlist(
-                as_of=get_market_watch_as_of_date(),
+                as_of=as_of,
                 equity_index=equity_index,
             )
             return Response(

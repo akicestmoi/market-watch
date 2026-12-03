@@ -60,8 +60,7 @@ from economic_overview.services.scrapers.common import (
     subtract_scraping_results_by_period,
     sum_scraping_results_by_period,
 )
-
-from .common import (
+from economic_overview.services.scrapers.eurostat.common import (
     EUROSTAT_JSONSTAT_ADAPTER,
     EurostatJsonStatPayload,
     parse_eurostat_jsonstat_values,

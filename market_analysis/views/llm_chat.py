@@ -15,10 +15,10 @@ from core.open_api.serializers import get_serializer_payload
 from core.views import BaseAPIView
 from market_analysis.open_api.request_serializers import ChatAskSerializer
 from market_analysis.open_api.response_serializers import ChatResponseSerializer
-from market_analysis.services import llm_interaction
 from market_analysis.services.llm_interaction import (
     ChatAskResult,
     ChatMessage,
+    ask,
 )
 
 
@@ -60,7 +60,7 @@ class AnalysisChatView(BaseAPIView):
             ChatMessage(role=message["role"], content=message["content"])
             for message in (validated_data.get("messages") or [])
         ]
-        result: ChatAskResult = llm_interaction.ask(
+        result: ChatAskResult = ask(
             question=validated_data["question"],
             messages=prior_messages,
         )

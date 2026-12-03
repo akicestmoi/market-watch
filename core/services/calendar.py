@@ -108,6 +108,14 @@ def get_market_watch_as_of_date() -> date:
     return get_previous_business_day(as_of=get_local_today())
 
 
+def get_market_watch_ingest_as_of_date(*, two_bdays_ago: bool = False) -> date:
+    """Return Market Watch as-of, or one business day before that when requested."""
+    as_of: date = get_market_watch_as_of_date()
+    if two_bdays_ago:
+        return get_previous_business_day(as_of=as_of)
+    return as_of
+
+
 def get_iso_week_monday(day: date) -> date:
     """Return the Monday of the ISO week that contains 'day'."""
     return day - timedelta(days=day.weekday())

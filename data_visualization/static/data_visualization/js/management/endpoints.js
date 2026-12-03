@@ -137,8 +137,8 @@ const ENDPOINTS = {
       {
         name: "Ingest All Data (Historical)",
         description:
-          "Run the full Market Watch ingest bundle for every calendar day from start_date through end_date inclusive.",
-        help: "Loops calendar days (including weekends). Each day uses the same per-step locks as single-day ingest; response lists per-day step results.",
+          "Queue the full Market Watch ingest bundle for every calendar day from start_date through end_date inclusive.",
+        help: "Runs asynchronously on Celery (returns 202 + task_id). Follow progress in Flower. Each day uses the same per-step locks as single-day ingest; after each day, market analysis is queued for that date.",
         method: "POST",
         path: "/management/ingest-historical",
         body: [
@@ -566,6 +566,18 @@ const ENDPOINTS = {
             required: false,
           },
           { name: "period", type: "text", required: false },
+        ],
+      },
+      {
+        name: "Get Economic Data Update Logs",
+        description: "Inspect economic data update logs.",
+        help: "Filters can be left empty for all logs, or Period and/or Ticker can be set to narrow the search.",
+        method: "GET",
+        path: "/economics/indicator/get-data-update-logs",
+        body: null,
+        query: [
+          { name: "period", type: "date", required: false },
+          { name: "ticker", type: "text", required: false, placeholder: "Indicator ticker" },
         ],
       },
       {

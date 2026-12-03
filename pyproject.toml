@@ -70,12 +70,15 @@ exclude = [
 ]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "W"]
+select = ["E", "F", "I", "TID", "UP", "W"]
 ignore = [
     "E501",  # formatter does not wrap long import paths or string literals
     "E203",  # whitespace before ':' (Black/Ruff formatter compatibility)
     "UP047",  # keep TypeVar generics; PEP 695 syntax is optional here
 ]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
 
 [tool.ruff.lint.isort]
 known-first-party = [
@@ -85,6 +88,7 @@ known-first-party = [
     "data_visualization",
     "market_analysis",
     "central_banks_overview",
+    "management",
 ]
 
 [tool.ruff.format]

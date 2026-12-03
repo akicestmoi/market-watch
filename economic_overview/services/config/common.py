@@ -1,5 +1,18 @@
 """Static URLs, dataset templates, and ticker maps for economic ingestion / schedules."""
 
+from economic_overview.models.economic_indicators import (
+    EconomicPublicationFrequencyChoices,
+)
+
+# How many newest scraped periods to re-upsert on the weekly lookback reingest.
+ECONOMIC_DATA_LOOKBACK_PERIODS_BY_FREQUENCY: dict[
+    EconomicPublicationFrequencyChoices, int
+] = {
+    EconomicPublicationFrequencyChoices.MONTHLY: 6,
+    EconomicPublicationFrequencyChoices.QUARTERLY: 2,
+    EconomicPublicationFrequencyChoices.ANNUAL: 2,
+}
+
 # Series labels that offer vsGDP (outstanding / matching-price-basis GDP).
 # Former separate '(% of GDP)' twin rows — default_mode is vsGDP in the catalog.
 VS_GDP_SERIES_LABELS: frozenset[str] = frozenset(
@@ -141,7 +154,7 @@ ANNUALIZED_ABS_LEVEL_TICKERS: frozenset[str] = frozenset(
         "gaku-jk",
         "gaku-jk-hh",
         "gaku-jk-gov",
-        "gaku-jk-gfcf",
+        "gaku-jk-pni",
         "gaku-jk-ex",
         "gaku-jk-im",
         "gaku-jk-nx",

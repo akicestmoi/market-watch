@@ -20,12 +20,12 @@ from market_overview.services.config import (
 )
 
 
-def get_lock_key_for_earnings_watchlist_ingestion() -> str:
+def get_lock_key_for_earnings_watchlist_ingestion(*, as_of: date) -> str:
+    """Return the Redis lock key for earnings watchlist ingest on 'as_of'.
+
+    Date-scoped so T-1 and T-2 morning runs can proceed together.
     """
-    Return the Redis lock key for earnings watchlist ingest (update, weights,
-    roll).
-    """
-    return "lock:earnings_watchlist_ingestion"
+    return f"lock:earnings_watchlist_ingestion:{as_of.isoformat()}"
 
 
 def get_lock_key_for_earnings_watchlist_refresh() -> str:

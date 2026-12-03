@@ -3,16 +3,18 @@
 from django.urls import path
 from django.urls.resolvers import URLPattern
 
-from .views.central_banks_data import (
+from central_banks_overview.views.central_banks_data import (
     CentralBankDataIngestionView,
     ListCentralBankDataView,
 )
-from .views.central_banks_meetings import (
+from central_banks_overview.views.central_banks_meetings import (
     CentralBankMeetingDatesIngestionView,
     GetCentralBankMeetingDatesView,
 )
-from .views.probability_matrix import GetCentralBankProbabilityMatrixView
-from .views.stir_futures_prices import (
+from central_banks_overview.views.probability_matrix import (
+    GetCentralBankProbabilityMatrixView,
+)
+from central_banks_overview.views.stir_futures_prices import (
     BulkUpdateStirFuturesPricesView,
     CsvBulkUpdateStirFuturesPricesView,
     EstrPriceIngestionViaPdfView,

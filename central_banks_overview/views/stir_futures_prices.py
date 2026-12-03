@@ -8,7 +8,6 @@ from django.core.files.uploadedfile import UploadedFile
 from rest_framework import status
 from rest_framework.response import Response
 
-import central_banks_overview.services.stir_prices_ingestion as stir_prices_ingestion
 from central_banks_overview.models import CentralBankChoices, StirFuturesModel
 from central_banks_overview.open_api.request_serializers import (
     BulkUpdateStirFuturesPricesSerializer,
@@ -29,6 +28,13 @@ from central_banks_overview.services.scrapers.estr_futures import (
 )
 from central_banks_overview.services.stir_prices_ingestion import (
     BulkUpdateFuturesPricesItem,
+    bulk_update_futures_prices,
+    bulk_update_futures_prices_from_csv,
+    delete_stir_futures_prices,
+    extract_all_stir_futures_prices,
+    get_futures_prices,
+    get_lock_key_for_stir_price_ingestion,
+    ingest_stir_futures_prices,
 )
 from core.open_api.schema import (
     ApiTags,
@@ -76,23 +82,17 @@ class StirFuturesPriceIngestionView(BaseAPIView):
 
         logger.info(f"Ingesting STIR Futures prices for date: {price_date}")
         with acquire_redis_lock(
-            key=stir_prices_ingestion.get_lock_key_for_stir_price_ingestion(
-                price_date=price_date
-            ),
+            key=get_lock_key_for_stir_price_ingestion(price_date=price_date),
             locked_detail=(
                 "STIR Futures prices ingestion is already in progress for "
                 f"{price_date.isoformat()}."
             ),
         ):
-            stir_futures_prices: list[StirFutures] = (
-                stir_prices_ingestion.extract_all_stir_futures_prices(
-                    price_date=price_date
-                )
+            stir_futures_prices: list[StirFutures] = extract_all_stir_futures_prices(
+                price_date=price_date
             )
-            stir_futures_updated: list[StirFutures] = (
-                stir_prices_ingestion.ingest_stir_futures_prices(
-                    stir_futures_prices=stir_futures_prices
-                )
+            stir_futures_updated: list[StirFutures] = ingest_stir_futures_prices(
+                stir_futures_prices=stir_futures_prices
             )
         return Response(
             data=get_serializer_payload(
@@ -144,9 +144,7 @@ class EstrPriceIngestionViaPdfView(BaseAPIView):
         price_date: date = validated_data["date"]
 
         with acquire_redis_lock(
-            key=stir_prices_ingestion.get_lock_key_for_stir_price_ingestion(
-                price_date=price_date
-            ),
+            key=get_lock_key_for_stir_price_ingestion(price_date=price_date),
             locked_detail=(
                 "STIR Futures prices ingestion is already in progress for "
                 f"{price_date.isoformat()}."
@@ -155,10 +153,8 @@ class EstrPriceIngestionViaPdfView(BaseAPIView):
             estr_prices: list[StirFutures] = extract_estr_prices_from_pdf(
                 pdf_file=pdf_file.read(), price_date=price_date
             )
-            stir_futures_updated: list[StirFutures] = (
-                stir_prices_ingestion.ingest_stir_futures_prices(
-                    stir_futures_prices=estr_prices
-                )
+            stir_futures_updated: list[StirFutures] = ingest_stir_futures_prices(
+                stir_futures_prices=estr_prices
             )
         return Response(
             data=get_serializer_payload(
@@ -211,7 +207,7 @@ class ListStirFuturesPricesView(BaseAPIView):
             validated_data.get("central_banks") or []
         )
 
-        prices: list[StirFuturesModel] = stir_prices_ingestion.get_futures_prices(
+        prices: list[StirFuturesModel] = get_futures_prices(
             price_date=price_date, central_banks=central_banks
         )
         return Response(
@@ -239,7 +235,7 @@ class ListStirFuturesPricesView(BaseAPIView):
         """Delete STIR futures prices by IDs."""
         ids: list[int] = validated_data.get("ids") or []
 
-        deleted_count: int = stir_prices_ingestion.delete_stir_futures_prices(ids=ids)
+        deleted_count: int = delete_stir_futures_prices(ids=ids)
         return Response(
             data=get_serializer_payload(
                 serializer=DeleteStirFuturesPricesResponseSerializer(
@@ -297,8 +293,8 @@ class BulkUpdateStirFuturesPricesView(BaseAPIView):
             for item in validated_data
         ]
 
-        futures_prices: list[StirFuturesModel] = (
-            stir_prices_ingestion.bulk_update_futures_prices(updates=updates)
+        futures_prices: list[StirFuturesModel] = bulk_update_futures_prices(
+            updates=updates
         )
         return Response(
             data=get_serializer_payload(
@@ -340,10 +336,8 @@ class CsvBulkUpdateStirFuturesPricesView(BaseAPIView):
         """Bulk update stir futures prices from a CSV file."""
         uploaded_file: UploadedFile[bytes] = validated_data["csv_file"]
         csv_file_bytes: bytes = uploaded_file.read()
-        futures_prices: list[StirFuturesModel] = (
-            stir_prices_ingestion.bulk_update_futures_prices_from_csv(
-                csv_file=csv_file_bytes
-            )
+        futures_prices: list[StirFuturesModel] = bulk_update_futures_prices_from_csv(
+            csv_file=csv_file_bytes
         )
         return Response(
             data=get_serializer_payload(

@@ -50,7 +50,7 @@ class TestIngestDayEconomicDataView(APITestCase):
 
     @patch(
         target=(
-            "economic_overview.services.economic_data.ingest."
+            "economic_overview.views.economic_data."
             "ingest_economic_data_for_publication_day"
         )
     )
