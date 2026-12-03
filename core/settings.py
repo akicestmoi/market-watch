@@ -12,7 +12,6 @@ import os
 from pathlib import Path
 
 import environ
-from celery.schedules import crontab
 
 from core.open_api.schema import ApiTags
 
@@ -184,8 +183,6 @@ CELERY_ACCEPT_CONTENT: list[str] = ["json"]
 CELERY_TASK_SERIALIZER: str = "json"
 CELERY_RESULT_SERIALIZER: str = "json"
 CELERY_TIMEZONE: str = TIME_ZONE
-# Flower UI for a daily glance at Beat / worker task outcomes (Docker maps :5555).
-FLOWER_URL: str = env.str(var="FLOWER_URL", default="http://localhost:5555")
 
 # Max worker threads for parallel HTTP scrapes.
 SCRAPER_MAX_WORKERS: int = env.int(var="SCRAPER_MAX_WORKERS", default=10)
@@ -196,165 +193,10 @@ SCRAPER_MAX_WORKERS: int = env.int(var="SCRAPER_MAX_WORKERS", default=10)
 # Beat crontab times are Europe/Paris local time (TIME_ZONE). Stored datetimes stay UTC.
 # ============================================================================
 
+# Filled in ManagementConfig.ready() from scheduled_tasks.json (cron slots only).
+# Kept empty here so settings does not import ORM-backed scheduled-task services.
 # Usage of dict: Celery Beat entries use nested task/schedule/kwargs keys.
-CELERY_BEAT_SCHEDULE: dict[str, dict[str, object]] = {
-    # ========================================================================
-    # DATA INGESTION TASKS (Daily/Regular)
-    # ========================================================================
-    # These tasks fetch and ingest market data from external sources
-    # Domain Beat day steps. Morning at 08:00 (T-1 and T-2 where needed);
-    # afternoon at 14:00 redoes the as-of set. All morning / afternoon entries
-    # fire together; Redis locks keep overlapping runs safe. Management owns
-    # only the HTTP day / historical ingest endpoints.
-    "scheduled-market-prices-ingestion-morning": {
-        "task": "market_overview.tasks.scheduled_market_prices_ingestion",
-        "schedule": crontab(hour="8", minute="0"),
-        "kwargs": {"two_bdays_ago": False},
-    },
-    "scheduled-market-prices-ingestion-two-bdays-ago": {
-        "task": "market_overview.tasks.scheduled_market_prices_ingestion",
-        "schedule": crontab(hour="8", minute="0"),
-        "kwargs": {"two_bdays_ago": True},
-    },
-    "scheduled-stir-prices-ingestion-morning": {
-        "task": "central_banks_overview.tasks.scheduled_stir_prices_ingestion",
-        "schedule": crontab(hour="8", minute="0"),
-        "kwargs": {"two_bdays_ago": False},
-    },
-    "scheduled-stir-prices-ingestion-two-bdays-ago": {
-        "task": "central_banks_overview.tasks.scheduled_stir_prices_ingestion",
-        "schedule": crontab(hour="8", minute="0"),
-        "kwargs": {"two_bdays_ago": True},
-    },
-    "scheduled-economic-data-and-schedule-update": {
-        "task": "economic_overview.tasks.scheduled_economic_data_and_schedule_update",
-        "schedule": crontab(hour="8", minute="0"),
-    },
-    # Bond auction calendars - refresh upcoming US / FR / JP announcements.
-    "scheduled-bond-auction-calendar-ingestion": {
-        "task": "market_overview.tasks.scheduled_bond_auction_calendar_ingestion",
-        "schedule": crontab(hour="8", minute="0"),
-    },
-    # Bond auction results - T-1 / T-2 plus a multi-week lookback for lagged
-    # official workbooks. Date-scoped locks so both can run together.
-    "scheduled-bond-auction-results-ingestion": {
-        "task": "market_overview.tasks.scheduled_bond_auction_results_ingestion",
-        "schedule": crontab(hour="8", minute="0"),
-        "kwargs": {"two_bdays_ago": False},
-    },
-    "scheduled-bond-auction-results-ingestion-two-bdays-ago": {
-        "task": "market_overview.tasks.scheduled_bond_auction_results_ingestion",
-        "schedule": crontab(hour="8", minute="0"),
-        "kwargs": {"two_bdays_ago": True},
-    },
-    # Sector analysis - rebuilds SPX / CAC / Nikkei sector moves from single names.
-    "scheduled-sector-analysis-ingestion-morning": {
-        "task": "market_overview.tasks.scheduled_sector_analysis_ingestion",
-        "schedule": crontab(hour="8", minute="0"),
-        "kwargs": {"two_bdays_ago": False},
-    },
-    "scheduled-sector-analysis-ingestion-two-bdays-ago": {
-        "task": "market_overview.tasks.scheduled_sector_analysis_ingestion",
-        "schedule": crontab(hour="8", minute="0"),
-        "kwargs": {"two_bdays_ago": True},
-    },
-    # Earnings watchlist - T-1 / T-2 (same Market Watch as-of calendar as prices).
-    "scheduled-earnings-watchlist-ingestion-morning": {
-        "task": "market_overview.tasks.scheduled_earnings_watchlist_ingestion",
-        "schedule": crontab(hour="8", minute="0"),
-        "kwargs": {"two_bdays_ago": False},
-    },
-    "scheduled-earnings-watchlist-ingestion-two-bdays-ago": {
-        "task": "market_overview.tasks.scheduled_earnings_watchlist_ingestion",
-        "schedule": crontab(hour="8", minute="0"),
-        "kwargs": {"two_bdays_ago": True},
-    },
-    # Central Bank Meetings and STIR Futures Cleanup.
-    "scheduled-update-cb-meetings-and-stir-futures-prices-cleanup": {
-        "task": (
-            "central_banks_overview.tasks."
-            "scheduled_update_cb_info_and_stir_futures_prices_cleanup_after_meetings"
-        ),
-        "schedule": crontab(hour="8", minute="0"),
-    },
-    # Afternoon redo of the as-of day set (all at 14:00).
-    "scheduled-market-prices-ingestion-afternoon": {
-        "task": "market_overview.tasks.scheduled_market_prices_ingestion",
-        "schedule": crontab(hour="14", minute="0"),
-        "kwargs": {"two_bdays_ago": False},
-    },
-    "scheduled-stir-prices-ingestion-afternoon": {
-        "task": "central_banks_overview.tasks.scheduled_stir_prices_ingestion",
-        "schedule": crontab(hour="14", minute="0"),
-        "kwargs": {"two_bdays_ago": False},
-    },
-    "scheduled-economic-data-and-schedule-update-afternoon": {
-        "task": "economic_overview.tasks.scheduled_economic_data_and_schedule_update",
-        "schedule": crontab(hour="14", minute="0"),
-    },
-    "scheduled-bond-auction-results-ingestion-afternoon": {
-        "task": "market_overview.tasks.scheduled_bond_auction_results_ingestion",
-        "schedule": crontab(hour="14", minute="0"),
-        "kwargs": {"two_bdays_ago": False},
-    },
-    "scheduled-sector-analysis-ingestion-afternoon": {
-        "task": "market_overview.tasks.scheduled_sector_analysis_ingestion",
-        "schedule": crontab(hour="14", minute="0"),
-        "kwargs": {"two_bdays_ago": False},
-    },
-    "scheduled-earnings-watchlist-ingestion-afternoon": {
-        "task": "market_overview.tasks.scheduled_earnings_watchlist_ingestion",
-        "schedule": crontab(hour="14", minute="0"),
-        "kwargs": {"two_bdays_ago": False},
-    },
-    # Weekly lookback reingest so revised prints overwrite recent periods.
-    # Runs every Monday at 08:30 (Europe/Paris).
-    "scheduled-economic-data-lookback-reingest": {
-        "task": "economic_overview.tasks.scheduled_economic_data_lookback_reingest",
-        "schedule": crontab(day_of_week="1", hour="8", minute="30"),
-    },
-    # ========================================================================
-    # MAINTENANCE TASKS (Monthly) — all on calendar day 1 at 08:30
-    # ========================================================================
-    # Monthly run to update values of indicators without an official release
-    # calendar (including weekends).
-    "scheduled-economic-monthly-publication-update": {
-        "task": "economic_overview.tasks.scheduled_economic_monthly_publication_update",
-        "schedule": crontab(day_of_month="1", hour="8", minute="30"),
-    },
-    # Monthly run to ingest industry profitability data (SBS / AIES / METI).
-    "scheduled-industry-profitability-ingest": {
-        "task": "economic_overview.tasks.scheduled_industry_profitability_ingest",
-        "schedule": crontab(day_of_month="1", hour="8", minute="30"),
-    },
-    # Monthly run to ingest customs trade rankings for every trade type.
-    "scheduled-trade-ranking-ingest": {
-        "task": "economic_overview.tasks.scheduled_trade_ranking_ingest",
-        "schedule": crontab(day_of_month="1", hour="8", minute="30"),
-    },
-    # Price Update Logs Cleanup - Deletes logs older than 1 month
-    "scheduled-price-update-logs-cleanup": {
-        "task": "market_overview.tasks.scheduled_price_update_logs_cleanup",
-        "schedule": crontab(day_of_month="1", hour="8", minute="30"),
-    },
-    # STIR Futures Price Update Logs Cleanup - Deletes logs older than 1 month
-    "scheduled-stir-futures-price-update-logs-cleanup": {
-        "task": (
-            "central_banks_overview.tasks.scheduled_stir_futures_price_update_logs_cleanup"
-        ),
-        "schedule": crontab(day_of_month="1", hour="8", minute="30"),
-    },
-    # Economic Data Update Logs Cleanup - Deletes logs older than 1 month
-    "scheduled-economic-data-update-logs-cleanup": {
-        "task": "economic_overview.tasks.scheduled_economic_data_update_logs_cleanup",
-        "schedule": crontab(day_of_month="1", hour="8", minute="30"),
-    },
-    # Holidays Ingestion - Ingests holidays for all supported countries
-    "scheduled-holidays-ingestion": {
-        "task": "market_overview.tasks.scheduled_holidays_ingestion",
-        "schedule": crontab(day_of_month="1", hour="8", minute="30"),
-    },
-}
+CELERY_BEAT_SCHEDULE: dict[str, dict[str, object]] = {}
 
 
 # Default primary key field type

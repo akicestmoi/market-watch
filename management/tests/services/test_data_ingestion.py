@@ -5,19 +5,20 @@ from unittest.mock import MagicMock, patch
 
 from django.test import SimpleTestCase
 
+from core.models import OperationOutcomeChoices
 from core.services.locks import ResourceLocked
-from management.services.ingest import (
+from management.services.data_ingestion import (
     BondAuctionsStepDetail,
     DayIngestRunResult,
     DayIngestStepName,
     DayIngestStepResult,
-    DayIngestStepStatus,
     EarningsStepDetail,
     EconomicsStepDetail,
     EmptyDayIngestStepDetail,
     HistoricalIngestRunResult,
     SectorAnalysisStepDetail,
     StirStepDetail,
+    _StepRunOutcome,
     ingest_bond_auctions_step,
     ingest_market_watch_date_range,
     ingest_market_watch_day,
@@ -28,10 +29,10 @@ from market_overview.services.bond_auctions import BondAuctionIngestionRunResult
 class TestIngestBondAuctionsStep(SimpleTestCase):
     """Unit tests for the bond-auctions day-ingest step."""
 
-    @patch(target="management.services.ingest.ingest_bond_auctions")
+    @patch(target="management.services.data_ingestion.ingest_bond_auctions")
     @patch(
         target=(
-            "management.services.ingest.get_lookback_start_for_bond_auction_results"
+            "management.services.data_ingestion.get_lookback_start_for_bond_auction_results"
         )
     )
     def test_ingest_bond_auctions_step_uses_results_lookback(
@@ -53,14 +54,15 @@ class TestIngestBondAuctionsStep(SimpleTestCase):
             results=[],
         )
 
-        result: BondAuctionsStepDetail = ingest_bond_auctions_step(
-            target_date=target_date
-        )
+        result: _StepRunOutcome = ingest_bond_auctions_step(target_date=target_date)
 
-        assert result == BondAuctionsStepDetail(
-            start_date="2025-10-13",
-            end_date="2025-12-15",
-            results=[],
+        assert result == _StepRunOutcome(
+            status=OperationOutcomeChoices.SUCCESS,
+            detail=BondAuctionsStepDetail(
+                start_date="2025-10-13",
+                end_date="2025-12-15",
+                results=[],
+            ),
         )
         mock_lookback_start.assert_called_once_with(as_of=target_date)
         mock_ingest_bond_auctions.assert_called_once_with(
@@ -72,28 +74,35 @@ class TestIngestBondAuctionsStep(SimpleTestCase):
 class TestIngestMarketWatchDay(SimpleTestCase):
     """Unit tests for 'ingest_market_watch_day' step orchestration."""
 
-    @patch(target="management.services.ingest.ingest_economics_step")
-    @patch(target="management.services.ingest.ingest_bond_auctions_step")
-    @patch(target="management.services.ingest.ingest_earnings_step")
-    @patch(target="management.services.ingest.ingest_sector_analysis_step")
-    @patch(target="management.services.ingest.ingest_stir_step")
-    @patch(target="management.services.ingest.ingest_market_prices_step")
-    @patch(target="management.services.ingest.acquire_redis_lock")
+    @patch(
+        target=(
+            "management.services.data_ingestion.record_day_ingest_scheduled_task_runs_and_queue_dependents"
+        )
+    )
+    @patch(target="management.services.data_ingestion.ingest_economics_step")
+    @patch(target="management.services.data_ingestion.ingest_bond_auctions_step")
+    @patch(target="management.services.data_ingestion.ingest_earnings_step")
+    @patch(target="management.services.data_ingestion.ingest_sector_analysis_step")
+    @patch(target="management.services.data_ingestion.ingest_stir_step")
+    @patch(target="management.services.data_ingestion.ingest_market_prices_step")
+    @patch(target="management.services.data_ingestion.acquire_redis_lock")
     def test_ingest_market_watch_day_continues_after_locked_step(
         self,
         mock_acquire_redis_lock: MagicMock,
-        mock_prices: MagicMock,
+        mock_market_prices: MagicMock,
         mock_stir: MagicMock,
         mock_sector: MagicMock,
         mock_earnings: MagicMock,
         mock_auctions: MagicMock,
         mock_economics: MagicMock,
+        mock_record_scheduled_task_runs: MagicMock,
     ) -> None:
         """
         GIVEN market prices are locked and later steps succeed
         WHEN running day ingest
-        THEN prices are skipped and remaining steps still run
+        THEN prices are skipped, remaining steps still run, and scheduled-task runs record
         """
+        mock_record_scheduled_task_runs.return_value = None
 
         class _LockContext:
             def __enter__(self) -> bool:
@@ -146,11 +155,26 @@ class TestIngestMarketWatchDay(SimpleTestCase):
             indicator_not_updated=[],
             schedule_not_updated=[],
         )
-        mock_stir.return_value = stir_detail
-        mock_sector.return_value = sector_detail
-        mock_earnings.return_value = earnings_detail
-        mock_auctions.return_value = auctions_detail
-        mock_economics.return_value = economics_detail
+        mock_stir.return_value = _StepRunOutcome(
+            status=OperationOutcomeChoices.SUCCESS,
+            detail=stir_detail,
+        )
+        mock_sector.return_value = _StepRunOutcome(
+            status=OperationOutcomeChoices.SUCCESS,
+            detail=sector_detail,
+        )
+        mock_earnings.return_value = _StepRunOutcome(
+            status=OperationOutcomeChoices.SUCCESS,
+            detail=earnings_detail,
+        )
+        mock_auctions.return_value = _StepRunOutcome(
+            status=OperationOutcomeChoices.SUCCESS,
+            detail=auctions_detail,
+        )
+        mock_economics.return_value = _StepRunOutcome(
+            status=OperationOutcomeChoices.SUCCESS,
+            detail=economics_detail,
+        )
 
         result: DayIngestRunResult = ingest_market_watch_day(
             target_date=date(year=2025, month=12, day=15)
@@ -161,54 +185,55 @@ class TestIngestMarketWatchDay(SimpleTestCase):
             steps=[
                 DayIngestStepResult(
                     name=DayIngestStepName.MARKET_PRICES,
-                    status=DayIngestStepStatus.SKIPPED,
+                    status=OperationOutcomeChoices.SKIPPED,
                     detail=EmptyDayIngestStepDetail(),
                     error="Market price ingestion is locked.",
                 ),
                 DayIngestStepResult(
                     name=DayIngestStepName.STIR,
-                    status=DayIngestStepStatus.SUCCESS,
+                    status=OperationOutcomeChoices.SUCCESS,
                     detail=stir_detail,
                     error=None,
                 ),
                 DayIngestStepResult(
                     name=DayIngestStepName.SECTOR_ANALYSIS,
-                    status=DayIngestStepStatus.SUCCESS,
+                    status=OperationOutcomeChoices.SUCCESS,
                     detail=sector_detail,
                     error=None,
                 ),
                 DayIngestStepResult(
                     name=DayIngestStepName.EARNINGS,
-                    status=DayIngestStepStatus.SUCCESS,
+                    status=OperationOutcomeChoices.SUCCESS,
                     detail=earnings_detail,
                     error=None,
                 ),
                 DayIngestStepResult(
                     name=DayIngestStepName.BOND_AUCTIONS,
-                    status=DayIngestStepStatus.SUCCESS,
+                    status=OperationOutcomeChoices.SUCCESS,
                     detail=auctions_detail,
                     error=None,
                 ),
                 DayIngestStepResult(
                     name=DayIngestStepName.ECONOMICS,
-                    status=DayIngestStepStatus.SUCCESS,
+                    status=OperationOutcomeChoices.SUCCESS,
                     detail=economics_detail,
                     error=None,
                 ),
             ],
         )
-        assert mock_prices.call_count == 0
+        assert mock_market_prices.call_count == 0
         assert mock_stir.call_count == 1
         assert mock_sector.call_count == 1
         assert mock_earnings.call_count == 1
         assert mock_auctions.call_count == 1
         assert mock_economics.call_count == 1
+        assert mock_record_scheduled_task_runs.call_count == 6
 
 
 class TestIngestMarketWatchDateRange(SimpleTestCase):
     """Unit tests for calendar-day historical ingest."""
 
-    @patch(target="management.services.ingest.ingest_market_watch_day")
+    @patch(target="management.services.data_ingestion.ingest_market_watch_day")
     def test_ingest_market_watch_date_range_loops_calendar_days(
         self, mock_day_ingest: MagicMock
     ) -> None:

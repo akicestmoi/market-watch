@@ -8,6 +8,7 @@ import pytest
 from django.test import TestCase
 from freezegun import freeze_time
 
+from core.models import OperationOutcomeChoices
 from core.testing import MockResponse, parse_query_for_testing, read_file_content
 from economic_overview.models.common import (
     EconomicDataLocationChoices,
@@ -180,7 +181,9 @@ class TestScheduledEconomicDataAndScheduleUpdate(TestCase):
         assert result == _CeleryTaskResult(
             status="success",
             message="Economic data ingested successfully.",
-            date="2025-12-15",
+            date="2025-12-12",
+            indicator_not_updated=[],
+            schedule_not_updated=[],
         )
         assert (
             parse_query_for_testing(queryset=EconomicDataModel.objects.all())
@@ -231,7 +234,9 @@ class TestScheduledEconomicDataAndScheduleUpdate(TestCase):
         assert result == _CeleryTaskResult(
             status="success",
             message="Economic data ingested successfully.",
-            date="2025-12-15",
+            date="2025-12-12",
+            indicator_not_updated=[],
+            schedule_not_updated=[],
         )
         assert parse_query_for_testing(
             queryset=PublicationScheduleModel.objects.all()
@@ -267,7 +272,7 @@ class TestScheduledEconomicDataAndScheduleUpdate(TestCase):
         assert result == _CeleryTaskResult(
             status="success",
             message="No economic indicators to update found.",
-            date="2025-12-15",
+            date="2025-12-12",
         )
         assert mock_requests_post.call_count == 0
         assert EconomicDataModel.objects.all().count() == 0
@@ -352,9 +357,11 @@ class TestScheduledEconomicDataAndScheduleUpdate(TestCase):
 
         result: _CeleryTaskResult = scheduled_economic_data_and_schedule_update()
         assert result == _CeleryTaskResult(
-            status="success",
+            status="partial",
             message="Economic data ingested successfully.",
-            date="2025-12-15",
+            date="2025-12-12",
+            indicator_not_updated=[],
+            schedule_not_updated=["Test Indicator Name"],
         )
         assert (
             parse_query_for_testing(queryset=PublicationScheduleModel.objects.all())
@@ -385,6 +392,7 @@ class TestScheduledEconomicDataAndScheduleUpdate(TestCase):
             status="success",
             message="Economic data lookback reingest finished. Not updated: 0.",
             date="2025-12-15",
+            indicator_not_updated=[],
         )
         assert (
             parse_query_for_testing(queryset=EconomicDataModel.objects.all())
@@ -594,7 +602,7 @@ class TestScheduledIndustryProfitabilityIngest(TestCase):
         mock_acquire_lock.return_value = LOCK_ACQUIRED
         mock_ingest.return_value = IndustryProfitabilityIngestReport(
             as_of="2025-11-03",
-            status="success",
+            status=OperationOutcomeChoices.SUCCESS,
             message=("Industry profitability ingest: 1 location(s) updated, 0 failed."),
             results=[],
         )
@@ -603,7 +611,7 @@ class TestScheduledIndustryProfitabilityIngest(TestCase):
         )
         assert result == IndustryProfitabilityIngestReport(
             as_of="2025-11-03",
-            status="success",
+            status=OperationOutcomeChoices.SUCCESS,
             message=("Industry profitability ingest: 1 location(s) updated, 0 failed."),
             results=[],
         )
@@ -629,7 +637,7 @@ class TestScheduledIndustryProfitabilityIngest(TestCase):
         )
         assert result == IndustryProfitabilityIngestReport(
             as_of="2025-11-03",
-            status="skipped",
+            status=OperationOutcomeChoices.SKIPPED,
             message="Industry profitability ingest already in progress.",
             results=[],
         )

@@ -2,7 +2,6 @@
 
 import logging
 from datetime import date, timedelta
-from enum import StrEnum
 from typing import NamedTuple, Protocol, TypedDict
 
 from central_banks_overview.services.scrapers.common import StirFutures
@@ -11,6 +10,7 @@ from central_banks_overview.services.stir_prices_ingestion import (
     get_lock_key_for_stir_price_ingestion,
     ingest_stir_futures_prices,
 )
+from core.models import OperationOutcomeChoices
 from core.services.locks import ResourceLocked, acquire_redis_lock
 from economic_overview.services.economic_data.indicators import (
     get_lock_key_for_economic_data_ingestion,
@@ -18,6 +18,10 @@ from economic_overview.services.economic_data.indicators import (
 from economic_overview.services.economic_data.ingest import (
     EconomicPublicationDayIngestResult,
     ingest_economic_data_for_publication_day,
+)
+from management.services.celery_tasks.config import DayIngestStepName
+from management.services.celery_tasks.scheduled_tasks import (
+    record_day_ingest_scheduled_task_runs_and_queue_dependents,
 )
 from market_overview.services.bond_auctions import (
     BondAuctionIngestionResult,
@@ -47,25 +51,6 @@ from market_overview.services.sector_analysis import (
 )
 
 logger: logging.Logger = logging.getLogger(name=__name__)
-
-
-class DayIngestStepName(StrEnum):
-    """Ordered steps in the Market Watch ingest bundle."""
-
-    MARKET_PRICES = "market_prices"
-    STIR = "stir"
-    SECTOR_ANALYSIS = "sector_analysis"
-    EARNINGS = "earnings"
-    BOND_AUCTIONS = "bond_auctions"
-    ECONOMICS = "economics"
-
-
-class DayIngestStepStatus(StrEnum):
-    """Outcome of one day-ingest step."""
-
-    SUCCESS = "success"
-    FAILED = "failed"
-    SKIPPED = "skipped"
 
 
 class MarketPricesStepDetail(TypedDict):
@@ -143,7 +128,7 @@ class DayIngestStepResult(TypedDict):
     """One step outcome inside a same-day ingest run."""
 
     name: DayIngestStepName
-    status: DayIngestStepStatus
+    status: OperationOutcomeChoices
     detail: _StepDetail
     error: str | None
 
@@ -163,10 +148,17 @@ class HistoricalIngestRunResult(TypedDict):
     days: list[DayIngestRunResult]
 
 
-class _StepRunner(Protocol):
-    """Callable that runs one day-ingest step and returns its metrics."""
+class _StepRunOutcome(NamedTuple):
+    """Status and metrics produced by one day-ingest step runner."""
 
-    def __call__(self) -> _StepDetail: ...
+    status: OperationOutcomeChoices
+    detail: _StepDetail
+
+
+class _StepRunner(Protocol):
+    """Callable that runs one day-ingest step and returns status plus metrics."""
+
+    def __call__(self) -> _StepRunOutcome: ...
 
 
 def _run_step(
@@ -179,12 +171,12 @@ def _run_step(
     """Acquire the step lock, run 'run()', and capture success / lock / failure."""
     try:
         with acquire_redis_lock(key=lock_key, locked_detail=locked_detail):
-            detail: _StepDetail = run()
+            step_run_outcome: _StepRunOutcome = run()
     except ResourceLocked as exc:
         logger.warning("Day ingest step %s skipped: %s", name.value, exc.detail)
         return DayIngestStepResult(
             name=name,
-            status=DayIngestStepStatus.SKIPPED,
+            status=OperationOutcomeChoices.SKIPPED,
             detail=EmptyDayIngestStepDetail(),
             error=str(exc.detail),
         )
@@ -192,44 +184,62 @@ def _run_step(
         logger.exception("Day ingest step %s failed: %s", name.value, exc)
         return DayIngestStepResult(
             name=name,
-            status=DayIngestStepStatus.FAILED,
+            status=OperationOutcomeChoices.ERROR,
             detail=EmptyDayIngestStepDetail(),
             error=str(exc),
         )
     return DayIngestStepResult(
         name=name,
-        status=DayIngestStepStatus.SUCCESS,
-        detail=detail,
+        status=step_run_outcome.status,
+        detail=step_run_outcome.detail,
         error=None,
     )
 
 
-def ingest_market_prices_step(target_date: date) -> MarketPricesStepDetail:
+def ingest_market_prices_step(target_date: date) -> _StepRunOutcome:
     """Scrape and upsert market prices for 'target_date'."""
     prices_to_ingest: list[MarketData] = get_market_data(target_date=target_date)
     ingestion_result: IngestionNotUpdatedResult = ingest_market_data(
         market_data=prices_to_ingest
     )
-    return MarketPricesStepDetail(
-        asset_not_updated=ingestion_result["asset_not_updated"],
-        asset_not_updated_holiday=ingestion_result["asset_not_updated_holiday"],
-        assets_attempted=len(prices_to_ingest),
+    asset_not_updated: list[str] = ingestion_result["asset_not_updated"]
+    asset_not_updated_holiday: list[str] = ingestion_result["asset_not_updated_holiday"]
+    return _StepRunOutcome(
+        status=(
+            OperationOutcomeChoices.PARTIAL
+            if asset_not_updated or asset_not_updated_holiday
+            else OperationOutcomeChoices.SUCCESS
+        ),
+        detail=MarketPricesStepDetail(
+            asset_not_updated=asset_not_updated,
+            asset_not_updated_holiday=asset_not_updated_holiday,
+            assets_attempted=len(prices_to_ingest),
+        ),
     )
 
 
-def ingest_stir_step(target_date: date) -> StirStepDetail:
+def ingest_stir_step(target_date: date) -> _StepRunOutcome:
     """Scrape and upsert STIR futures prices for 'target_date'."""
     scraped: list[StirFutures] = extract_all_stir_futures_prices(price_date=target_date)
     ingested: list[StirFutures] = ingest_stir_futures_prices(
         stir_futures_prices=scraped
     )
-    return StirStepDetail(
-        scraped_count=len(scraped),
-        ingested_count=len(ingested),
+    scraped_count: int = len(scraped)
+    ingested_count: int = len(ingested)
+    return _StepRunOutcome(
+        status=(
+            OperationOutcomeChoices.PARTIAL
+            if scraped_count > ingested_count
+            else OperationOutcomeChoices.SUCCESS
+        ),
+        detail=StirStepDetail(
+            scraped_count=scraped_count,
+            ingested_count=ingested_count,
+        ),
     )
 
 
-def ingest_sector_analysis_step(target_date: date) -> SectorAnalysisStepDetail:
+def ingest_sector_analysis_step(target_date: date) -> _StepRunOutcome:
     """Ingest sector / subsector day moves for every equity index on 'target_date'."""
     results: list[SectorAnalysisIngestionResult] = (
         ingest_all_equity_index_subsector_daily_moves(target_date=target_date)
@@ -244,35 +254,57 @@ def ingest_sector_analysis_step(target_date: date) -> SectorAnalysisStepDetail:
         )
         for result in results
     ]
-    return SectorAnalysisStepDetail(results=index_results)
-
-
-def ingest_earnings_step(target_date: date) -> EarningsStepDetail:
-    """Roll / refresh the earnings watchlist as of 'target_date'."""
-    result: EarningsWatchlistRunResult = ingest_earnings_watchlist(as_of=target_date)
-    return EarningsStepDetail(
-        as_of=result["as_of"],
-        earnings_results_count=len(result["earnings_results"]),
-        weight_results_count=len(result["weight_results"]),
-        tickers_failed=result["tickers_failed"],
+    return _StepRunOutcome(
+        status=(
+            OperationOutcomeChoices.PARTIAL
+            if any(
+                index_result["names_missing_weight_count"] > 0
+                or index_result["names_missing_return_count"] > 0
+                for index_result in index_results
+            )
+            else OperationOutcomeChoices.SUCCESS
+        ),
+        detail=SectorAnalysisStepDetail(results=index_results),
     )
 
 
-def ingest_bond_auctions_step(target_date: date) -> BondAuctionsStepDetail:
+def ingest_earnings_step(target_date: date) -> _StepRunOutcome:
+    """Roll / refresh the earnings watchlist as of 'target_date'."""
+    result: EarningsWatchlistRunResult = ingest_earnings_watchlist(as_of=target_date)
+    tickers_failed: list[str] = result["tickers_failed"]
+    return _StepRunOutcome(
+        status=(
+            OperationOutcomeChoices.PARTIAL
+            if tickers_failed
+            else OperationOutcomeChoices.SUCCESS
+        ),
+        detail=EarningsStepDetail(
+            as_of=result["as_of"],
+            earnings_results_count=len(result["earnings_results"]),
+            weight_results_count=len(result["weight_results"]),
+            tickers_failed=tickers_failed,
+        ),
+    )
+
+
+def ingest_bond_auctions_step(target_date: date) -> _StepRunOutcome:
     """Scrape and upsert bond auctions with the scheduled results lookback."""
     start_date: date = get_lookback_start_for_bond_auction_results(as_of=target_date)
     result: BondAuctionIngestionRunResult = ingest_bond_auctions(
         start_date=start_date,
         end_date=target_date,
     )
-    return BondAuctionsStepDetail(
-        start_date=result["start_date"],
-        end_date=result["end_date"],
-        results=result["results"],
+    return _StepRunOutcome(
+        status=OperationOutcomeChoices.SUCCESS,
+        detail=BondAuctionsStepDetail(
+            start_date=result["start_date"],
+            end_date=result["end_date"],
+            results=result["results"],
+        ),
     )
 
 
-def ingest_economics_step(target_date: date) -> EconomicsStepDetail:
+def ingest_economics_step(target_date: date) -> _StepRunOutcome:
     """Ingest indicators scheduled to publish on 'target_date'."""
     result: EconomicPublicationDayIngestResult = (
         ingest_economic_data_for_publication_day(
@@ -280,10 +312,19 @@ def ingest_economics_step(target_date: date) -> EconomicsStepDetail:
             update_schedule=True,
         )
     )
-    return EconomicsStepDetail(
-        updated_indicators=result["updated_indicators"],
-        indicator_not_updated=result["indicator_not_updated"],
-        schedule_not_updated=result["schedule_not_updated"],
+    indicator_not_updated: list[str] = result["indicator_not_updated"]
+    schedule_not_updated: list[str] = result["schedule_not_updated"]
+    return _StepRunOutcome(
+        status=(
+            OperationOutcomeChoices.PARTIAL
+            if indicator_not_updated or schedule_not_updated
+            else OperationOutcomeChoices.SUCCESS
+        ),
+        detail=EconomicsStepDetail(
+            updated_indicators=result["updated_indicators"],
+            indicator_not_updated=indicator_not_updated,
+            schedule_not_updated=schedule_not_updated,
+        ),
     )
 
 
@@ -399,6 +440,18 @@ def ingest_market_watch_day(target_date: date) -> DayIngestRunResult:
         target_date.isoformat(),
         [(step["name"], step["status"]) for step in steps],
     )
+    for step in steps:
+        # Usage of dict: step detail keys vary by ingest step for the run details column.
+        step_details: dict[str, object] = {
+            "detail": step["detail"],
+            "error": step["error"],
+        }
+        record_day_ingest_scheduled_task_runs_and_queue_dependents(
+            as_of_date=target_date,
+            step_name=step["name"],
+            outcome=step["status"],
+            details=step_details,
+        )
     return DayIngestRunResult(date=target_date.isoformat(), steps=steps)
 
 

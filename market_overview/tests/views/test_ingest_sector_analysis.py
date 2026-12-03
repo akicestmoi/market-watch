@@ -57,6 +57,7 @@ class TestIngestSectorAnalysisView(APITestCase):
         assert response.status_code == status.HTTP_201_CREATED
         assert response.json() == {
             "message": "Sector analysis ingested successfully for 2026-11-18.",
+            "status": "success",
             "results": [
                 SectorAnalysisIngestionResult(
                     date="2026-11-18",
@@ -110,6 +111,7 @@ class TestIngestSectorAnalysisView(APITestCase):
         assert response.status_code == status.HTTP_201_CREATED
         assert response.json() == {
             "message": "Sector analysis ingested successfully for 2026-11-18.",
+            "status": "success",
             "results": [
                 SectorAnalysisIngestionResult(
                     date="2026-11-18",
@@ -221,6 +223,7 @@ class TestIngestHistoricalSectorAnalysisView(APITestCase):
             "message": (
                 "Sector analysis ingested successfully for 2026-11-17 .. 2026-11-18."
             ),
+            "status": "success",
             "results": [
                 SectorAnalysisIngestionResult(
                     date="2026-11-18",

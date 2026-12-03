@@ -2,9 +2,9 @@
 
 import logging
 from datetime import date
-from enum import StrEnum
 from typing import NamedTuple, TypedDict
 
+from core.models import OperationOutcomeChoices
 from core.services.calendar import get_local_today
 from core.services.concurrency import map_concurrently
 from data_visualization.services.cache import bump_economic_display_cache
@@ -193,20 +193,11 @@ def _scrape_industry_profitability_target(
         return None
 
 
-class IndustryProfitabilityIngestStatus(StrEnum):
-    """Per-location outcome for one industry profitability ingest run."""
-
-    SUCCESS = "success"
-    UNCHANGED = "unchanged"
-    FAILED = "failed"
-    SKIPPED = "skipped"
-
-
 class IndustryProfitabilityLocationResult(TypedDict):
     """Ingest result for one charts location."""
 
     location: str
-    status: str
+    status: OperationOutcomeChoices
     upserted_count: int
     message: str
 
@@ -215,7 +206,7 @@ class IndustryProfitabilityIngestReport(TypedDict):
     """Summary returned by the industry profitability Celery task."""
 
     as_of: str
-    status: str
+    status: OperationOutcomeChoices
     message: str
     results: list[IndustryProfitabilityLocationResult]
 
@@ -230,22 +221,19 @@ def _get_upsert_industry_profitability_location_result(
     if error is not None:
         return IndustryProfitabilityLocationResult(
             location=location.value,
-            status=IndustryProfitabilityIngestStatus.FAILED.value,
+            status=OperationOutcomeChoices.ERROR,
             upserted_count=0,
             message=error,
         )
-    if upserted_count == 0:
-        return IndustryProfitabilityLocationResult(
-            location=location.value,
-            status=IndustryProfitabilityIngestStatus.UNCHANGED.value,
-            upserted_count=0,
-            message="No industry profitability scraped.",
-        )
     return IndustryProfitabilityLocationResult(
         location=location.value,
-        status=IndustryProfitabilityIngestStatus.SUCCESS.value,
+        status=OperationOutcomeChoices.SUCCESS,
         upserted_count=upserted_count,
-        message=f"Upserted {upserted_count} industry-year profitability figure(s).",
+        message=(
+            "No industry profitability scraped."
+            if upserted_count == 0
+            else f"Upserted {upserted_count} industry-year profitability figure(s)."
+        ),
     )
 
 
@@ -311,12 +299,12 @@ def _build_industry_profitability_ingest_report(
     failed: list[str] = [
         result["location"]
         for result in results
-        if result["status"] == IndustryProfitabilityIngestStatus.FAILED.value
+        if result["status"] == OperationOutcomeChoices.ERROR
     ]
     succeeded: list[str] = [
         result["location"]
         for result in results
-        if result["status"] == IndustryProfitabilityIngestStatus.SUCCESS.value
+        if result["status"] == OperationOutcomeChoices.SUCCESS
     ]
     message: str = (
         f"Industry profitability ingest: {len(succeeded)} location(s) updated, "
@@ -324,13 +312,16 @@ def _build_industry_profitability_ingest_report(
     )
     logger.info(msg=message)
     bump_economic_display_cache()
+    report_status: OperationOutcomeChoices
+    if failed and not succeeded:
+        report_status = OperationOutcomeChoices.ERROR
+    elif failed:
+        report_status = OperationOutcomeChoices.PARTIAL
+    else:
+        report_status = OperationOutcomeChoices.SUCCESS
     return IndustryProfitabilityIngestReport(
         as_of=reference_date.isoformat(),
-        status=(
-            IndustryProfitabilityIngestStatus.FAILED.value
-            if failed and not succeeded
-            else IndustryProfitabilityIngestStatus.SUCCESS.value
-        ),
+        status=report_status,
         message=message,
         results=results,
     )
@@ -356,7 +347,7 @@ def ingest_industry_profitability(
         logger.info(msg=message)
         return IndustryProfitabilityIngestReport(
             as_of=reference_date.isoformat(),
-            status=IndustryProfitabilityIngestStatus.SKIPPED.value,
+            status=OperationOutcomeChoices.SKIPPED,
             message=message,
             results=[],
         )

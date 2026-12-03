@@ -7,6 +7,7 @@ from types import ModuleType
 
 import django.core.management as django_management
 from django.apps import AppConfig
+from django.conf import settings as django_settings
 from django.core.management.base import BaseCommand
 
 
@@ -23,9 +24,12 @@ class ManagementConfig(AppConfig):
     name: str = "management"
 
     def ready(self) -> None:
-        """Register delayed jobs and flat 'management.commands.*' with Django."""
-        # Celery autodiscover looks for tasks.py by default; this app uses delayed.py.
+        """Register models, delayed jobs, Beat schedule, tasks, and flat commands."""
+        import_module(name=f"{self.name}.models.celery_tasks")
+        # Celery autodiscover looks for tasks.py by default; this app also uses delayed.py.
         import_module(name=f"{self.name}.delayed")
+        import_module(name=f"{self.name}.tasks")
+        self._load_celery_beat_schedule()
 
         command_names: frozenset[str] = frozenset(
             path.stem
@@ -59,7 +63,19 @@ class ManagementConfig(AppConfig):
                 )
                 command_class: type[BaseCommand] = getattr(command_module, "Command")
                 return command_class()
-            return original_load_command_class(app_name, name)
+            return original_load_command_class(app_name=app_name, name=name)
 
         django_management.get_commands = get_commands
         django_management.load_command_class = load_command_class
+
+    def _load_celery_beat_schedule(self) -> None:
+        """Build Beat entries after apps are ready (scheduled_tasks imports ORM)."""
+        scheduled_tasks_module: ModuleType = import_module(
+            name=f"{self.name}.services.celery_tasks.scheduled_tasks"
+        )
+        celery_module: ModuleType = import_module(name="core.celery")
+        beat_schedule: dict[str, dict[str, object]] = (
+            scheduled_tasks_module.build_celery_beat_schedule()
+        )
+        django_settings.CELERY_BEAT_SCHEDULE = beat_schedule
+        celery_module.app.conf.beat_schedule = beat_schedule

@@ -43,6 +43,7 @@ class MarketPriceIngestionResponseSerializer(APISerializer):
     """Market Price Ingestion Response Serializer."""
 
     message: CharField = serializers.CharField()
+    status: CharField = serializers.CharField()
     asset_not_updated: ListField = serializers.ListField(child=serializers.CharField())
     asset_not_updated_holiday: ListField = serializers.ListField(
         child=serializers.CharField()
@@ -66,6 +67,7 @@ class BatchPriceIngestionResponseSerializer(APISerializer):
     """Batch Price Ingestion Response Serializer."""
 
     message: CharField = serializers.CharField()
+    status: CharField = serializers.CharField()
     results: ListField = serializers.ListField(
         child=BatchPriceIngestionResponseSerializerItem()
     )
@@ -196,6 +198,7 @@ class IngestSectorAnalysisResponseSerializer(APISerializer):
     """Sector-analysis ingestion response."""
 
     message: CharField = serializers.CharField()
+    status: CharField = serializers.CharField()
     results: ListField = serializers.ListField(
         child=SectorAnalysisIngestionResultSerializer()
     )
@@ -246,6 +249,7 @@ class EarningsWatchlistRunResponseSerializer(APISerializer):
     """Shared response for earnings ingest (update, weights, roll) and refresh."""
 
     message: CharField = serializers.CharField()
+    status: CharField = serializers.CharField()
     as_of: CharField = serializers.CharField()
     earnings_results: EarningsIngestionResultSerializer = (
         EarningsIngestionResultSerializer(many=True)

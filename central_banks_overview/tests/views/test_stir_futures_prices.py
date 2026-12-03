@@ -121,10 +121,13 @@ class TestStirFuturesViews(APITestCase):
         assert response.status_code == status.HTTP_201_CREATED
         assert response.json() == {
             "message": "STIR Futures prices successfully ingested",
+            "status": "success",
             "date": self.test_date.isoformat(),
             "stir_futures_updated": [
                 f"{StirFuturesNameChoices.FF1M.value}.24.01",
             ],
+            "scraped_count": 1,
+            "ingested_count": 1,
         }
         mock_extract.assert_called_once_with(price_date=self.test_date)
         mock_ingest.assert_called_once()
@@ -158,8 +161,11 @@ class TestStirFuturesViews(APITestCase):
         assert response.status_code == status.HTTP_201_CREATED
         assert response.json() == {
             "message": "STIR Futures prices successfully ingested",
+            "status": "success",
             "date": self.test_date.isoformat(),
             "stir_futures_updated": [],
+            "scraped_count": 0,
+            "ingested_count": 0,
         }
 
     def test_ingest_stir_futures_prices_missing_date(self) -> None:
@@ -230,10 +236,13 @@ class TestStirFuturesViews(APITestCase):
         assert response.status_code == status.HTTP_201_CREATED
         assert response.json() == {
             "message": "STIR Futures prices successfully ingested",
+            "status": "success",
             "date": self.test_date.isoformat(),
             "stir_futures_updated": [
                 f"{StirFuturesNameChoices.ESTR3M.value}.24.03",
             ],
+            "scraped_count": 1,
+            "ingested_count": 1,
         }
         mock_extract.assert_called_once()
         mock_ingest.assert_called_once()

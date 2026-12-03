@@ -7,6 +7,7 @@ from rest_framework import status
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from core.models import OperationOutcomeChoices
 from core.open_api.schema import (
     ApiTags,
     BadRequestOpenApiResponse,
@@ -120,6 +121,11 @@ class UpdatePublicationScheduleView(EconomicOverviewBaseView):
                     instance={
                         "message": "Publication schedule successfully updated.",
                         "schedule_not_updated": schedule_not_updated,
+                        "status": (
+                            OperationOutcomeChoices.PARTIAL.value
+                            if schedule_not_updated
+                            else OperationOutcomeChoices.SUCCESS.value
+                        ),
                     },
                 )
             ),

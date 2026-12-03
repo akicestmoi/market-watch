@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 
 from django.test import TestCase, override_settings
 
+from core.models import OperationOutcomeChoices
 from market_analysis.models import DailyRecapModel
 from market_analysis.services.article_extraction import ExtractedArticles
 from market_analysis.services.llm_market_recap.article_analysis import (
@@ -160,7 +161,7 @@ class RunDailyAnalysisPipelineTests(TestCase):
             reporting_date=day, force=False
         )
         assert result == MarketAnalysisResult(
-            status="skipped",
+            status=OperationOutcomeChoices.SKIPPED.value,
             reason="Daily recap inputs unchanged",
             reporting_date=day.isoformat(),
         )
@@ -209,7 +210,7 @@ class RunDailyAnalysisPipelineTests(TestCase):
             reporting_date=day, force=False
         )
         assert result == MarketAnalysisResult(
-            status="success",
+            status=OperationOutcomeChoices.SUCCESS.value,
             reporting_date=day.isoformat(),
             sources=[],
             analyzed=0,
@@ -272,7 +273,7 @@ class RunDailyAnalysisPipelineTests(TestCase):
             reporting_date=day, force=True
         )
         assert result == MarketAnalysisResult(
-            status="success",
+            status=OperationOutcomeChoices.SUCCESS.value,
             reporting_date=day.isoformat(),
             sources=[],
             analyzed=0,
@@ -313,7 +314,7 @@ class RunDailyAnalysisPipelineTests(TestCase):
             reporting_date=day, force=True
         )
         assert result == MarketAnalysisResult(
-            status="skipped",
+            status=OperationOutcomeChoices.SKIPPED.value,
             reason="Market analysis pipeline already in progress",
             message="Market analysis pipeline already in progress",
             reporting_date=day.isoformat(),

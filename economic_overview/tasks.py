@@ -5,10 +5,10 @@ from datetime import date
 from typing import Required, TypedDict
 
 import redis.lock
-from celery import shared_task
 from django.db.models import QuerySet
 
-from core.services.calendar import get_local_today
+from core.models import OperationOutcomeChoices
+from core.services.calendar import get_local_today, get_market_watch_ingest_as_of_date
 from core.services.locks import release_redis_lock, try_acquire_redis_lock
 from economic_overview.models.economic_indicators import (
     EconomicIndicatorInformationModel,
@@ -25,15 +25,14 @@ from economic_overview.services.economic_data.monthly_update import (
 )
 from economic_overview.services.industry_profitability import (
     IndustryProfitabilityIngestReport,
-    IndustryProfitabilityIngestStatus,
     ingest_industry_profitability,
 )
 from economic_overview.services.publication import update_publication_schedules
 from economic_overview.services.trade_ranking import (
     TradeRankingIngestReport,
-    TradeRankingIngestStatus,
     ingest_trade_rankings,
 )
+from management.services.celery_tasks.decorators import scheduled_task
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -44,60 +43,85 @@ class _CeleryTaskResult(TypedDict, total=False):
     status: Required[str]
     message: Required[str]
     date: str
+    indicator_not_updated: list[str]
+    schedule_not_updated: list[str]
 
 
-@shared_task
-def scheduled_economic_data_and_schedule_update() -> _CeleryTaskResult:
+def _ingest_due_economic_data_and_schedules(
+    *,
+    as_of: date,
+    due_before: date,
+) -> _CeleryTaskResult:
+    """Ingest due indicators and update their publication schedules for one as-of day."""
+    indicators_to_update: QuerySet[EconomicIndicatorInformationModel] = (
+        get_economic_indicators_to_update(
+            due_before=due_before,
+        )
+    )
+    if not indicators_to_update.exists():
+        logger.info("No economic indicators to update found for %s", as_of)
+        return _CeleryTaskResult(
+            status=OperationOutcomeChoices.SUCCESS.value,
+            message="No economic indicators to update found.",
+            date=as_of.isoformat(),
+        )
+    updated_indicators: list[str] = [
+        indicator.full_name for indicator in indicators_to_update
+    ]
+    logger.info(
+        "Ingesting economic data: %s for %s",
+        updated_indicators,
+        as_of.isoformat(),
+    )
+    indicator_not_updated: list[str] = ingest_economic_data(
+        indicators=indicators_to_update,
+        use_frequency_lookback=False,
+    )
+    schedule_not_updated: list[str] = update_publication_schedules(
+        indicators=indicators_to_update
+    )
+    return _CeleryTaskResult(
+        status=(
+            OperationOutcomeChoices.PARTIAL.value
+            if indicator_not_updated or schedule_not_updated
+            else OperationOutcomeChoices.SUCCESS.value
+        ),
+        message="Economic data ingested successfully.",
+        date=as_of.isoformat(),
+        indicator_not_updated=indicator_not_updated,
+        schedule_not_updated=schedule_not_updated,
+    )
+
+
+@scheduled_task()
+def scheduled_economic_data_and_schedule_update(
+    as_of_lag: int = 1,
+) -> _CeleryTaskResult:
     """Ingest due economic indicators and roll their publication schedules.
 
-    Runs at 08:00 and again at 14:00. Upserts only the newest period per
-    indicator; the weekly lookback job covers revisions.
+    Runs at 08:00 and again at 14:00 for Market Watch T-1. Upserts only the
+    newest period per indicator; the weekly lookback job covers revisions.
     """
-    today: date = get_local_today()
+    as_of: date = get_market_watch_ingest_as_of_date(as_of_lag=as_of_lag)
+    # Exclusive upper bound: schedules dated today are skipped until T+1.
+    due_before: date = get_local_today()
     lock_key: str = get_lock_key_for_economic_data_ingestion()
     lock: redis.lock.Lock | None = try_acquire_redis_lock(key=lock_key)
     if lock is None:
         logger.warning(
             "Skipping economic data ingestion for %s: already in progress.",
-            today.isoformat(),
+            as_of.isoformat(),
         )
         return _CeleryTaskResult(
-            status="skipped",
+            status=OperationOutcomeChoices.SKIPPED.value,
             message="Economic data ingestion already in progress.",
-            date=today.isoformat(),
+            date=as_of.isoformat(),
         )
 
     try:
-        # Exclusive upper bound: schedules dated today are skipped until T+1.
-        indicators_to_update: QuerySet[EconomicIndicatorInformationModel] = (
-            get_economic_indicators_to_update(
-                due_before=today,
-            )
-        )
-        if not indicators_to_update.exists():
-            logger.info("No economic indicators to update found for %s", today)
-            return _CeleryTaskResult(
-                status="success",
-                message="No economic indicators to update found.",
-                date=today.isoformat(),
-            )
-        updated_indicators: list[str] = [
-            indicator.full_name for indicator in indicators_to_update
-        ]
-        logger.info(
-            "Ingesting economic data: %s for %s",
-            updated_indicators,
-            today.isoformat(),
-        )
-        ingest_economic_data(
-            indicators=indicators_to_update,
-            use_frequency_lookback=False,
-        )
-        update_publication_schedules(indicators=indicators_to_update)
-        return _CeleryTaskResult(
-            status="success",
-            message="Economic data ingested successfully.",
-            date=today.isoformat(),
+        return _ingest_due_economic_data_and_schedules(
+            as_of=as_of,
+            due_before=due_before,
         )
     except Exception as exc:
         logger.error("Error in economic data ingestion task: %s", str(exc))
@@ -106,7 +130,7 @@ def scheduled_economic_data_and_schedule_update() -> _CeleryTaskResult:
         release_redis_lock(lock=lock, key=lock_key)
 
 
-@shared_task
+@scheduled_task()
 def scheduled_economic_data_update_logs_cleanup() -> _CeleryTaskResult:
     """Delete economic data update logs older than the prior calendar month.
 
@@ -122,7 +146,7 @@ def scheduled_economic_data_update_logs_cleanup() -> _CeleryTaskResult:
         logger.info(msg=f"Cleaning up economic data update logs for {logs_date}")
         delete_economic_data_update_logs_before_date(logs_date=logs_date)
         return _CeleryTaskResult(
-            status="success",
+            status=OperationOutcomeChoices.SUCCESS.value,
             message=f"Economic data update logs deleted successfully for {logs_date}",
             date=logs_date.isoformat(),
         )
@@ -131,7 +155,7 @@ def scheduled_economic_data_update_logs_cleanup() -> _CeleryTaskResult:
         raise
 
 
-@shared_task
+@scheduled_task()
 def scheduled_economic_monthly_publication_update() -> MonthlyUpdateReport:
     """Update indicators that have no official release calendar.
 
@@ -144,7 +168,7 @@ def scheduled_economic_monthly_publication_update() -> MonthlyUpdateReport:
         logger.warning(msg="Skipping monthly publication update: already in progress.")
         return MonthlyUpdateReport(
             as_of=get_local_today().isoformat(),
-            status="skipped",
+            status=OperationOutcomeChoices.SKIPPED,
             message="Monthly publication update already in progress.",
             checked=0,
             updated=[],
@@ -161,12 +185,12 @@ def scheduled_economic_monthly_publication_update() -> MonthlyUpdateReport:
         release_redis_lock(lock=lock, key=lock_key)
 
 
-@shared_task
+@scheduled_task()
 def scheduled_industry_profitability_ingest() -> IndustryProfitabilityIngestReport:
     """Ingest industry profitability data for each configured country.
 
     Runs on calendar day 1 at 08:30 (including weekends). Returns a per-location
-    success / unchanged / failed report.
+    success / partial / error report.
     """
     lock_key: str = "economic_overview:industry_profitability_ingest"
     lock: redis.lock.Lock | None = try_acquire_redis_lock(key=lock_key)
@@ -176,7 +200,7 @@ def scheduled_industry_profitability_ingest() -> IndustryProfitabilityIngestRepo
         )
         return IndustryProfitabilityIngestReport(
             as_of=get_local_today().isoformat(),
-            status=IndustryProfitabilityIngestStatus.SKIPPED.value,
+            status=OperationOutcomeChoices.SKIPPED,
             message="Industry profitability ingest already in progress.",
             results=[],
         )
@@ -190,9 +214,9 @@ def scheduled_industry_profitability_ingest() -> IndustryProfitabilityIngestRepo
         release_redis_lock(lock=lock, key=lock_key)
 
 
-@shared_task
+@scheduled_task()
 def scheduled_economic_data_lookback_reingest() -> _CeleryTaskResult:
-    """Re-scrape recent periods for all indicators so revisions overwrite.
+    """Look for any economic data revisions and apply updates.
 
     Runs every Monday at 08:30 (Europe/Paris). Uses the frequency lookback window
     (monthly 6, quarterly / annual 2). Due-day ingest keeps only the newest period.
@@ -206,7 +230,7 @@ def scheduled_economic_data_lookback_reingest() -> _CeleryTaskResult:
             today.isoformat(),
         )
         return _CeleryTaskResult(
-            status="skipped",
+            status=OperationOutcomeChoices.SKIPPED.value,
             message="Economic data ingestion already in progress.",
             date=today.isoformat(),
         )
@@ -220,12 +244,17 @@ def scheduled_economic_data_lookback_reingest() -> _CeleryTaskResult:
             use_frequency_lookback=True,
         )
         return _CeleryTaskResult(
-            status="success",
+            status=(
+                OperationOutcomeChoices.PARTIAL.value
+                if not_updated
+                else OperationOutcomeChoices.SUCCESS.value
+            ),
             message=(
                 "Economic data lookback reingest finished. "
                 f"Not updated: {len(not_updated)}."
             ),
             date=today.isoformat(),
+            indicator_not_updated=not_updated,
         )
     except Exception as exc:
         logger.error(msg=f"Error in economic data lookback reingest: {exc}")
@@ -234,12 +263,12 @@ def scheduled_economic_data_lookback_reingest() -> _CeleryTaskResult:
         release_redis_lock(lock=lock, key=lock_key)
 
 
-@shared_task
+@scheduled_task()
 def scheduled_trade_ranking_ingest() -> TradeRankingIngestReport:
     """Ingest trade rankings for every trade type (US / FR / JP).
 
     Runs on calendar day 1 at 08:30 (including weekends). Returns a per-location
-    success / unchanged / failed report.
+    success / error report.
     """
     lock_key: str = "economic_overview:trade_ranking_ingest"
     lock: redis.lock.Lock | None = try_acquire_redis_lock(key=lock_key)
@@ -247,7 +276,7 @@ def scheduled_trade_ranking_ingest() -> TradeRankingIngestReport:
         logger.warning(msg="Skipping trade ranking ingest: already in progress.")
         return TradeRankingIngestReport(
             as_of=get_local_today().isoformat(),
-            status=TradeRankingIngestStatus.SKIPPED,
+            status=OperationOutcomeChoices.SKIPPED,
             message="Trade ranking ingest already in progress.",
             results=[],
         )

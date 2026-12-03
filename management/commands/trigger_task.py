@@ -18,6 +18,7 @@ from economic_overview.tasks import (
     scheduled_industry_profitability_ingest,
     scheduled_trade_ranking_ingest,
 )
+from management.tasks import scheduled_task_run_history_cleanup
 from market_overview.tasks import (
     scheduled_bond_auction_calendar_ingestion,
     scheduled_bond_auction_results_ingestion,
@@ -80,6 +81,7 @@ TASK_MAP: dict[str, _CeleryTask] = {  # pyright: ignore[reportAssignmentType]
         scheduled_economic_data_update_logs_cleanup
     ),
     "scheduled_holidays_ingestion": scheduled_holidays_ingestion,
+    "scheduled_task_run_history_cleanup": scheduled_task_run_history_cleanup,
 }
 
 

@@ -2,11 +2,11 @@
 
 import logging
 from datetime import date
-from enum import StrEnum
 from typing import TypedDict
 
 from django.db.models import QuerySet
 
+from core.models import OperationOutcomeChoices
 from core.services.calendar import get_local_today
 from economic_overview.models.economic_indicators import (
     EconomicIndicatorInformationModel,
@@ -25,32 +25,18 @@ def _get_monthly_update_indicators() -> QuerySet[EconomicIndicatorInformationMod
     ).order_by("id")
 
 
-class MonthlyUpdateRunStatus(StrEnum):
-    """Top-level status for a monthly publication-update Celery run."""
-
-    SUCCESS = "success"
-    SKIPPED_NOT_FIRST_OF_MONTH = "skipped_not_first_of_month"
-
-
-class MonthlyUpdateIndicatorStatus(StrEnum):
-    """Per-indicator outcome for a monthly publication-update run."""
-
-    SUCCESS = "success"
-    FAILED = "failed"
-
-
 class MonthlyUpdateIndicatorResult(TypedDict):
     """Per-indicator result from a monthly publication-update run."""
 
     name: str
-    status: str
+    status: OperationOutcomeChoices
 
 
 class MonthlyUpdateReport(TypedDict):
     """Summary returned by the monthly publication-update Celery task."""
 
     as_of: str
-    status: str
+    status: OperationOutcomeChoices
     message: str
     checked: int
     updated: list[str]
@@ -67,7 +53,7 @@ def _build_monthly_update_skip_report(reference_date: date) -> MonthlyUpdateRepo
     logger.info(msg=message)
     return MonthlyUpdateReport(
         as_of=reference_date.isoformat(),
-        status=MonthlyUpdateRunStatus.SKIPPED_NOT_FIRST_OF_MONTH.value,
+        status=OperationOutcomeChoices.SKIPPED,
         message=message,
         checked=0,
         updated=[],
@@ -92,7 +78,7 @@ def _build_monthly_update_report_from_ingest(
             results.append(
                 MonthlyUpdateIndicatorResult(
                     name=indicator.full_name,
-                    status=MonthlyUpdateIndicatorStatus.FAILED.value,
+                    status=OperationOutcomeChoices.ERROR,
                 )
             )
         else:
@@ -100,7 +86,7 @@ def _build_monthly_update_report_from_ingest(
             results.append(
                 MonthlyUpdateIndicatorResult(
                     name=indicator.full_name,
-                    status=MonthlyUpdateIndicatorStatus.SUCCESS.value,
+                    status=OperationOutcomeChoices.SUCCESS,
                 )
             )
     message: str = (
@@ -110,7 +96,11 @@ def _build_monthly_update_report_from_ingest(
     logger.info(msg=message)
     return MonthlyUpdateReport(
         as_of=reference_date.isoformat(),
-        status=MonthlyUpdateRunStatus.SUCCESS.value,
+        status=(
+            OperationOutcomeChoices.PARTIAL
+            if failed
+            else OperationOutcomeChoices.SUCCESS
+        ),
         message=message,
         checked=len(indicators),
         updated=updated,

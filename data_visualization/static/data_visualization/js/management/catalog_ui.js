@@ -58,31 +58,29 @@ function renderDatabaseInformation() {
   const totalSizeStr = formatDatabaseSizeBytes(totalSizeBytes);
 
   let html = `
-        <div style="overflow-x: auto;">
-            <table style="width: 100%; border-collapse: collapse; background-color: white; border-radius: 0.5rem; overflow: hidden;">
+        <div class="management-table-wrap">
+            <table class="management-table database-info-table">
                 <thead>
-                    <tr style="background-color: #3b82f6; color: white;">
-                        <th style="padding: 0.75rem 1rem; text-align: left; font-weight: 600;">Table Name</th>
-                        <th style="padding: 0.75rem 1rem; text-align: right; font-weight: 600;">Number of Elements</th>
-                        <th style="padding: 0.75rem 1rem; text-align: right; font-weight: 600;">Size</th>
+                    <tr>
+                        <th>Table Name</th>
+                        <th class="database-info-col-count">Number of Elements</th>
+                        <th class="database-info-col-size">Size</th>
                     </tr>
                 </thead>
                 <tbody>
-            <tr style="background-color: #e0f2fe; font-weight: 600; border-bottom: 2px solid #3b82f6;">
-                <td style="padding: 0.75rem 1rem; font-size: 0.9rem;">Total</td>
-                <td style="padding: 0.75rem 1rem; text-align: right;">${totalCount.toLocaleString()}</td>
-                <td style="padding: 0.75rem 1rem; text-align: right;">${totalSizeStr}</td>
+            <tr class="database-info-total-row">
+                <td>Total</td>
+                <td class="database-info-col-count">${totalCount.toLocaleString()}</td>
+                <td class="database-info-col-size">${totalSizeStr}</td>
             </tr>
     `;
 
-  databaseInfo.forEach((table, index) => {
-    const rowClass =
-      index % 2 === 0 ? "background-color: #f8fafc;" : "background-color: white;";
+  databaseInfo.forEach((table) => {
     html += `
-            <tr style="${rowClass}">
-                <td style="padding: 0.75rem 1rem; border-top: 1px solid #e2e8f0; font-size: 0.9rem;">${table.display_name || table.name}</td>
-                <td style="padding: 0.75rem 1rem; border-top: 1px solid #e2e8f0; text-align: right;">${(table.count || 0).toLocaleString()}</td>
-                <td style="padding: 0.75rem 1rem; border-top: 1px solid #e2e8f0; text-align: right;">${table.size || "Unknown"}</td>
+            <tr>
+                <td>${table.display_name || table.name}</td>
+                <td class="database-info-col-count">${(table.count || 0).toLocaleString()}</td>
+                <td class="database-info-col-size">${table.size || "Unknown"}</td>
             </tr>
         `;
   });
@@ -249,7 +247,7 @@ function initCollapsibleSections() {
     toggle.dataset.collapseBound = "true";
 
     const onToggle = (event) => {
-      if (event.target.closest("a, button.flower-tasks-button")) {
+      if (event.target.closest("a, button")) {
         return;
       }
       event.preventDefault();

@@ -91,6 +91,7 @@ class TestUpdatePublicationScheduleView(APITestCase):
         assert response.status_code == status.HTTP_200_OK
         assert response.json() == {
             "message": "Publication schedule successfully updated.",
+            "status": "success",
             "schedule_not_updated": [],
         }
         self.schedule.refresh_from_db()
@@ -131,6 +132,7 @@ class TestUpdatePublicationScheduleView(APITestCase):
         assert response.status_code == status.HTTP_200_OK
         assert response.json() == {
             "message": "Publication schedule successfully updated.",
+            "status": "success",
             "schedule_not_updated": [],
         }
         self.schedule.refresh_from_db()
@@ -176,6 +178,7 @@ class TestUpdatePublicationScheduleView(APITestCase):
         assert response.status_code == status.HTTP_200_OK
         assert response.json() == {
             "message": "Publication schedule successfully updated.",
+            "status": "partial",
             "schedule_not_updated": [self.indicator.full_name],
         }
 
@@ -204,6 +207,7 @@ class TestUpdatePublicationScheduleView(APITestCase):
         assert response.status_code == status.HTTP_200_OK
         assert response.json() == {
             "message": "Publication schedule successfully updated.",
+            "status": "partial",
             "schedule_not_updated": [self.indicator.full_name],
         }
 
@@ -228,5 +232,6 @@ class TestUpdatePublicationScheduleView(APITestCase):
         assert response.status_code == status.HTTP_200_OK
         assert response.json() == {
             "message": "Publication schedule successfully updated.",
+            "status": "partial",
             "schedule_not_updated": [self.indicator.full_name],
         }

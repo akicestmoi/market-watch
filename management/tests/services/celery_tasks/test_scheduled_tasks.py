@@ -1,0 +1,402 @@
+"""Tests for scheduled-task seed/barrier, run persistence, and decorators."""
+
+from datetime import UTC, date, datetime
+from unittest.mock import MagicMock, patch
+from uuid import uuid4
+
+from django.test import TestCase
+from freezegun import freeze_time
+
+from core.models import OperationOutcomeChoices
+from management.models.celery_tasks import (
+    DelayedJob,
+    DelayedJobStatusChoices,
+    ScheduledTaskEvent,
+    ScheduledTaskRun,
+    ScheduledTaskScheduleGroupChoices,
+    ScheduledTaskTagChoices,
+    ScheduledTaskTypeChoices,
+)
+from management.services.celery_tasks.decorators import delayed_task, scheduled_task
+from management.services.celery_tasks.delayed_jobs import (
+    create_pending_delayed_job,
+    mark_delayed_job_failure,
+    mark_delayed_job_success,
+)
+from management.services.celery_tasks.scheduled_tasks import (
+    get_retention_cutoff_for_month_minus_two,
+    maybe_queue_dependent_scheduled_tasks,
+    seed_scheduled_task_events_from_json,
+)
+from management.tasks import scheduled_task_run_history_cleanup
+
+
+class TestScheduledTaskDecorator(TestCase):
+    """Integration tests for '@scheduled_task' persistence."""
+
+    def setUp(self) -> None:
+        """Seed a scheduled-task event used by decorator fixtures."""
+        self.event: ScheduledTaskEvent = ScheduledTaskEvent.objects.create(
+            id=9001,
+            task_name="management.tests.fixture_scheduled_success",
+            schedule={"hour": "8", "minute": "0"},
+            as_of_lag=None,
+            depends_on=[],
+            display_name="Decorator fixture",
+            description="Fixture task used in decorator tests.",
+            tag=ScheduledTaskTagChoices.MANAGEMENT,
+            task_type=ScheduledTaskTypeChoices.INGESTION,
+            schedule_group=ScheduledTaskScheduleGroupChoices.DAILY_INGESTION,
+        )
+
+    @patch(
+        target="management.services.celery_tasks.decorators.get_market_watch_as_of_date"
+    )
+    def test_scheduled_task_writes_success_run(
+        self,
+        mock_get_market_watch_as_of_date: MagicMock,
+    ) -> None:
+        """
+        GIVEN a daily no-lag scheduled task that returns success
+        WHEN the task runs with event_id
+        THEN a ScheduledTaskRun uses Market Watch as-of (not the payload date)
+        """
+        mock_get_market_watch_as_of_date.return_value = date(year=2026, month=3, day=2)
+
+        @scheduled_task(name="management.tests.fixture_scheduled_success")
+        def fixture_scheduled_success() -> dict[str, str]:
+            return {"status": "success", "message": "ok", "date": "2026-03-01"}
+
+        fixture_scheduled_success.run(event_id=self.event.id)
+
+        run: ScheduledTaskRun = ScheduledTaskRun.objects.get(event_id=self.event.id)
+        assert run.outcome == OperationOutcomeChoices.SUCCESS
+        assert run.as_of_date == date(year=2026, month=3, day=2)
+        assert run.details == {
+            "status": "success",
+            "message": "ok",
+            "date": "2026-03-01",
+        }
+
+    def test_scheduled_task_writes_as_of_from_lagged_result(self) -> None:
+        """
+        GIVEN a scheduled-task slot with as_of_lag
+        WHEN the task returns a date in the payload
+        THEN that date is stored as the run as-of
+        """
+        lagged_event: ScheduledTaskEvent = ScheduledTaskEvent.objects.create(
+            id=9003,
+            task_name="management.tests.fixture_scheduled_lagged",
+            schedule={"hour": "8", "minute": "0"},
+            as_of_lag=1,
+            depends_on=[],
+            display_name="Decorator lagged fixture",
+            description="Fixture task used to verify lagged as-of from payload.",
+            tag=ScheduledTaskTagChoices.MANAGEMENT,
+            task_type=ScheduledTaskTypeChoices.INGESTION,
+            schedule_group=ScheduledTaskScheduleGroupChoices.DAILY_INGESTION,
+        )
+
+        @scheduled_task(name="management.tests.fixture_scheduled_lagged")
+        def fixture_scheduled_lagged() -> dict[str, str]:
+            return {"status": "success", "message": "ok", "date": "2026-03-01"}
+
+        fixture_scheduled_lagged.run(event_id=lagged_event.id)
+
+        run: ScheduledTaskRun = ScheduledTaskRun.objects.get(event_id=lagged_event.id)
+        assert run.outcome == OperationOutcomeChoices.SUCCESS
+        assert run.as_of_date == date(year=2026, month=3, day=1)
+
+    def test_scheduled_task_writes_error_run(self) -> None:
+        """
+        GIVEN a scheduled task that raises
+        WHEN the task runs with event_id
+        THEN a ScheduledTaskRun is stored with ERROR and the exception re-raises
+        """
+        error_event: ScheduledTaskEvent = ScheduledTaskEvent.objects.create(
+            id=9002,
+            task_name="management.tests.fixture_scheduled_error",
+            schedule=None,
+            as_of_lag=None,
+            depends_on=[],
+            display_name="Decorator error fixture",
+            description="Fixture task used to verify failed run persistence.",
+            tag=ScheduledTaskTagChoices.MANAGEMENT,
+            task_type=ScheduledTaskTypeChoices.INGESTION,
+            schedule_group=ScheduledTaskScheduleGroupChoices.DAILY_INGESTION,
+        )
+
+        @scheduled_task(name="management.tests.fixture_scheduled_error")
+        def fixture_scheduled_error() -> dict[str, str]:
+            raise RuntimeError("decorator boom")
+
+        try:
+            fixture_scheduled_error.run(event_id=error_event.id)
+        except RuntimeError as exc:
+            assert str(exc) == "decorator boom"
+        else:
+            raise AssertionError("Expected RuntimeError")
+
+        run: ScheduledTaskRun = ScheduledTaskRun.objects.get(event_id=error_event.id)
+        assert run.outcome == OperationOutcomeChoices.ERROR
+
+
+class TestMaybeQueueDependentScheduledTasks(TestCase):
+    """Tests for the scheduled-task dependency barrier."""
+
+    def setUp(self) -> None:
+        """Seed scheduled-task events."""
+        seed_scheduled_task_events_from_json()
+        self.as_of: date = date(year=2026, month=3, day=3)
+
+    def _finish_dependency(
+        self, *, event_id: int, outcome: OperationOutcomeChoices
+    ) -> None:
+        """Create a finished run for one dependency event."""
+        ScheduledTaskRun.objects.create(
+            event_id=event_id,
+            celery_task_id=f"dep-{event_id}-{uuid4()}",
+            as_of_date=self.as_of,
+            started_at=datetime(
+                year=2026, month=3, day=3, hour=7, minute=0, tzinfo=UTC
+            ),
+            finished_at=datetime(
+                year=2026, month=3, day=3, hour=7, minute=1, tzinfo=UTC
+            ),
+            outcome=outcome,
+            details={"status": outcome.value},
+        )
+
+    @patch(
+        target="management.services.celery_tasks.scheduled_tasks.current_app.send_task"
+    )
+    @patch(target="management.services.celery_tasks.scheduled_tasks.get_redis_client")
+    def test_maybe_queue_dependent_waits_until_all_finished(
+        self,
+        mock_get_redis: MagicMock,
+        mock_send_task: MagicMock,
+    ) -> None:
+        """
+        GIVEN analysis depends_on morning T-1 ids
+        WHEN only some deps have finished
+        THEN analysis is not queued yet
+        """
+        mock_redis: MagicMock = MagicMock()
+        mock_redis.set.return_value = True
+        mock_get_redis.return_value = mock_redis
+        self._finish_dependency(
+            event_id=1,
+            outcome=OperationOutcomeChoices.SUCCESS,
+        )
+        maybe_queue_dependent_scheduled_tasks(
+            as_of_date=self.as_of,
+            finished_event_id=1,
+        )
+        mock_send_task.assert_not_called()
+
+    @patch(
+        target="management.services.celery_tasks.scheduled_tasks.current_app.send_task"
+    )
+    @patch(target="management.services.celery_tasks.scheduled_tasks.get_redis_client")
+    def test_maybe_queue_dependent_queues_on_any_outcome(
+        self,
+        mock_get_redis: MagicMock,
+        mock_send_task: MagicMock,
+    ) -> None:
+        """
+        GIVEN every depends_on id has a finished run including an error
+        WHEN the last dependency finishes
+        THEN analysis is queued once via SETNX
+        """
+        mock_redis: MagicMock = MagicMock()
+        mock_redis.set.return_value = True
+        mock_get_redis.return_value = mock_redis
+        dependency_ids: list[int] = [1, 3, 6, 8, 10, 13]
+        for dependency_id in dependency_ids[:-1]:
+            self._finish_dependency(
+                event_id=dependency_id,
+                outcome=OperationOutcomeChoices.SUCCESS,
+            )
+        # The last dependency finishes with ERROR — still an event-bus finish.
+        # dependency_ids[-1] is the final gate before analysis can queue.
+        last_dependency_id: int = dependency_ids[-1]
+        self._finish_dependency(
+            event_id=last_dependency_id,
+            outcome=OperationOutcomeChoices.ERROR,
+        )
+        maybe_queue_dependent_scheduled_tasks(
+            as_of_date=self.as_of,
+            finished_event_id=last_dependency_id,
+        )
+        mock_send_task.assert_called_once_with(
+            name="market_analysis.tasks.scheduled_analysis_pipeline",
+            kwargs={
+                "event_id": 15,
+                "reporting_date": self.as_of.isoformat(),
+            },
+        )
+
+    @patch(
+        target="management.services.celery_tasks.scheduled_tasks.current_app.send_task"
+    )
+    @patch(target="management.services.celery_tasks.scheduled_tasks.get_redis_client")
+    def test_maybe_queue_dependent_queues_afternoon_analysis(
+        self,
+        mock_get_redis: MagicMock,
+        mock_send_task: MagicMock,
+    ) -> None:
+        """
+        GIVEN analysis depends_on afternoon T-1 ids
+        WHEN the last afternoon dependency finishes
+        THEN afternoon analysis is queued with event_id 22
+        """
+        mock_redis: MagicMock = MagicMock()
+        mock_redis.set.return_value = True
+        mock_get_redis.return_value = mock_redis
+        dependency_ids: list[int] = [16, 17, 18, 19, 20, 21]
+        for dependency_id in dependency_ids:
+            self._finish_dependency(
+                event_id=dependency_id,
+                outcome=OperationOutcomeChoices.SUCCESS,
+            )
+        # dependency_ids[-1] is the final afternoon gate before analysis can queue.
+        last_dependency_id: int = dependency_ids[-1]
+        maybe_queue_dependent_scheduled_tasks(
+            as_of_date=self.as_of,
+            finished_event_id=last_dependency_id,
+        )
+        mock_send_task.assert_called_once_with(
+            name="market_analysis.tasks.scheduled_analysis_pipeline",
+            kwargs={
+                "event_id": 22,
+                "reporting_date": self.as_of.isoformat(),
+            },
+        )
+
+    @patch(
+        target="management.services.celery_tasks.scheduled_tasks.current_app.send_task"
+    )
+    @patch(target="management.services.celery_tasks.scheduled_tasks.get_redis_client")
+    def test_maybe_queue_dependent_queues_t2_analysis(
+        self,
+        mock_get_redis: MagicMock,
+        mock_send_task: MagicMock,
+    ) -> None:
+        """
+        GIVEN analysis depends_on every morning T-2 ingest id
+        WHEN the last T-2 dependency finishes
+        THEN T-2 analysis is queued with event_id 12
+        """
+        mock_redis: MagicMock = MagicMock()
+        mock_redis.set.return_value = True
+        mock_get_redis.return_value = mock_redis
+        dependency_ids: list[int] = [2, 4, 7, 9, 11]
+        for dependency_id in dependency_ids:
+            self._finish_dependency(
+                event_id=dependency_id,
+                outcome=OperationOutcomeChoices.SUCCESS,
+            )
+        # dependency_ids[-1] is the final T-2 gate before analysis can queue.
+        last_dependency_id: int = dependency_ids[-1]
+        maybe_queue_dependent_scheduled_tasks(
+            as_of_date=self.as_of,
+            finished_event_id=last_dependency_id,
+        )
+        mock_send_task.assert_called_once_with(
+            name="market_analysis.tasks.scheduled_analysis_pipeline",
+            kwargs={
+                "event_id": 12,
+                "reporting_date": self.as_of.isoformat(),
+            },
+        )
+
+
+class TestDelayedJobHelpers(TestCase):
+    """Smoke tests for delayed job create/finish helpers."""
+
+    def test_delayed_job_success_and_failure(self) -> None:
+        """
+        GIVEN pending delayed jobs
+        WHEN marked success or failure
+        THEN status fields update
+        """
+        success_job: DelayedJob = create_pending_delayed_job(
+            task_name="demo.success",
+            request_payload={"args": None, "kwargs": {}},
+        )
+        mark_delayed_job_success(
+            request_id=success_job.request_id,
+            result_payload={"ok": True},
+        )
+        success_job.refresh_from_db()
+        assert success_job.status == DelayedJobStatusChoices.SUCCESS
+
+        failure_job: DelayedJob = create_pending_delayed_job(
+            task_name="demo.failure",
+            request_payload={"args": None, "kwargs": {}},
+        )
+        mark_delayed_job_failure(
+            request_id=failure_job.request_id,
+            error_message="nope",
+        )
+        failure_job.refresh_from_db()
+        assert failure_job.status == DelayedJobStatusChoices.FAILED
+
+    def test_delayed_task_decorator_persists_job(self) -> None:
+        """
+        GIVEN a '@delayed_task' function
+        WHEN apply_async is used
+        THEN a DelayedJob is created
+        """
+
+        @delayed_task
+        def fixture_delayed() -> dict[str, bool]:
+            return {"ok": True}
+
+        async_result = fixture_delayed.apply_async()
+        request_id = getattr(async_result, "delayed_job_request_id")
+        job: DelayedJob = DelayedJob.objects.get(request_id=request_id)
+        assert job.task_name == fixture_delayed.name
+        assert job.status == DelayedJobStatusChoices.PENDING
+
+
+class TestScheduledTaskRunHistoryCleanup(TestCase):
+    """Tests for retention cutoff and cleanup task."""
+
+    @freeze_time("2026-03-15 12:00:00")
+    def test_get_retention_cutoff_for_month_minus_two(self) -> None:
+        """
+        GIVEN mid-March 2026
+        WHEN get_retention_cutoff_for_month_minus_two is called
+        THEN January 1 Paris midnight as UTC is returned
+        """
+        cutoff: datetime = get_retention_cutoff_for_month_minus_two()
+        # Paris midnight on 1 Jan is 23:00 UTC the previous evening in winter.
+        assert cutoff == datetime(
+            year=2025, month=12, day=31, hour=23, minute=0, tzinfo=UTC
+        )
+
+    def test_scheduled_task_run_history_cleanup_deletes_old_runs(self) -> None:
+        """
+        GIVEN an old finished scheduled run
+        WHEN scheduled_task_run_history_cleanup runs
+        THEN the old run is deleted
+        """
+        seed_scheduled_task_events_from_json()
+        event: ScheduledTaskEvent = ScheduledTaskEvent.objects.get(id=1)
+        old_run: ScheduledTaskRun = ScheduledTaskRun.objects.create(
+            event=event,
+            celery_task_id="old-run",
+            as_of_date=date(year=2025, month=1, day=1),
+            started_at=datetime(
+                year=2025, month=1, day=1, hour=8, minute=0, tzinfo=UTC
+            ),
+            finished_at=datetime(
+                year=2025, month=1, day=1, hour=8, minute=5, tzinfo=UTC
+            ),
+            outcome=OperationOutcomeChoices.SUCCESS,
+            details={},
+        )
+        result: object = scheduled_task_run_history_cleanup.run(event_id=31)
+        assert ScheduledTaskRun.objects.filter(pk=old_run.pk).exists() is False
+        assert isinstance(result, dict)

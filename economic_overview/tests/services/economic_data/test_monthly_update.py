@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 from django.test import TestCase
 from freezegun import freeze_time
 
+from core.models import OperationOutcomeChoices
 from economic_overview.models.common import (
     EconomicDataLocationChoices,
     EconomicDataSourceChoices,
@@ -18,9 +19,7 @@ from economic_overview.models.economic_indicators import (
 )
 from economic_overview.services.economic_data.monthly_update import (
     MonthlyUpdateIndicatorResult,
-    MonthlyUpdateIndicatorStatus,
     MonthlyUpdateReport,
-    MonthlyUpdateRunStatus,
     run_monthly_publication_update,
 )
 
@@ -55,7 +54,7 @@ class TestRunMonthlyPublicationUpdate(TestCase):
         """
         assert run_monthly_publication_update() == MonthlyUpdateReport(
             as_of="2026-11-11",
-            status=MonthlyUpdateRunStatus.SKIPPED_NOT_FIRST_OF_MONTH.value,
+            status=OperationOutcomeChoices.SKIPPED,
             message="Skipped: 2026-11-11 is not the first calendar day of the month.",
             checked=0,
             updated=[],
@@ -79,7 +78,7 @@ class TestRunMonthlyPublicationUpdate(TestCase):
 
         assert run_monthly_publication_update() == MonthlyUpdateReport(
             as_of="2026-11-01",
-            status=MonthlyUpdateRunStatus.SUCCESS.value,
+            status=OperationOutcomeChoices.SUCCESS,
             message="Checked 1 indicator(s): 1 updated, 0 failed.",
             checked=1,
             updated=["France Update Indicator"],
@@ -87,7 +86,7 @@ class TestRunMonthlyPublicationUpdate(TestCase):
             results=[
                 MonthlyUpdateIndicatorResult(
                     name="France Update Indicator",
-                    status=MonthlyUpdateIndicatorStatus.SUCCESS.value,
+                    status=OperationOutcomeChoices.SUCCESS,
                 )
             ],
         )
@@ -112,7 +111,7 @@ class TestRunMonthlyPublicationUpdate(TestCase):
 
         assert run_monthly_publication_update(force=True) == MonthlyUpdateReport(
             as_of="2026-11-11",
-            status=MonthlyUpdateRunStatus.SUCCESS.value,
+            status=OperationOutcomeChoices.PARTIAL,
             message="Checked 1 indicator(s): 0 updated, 1 failed.",
             checked=1,
             updated=[],
@@ -120,7 +119,7 @@ class TestRunMonthlyPublicationUpdate(TestCase):
             results=[
                 MonthlyUpdateIndicatorResult(
                     name="France Update Indicator",
-                    status=MonthlyUpdateIndicatorStatus.FAILED.value,
+                    status=OperationOutcomeChoices.ERROR,
                 )
             ],
         )

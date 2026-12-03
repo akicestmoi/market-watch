@@ -7,6 +7,7 @@ import redis.lock
 from rest_framework import status
 from rest_framework.response import Response
 
+from core.models import OperationOutcomeChoices
 from core.open_api.schema import (
     ApiTags,
     BadRequestOpenApiResponse,
@@ -44,9 +45,10 @@ from market_overview.services.earnings_watchlist.watchlist_update import (
 
 
 class _EarningsWatchlistRunResponse(TypedDict):
-    """Hold the JSON body returned after an earnings ingest or refresh."""
+    """JSON body returned after an earnings ingest or refresh."""
 
     message: str
+    status: str
     as_of: str
     earnings_results: list[EarningsIngestionResult]
     weight_results: list[EarningsIngestionResult]
@@ -106,8 +108,9 @@ class IngestEarningsWatchlistView(BaseAPIView):
                 as_of=as_of,
                 equity_index=equity_index,
             )
-            return Response(
-                data=_EarningsWatchlistRunResponse(
+            tickers_failed: list[str] = run_result["tickers_failed"]
+            response_body: _EarningsWatchlistRunResponse = (
+                _EarningsWatchlistRunResponse(
                     message=(
                         "Earnings watchlist ingested and weights refreshed "
                         "successfully."
@@ -115,7 +118,19 @@ class IngestEarningsWatchlistView(BaseAPIView):
                     as_of=run_result["as_of"],
                     earnings_results=run_result["earnings_results"],
                     weight_results=run_result["weight_results"],
-                    tickers_failed=run_result["tickers_failed"],
+                    tickers_failed=tickers_failed,
+                    status=(
+                        OperationOutcomeChoices.PARTIAL.value
+                        if tickers_failed
+                        else OperationOutcomeChoices.SUCCESS.value
+                    ),
+                )
+            )
+            return Response(
+                data=get_serializer_payload(
+                    serializer=EarningsWatchlistRunResponseSerializer(
+                        instance=response_body
+                    )
                 ),
                 status=status.HTTP_201_CREATED,
             )
@@ -171,8 +186,9 @@ class RefreshEarningsWatchlistView(BaseAPIView):
             run_result: EarningsWatchlistRunResult = refresh_earnings_watchlist(
                 as_of=as_of, equity_index=equity_index
             )
-            return Response(
-                data=_EarningsWatchlistRunResponse(
+            tickers_failed: list[str] = run_result["tickers_failed"]
+            response_body: _EarningsWatchlistRunResponse = (
+                _EarningsWatchlistRunResponse(
                     message=(
                         "Earnings watchlist upcoming estimates and weights "
                         "refreshed successfully."
@@ -180,7 +196,19 @@ class RefreshEarningsWatchlistView(BaseAPIView):
                     as_of=run_result["as_of"],
                     earnings_results=run_result["earnings_results"],
                     weight_results=run_result["weight_results"],
-                    tickers_failed=run_result["tickers_failed"],
+                    tickers_failed=tickers_failed,
+                    status=(
+                        OperationOutcomeChoices.PARTIAL.value
+                        if tickers_failed
+                        else OperationOutcomeChoices.SUCCESS.value
+                    ),
+                )
+            )
+            return Response(
+                data=get_serializer_payload(
+                    serializer=EarningsWatchlistRunResponseSerializer(
+                        instance=response_body
+                    )
                 ),
                 status=status.HTTP_201_CREATED,
             )

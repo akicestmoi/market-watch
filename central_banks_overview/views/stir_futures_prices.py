@@ -36,6 +36,7 @@ from central_banks_overview.services.stir_prices_ingestion import (
     get_lock_key_for_stir_price_ingestion,
     ingest_stir_futures_prices,
 )
+from core.models import OperationOutcomeChoices
 from core.open_api.schema import (
     ApiTags,
     BadRequestOpenApiResponse,
@@ -94,16 +95,26 @@ class StirFuturesPriceIngestionView(BaseAPIView):
             stir_futures_updated: list[StirFutures] = ingest_stir_futures_prices(
                 stir_futures_prices=stir_futures_prices
             )
+        scraped_count: int = len(stir_futures_prices)
+        ingested_count: int = len(stir_futures_updated)
         return Response(
             data=get_serializer_payload(
                 serializer=StirFuturesPriceIngestionResponseSerializer(
                     instance={
                         "message": "STIR Futures prices successfully ingested",
                         "stir_futures_updated": [
-                            f"{stir_future_price['short_name']}.{stir_future_price['maturity']}"
+                            f"{stir_future_price['short_name']}."
+                            f"{stir_future_price['maturity']}"
                             for stir_future_price in stir_futures_updated
                         ],
+                        "scraped_count": scraped_count,
+                        "ingested_count": ingested_count,
                         "date": price_date,
+                        "status": (
+                            OperationOutcomeChoices.PARTIAL.value
+                            if scraped_count > ingested_count
+                            else OperationOutcomeChoices.SUCCESS.value
+                        ),
                     }
                 )
             ),
@@ -156,16 +167,26 @@ class EstrPriceIngestionViaPdfView(BaseAPIView):
             stir_futures_updated: list[StirFutures] = ingest_stir_futures_prices(
                 stir_futures_prices=estr_prices
             )
+        scraped_count: int = len(estr_prices)
+        ingested_count: int = len(stir_futures_updated)
         return Response(
             data=get_serializer_payload(
                 serializer=StirFuturesPriceIngestionResponseSerializer(
                     instance={
                         "message": "STIR Futures prices successfully ingested",
                         "stir_futures_updated": [
-                            f"{stir_future_price['short_name']}.{stir_future_price['maturity']}"
+                            f"{stir_future_price['short_name']}."
+                            f"{stir_future_price['maturity']}"
                             for stir_future_price in stir_futures_updated
                         ],
+                        "scraped_count": scraped_count,
+                        "ingested_count": ingested_count,
                         "date": price_date,
+                        "status": (
+                            OperationOutcomeChoices.PARTIAL.value
+                            if scraped_count > ingested_count
+                            else OperationOutcomeChoices.SUCCESS.value
+                        ),
                     }
                 )
             ),

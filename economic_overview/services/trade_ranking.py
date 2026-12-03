@@ -2,12 +2,12 @@
 
 import logging
 from datetime import date
-from enum import StrEnum
 from typing import NamedTuple, TypedDict
 
 from django.db import transaction
 from django.db.models import QuerySet
 
+from core.models import OperationOutcomeChoices
 from core.services.calendar import get_local_today
 from core.services.concurrency import map_concurrently
 from data_visualization.services.cache import bump_economic_display_cache
@@ -180,21 +180,12 @@ def upsert_trade_rankings(
     return upserted_count
 
 
-class TradeRankingIngestStatus(StrEnum):
-    """Per-location outcome for one trade-ranking ingest run."""
-
-    SUCCESS = "success"
-    UNCHANGED = "unchanged"
-    FAILED = "failed"
-    SKIPPED = "skipped"
-
-
 class TradeRankingLocationResult(TypedDict):
     """Ingest result for one charts location and trade type."""
 
     location: EconomicDataLocationChoices
     trade_type: TradeTypeChoices
-    status: TradeRankingIngestStatus
+    status: OperationOutcomeChoices
     upserted_count: int
     message: str
 
@@ -203,7 +194,7 @@ class TradeRankingIngestReport(TypedDict):
     """Summary returned by the trade ranking Celery task."""
 
     as_of: str
-    status: TradeRankingIngestStatus
+    status: OperationOutcomeChoices
     message: str
     results: list[TradeRankingLocationResult]
 
@@ -565,20 +556,16 @@ def _get_upsert_trade_ranking_location_result(
     upserted_count: int,
 ) -> TradeRankingLocationResult:
     """Build the per-location ingest result from an upsert count."""
-    if upserted_count == 0:
-        return TradeRankingLocationResult(
-            location=location,
-            trade_type=trade_type,
-            status=TradeRankingIngestStatus.UNCHANGED,
-            upserted_count=0,
-            message=f"No {trade_type.label} trade rankings scraped.",
-        )
     return TradeRankingLocationResult(
         location=location,
         trade_type=trade_type,
-        status=TradeRankingIngestStatus.SUCCESS,
+        status=OperationOutcomeChoices.SUCCESS,
         upserted_count=upserted_count,
-        message=f"Upserted {upserted_count} {trade_type.label} trade ranking(s).",
+        message=(
+            f"No {trade_type.label} trade rankings scraped."
+            if upserted_count == 0
+            else f"Upserted {upserted_count} {trade_type.label} trade ranking(s)."
+        ),
     )
 
 
@@ -590,7 +577,7 @@ def _upsert_scraped_trade_ranking(
         return TradeRankingLocationResult(
             location=scrape["location"],
             trade_type=scrape["trade_type"],
-            status=TradeRankingIngestStatus.FAILED,
+            status=OperationOutcomeChoices.ERROR,
             upserted_count=0,
             message=scrape["error"],
         )
@@ -623,7 +610,7 @@ def _upsert_scraped_trade_ranking(
         return TradeRankingLocationResult(
             location=scrape["location"],
             trade_type=scrape["trade_type"],
-            status=TradeRankingIngestStatus.FAILED,
+            status=OperationOutcomeChoices.ERROR,
             upserted_count=0,
             message=str(exc),
         )
@@ -639,24 +626,27 @@ def _build_trade_ranking_ingest_report(
     failed: list[str] = [
         result["location"].value
         for result in results
-        if result["status"] == TradeRankingIngestStatus.FAILED
+        if result["status"] == OperationOutcomeChoices.ERROR
     ]
     succeeded: list[str] = [
         result["location"].value
         for result in results
-        if result["status"] == TradeRankingIngestStatus.SUCCESS
+        if result["status"] == OperationOutcomeChoices.SUCCESS
     ]
     message: str = (
         f"{subject}: {len(succeeded)} location(s) updated, {len(failed)} failed."
     )
-    logger.info(message)
+    logger.info(msg=message)
+    report_status: OperationOutcomeChoices
+    if failed and not succeeded:
+        report_status = OperationOutcomeChoices.ERROR
+    elif failed:
+        report_status = OperationOutcomeChoices.PARTIAL
+    else:
+        report_status = OperationOutcomeChoices.SUCCESS
     return TradeRankingIngestReport(
         as_of=as_of.isoformat(),
-        status=(
-            TradeRankingIngestStatus.FAILED
-            if failed
-            else TradeRankingIngestStatus.SUCCESS
-        ),
+        status=report_status,
         message=message,
         results=results,
     )
@@ -684,7 +674,7 @@ def ingest_trade_rankings(
         logger.info(message)
         return TradeRankingIngestReport(
             as_of=reference_date.isoformat(),
-            status=TradeRankingIngestStatus.SKIPPED,
+            status=OperationOutcomeChoices.SKIPPED,
             message=message,
             results=[],
         )

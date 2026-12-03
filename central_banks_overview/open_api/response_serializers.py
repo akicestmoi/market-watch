@@ -74,9 +74,12 @@ class StirFuturesPriceIngestionResponseSerializer(APISerializer):
     """Stir Futures Price Response Serializer."""
 
     message: CharField = serializers.CharField()
+    status: CharField = serializers.CharField()
     stir_futures_updated: ListField = serializers.ListField(
         child=serializers.CharField()
     )
+    scraped_count: IntegerField = serializers.IntegerField()
+    ingested_count: IntegerField = serializers.IntegerField()
     date: DateField = serializers.DateField()
 
 

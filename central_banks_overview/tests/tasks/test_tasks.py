@@ -83,7 +83,7 @@ class TestScheduledStirPricesIngestion(TestCase):
     ) -> None:
         """
         GIVEN valid STIR futures prices data from scraping
-        WHEN scheduled_stir_prices_ingestion is called with two_bdays_ago=False
+        WHEN scheduled_stir_prices_ingestion is called with as_of_lag=1
         THEN the task should successfully ingest prices for one business day ago
         """
         price_date: date = date(year=2025, month=12, day=5)  # One business day before
@@ -119,9 +119,9 @@ class TestScheduledStirPricesIngestion(TestCase):
         # Verify no STIR futures prices exist before
         assert StirFuturesModel.objects.filter(date=price_date).count() == 0
 
-        result: _CeleryTaskResult = scheduled_stir_prices_ingestion(two_bdays_ago=False)
+        result: _CeleryTaskResult = scheduled_stir_prices_ingestion(as_of_lag=1)
         assert result == _CeleryTaskResult(
-            status="success",
+            status="partial",
             message="STIR Futures prices successfully ingested for 2025-12-05",
             date=price_date.isoformat(),
             stir_futures_updated=[
@@ -147,6 +147,8 @@ class TestScheduledStirPricesIngestion(TestCase):
                 "MUTAN3M.30.03",
                 "MUTAN3M.30.06",
             ],
+            scraped_count=35,
+            ingested_count=21,
         )
         stir_futures: list[dict[str, object]] = parse_query_for_testing(
             queryset=StirFuturesModel.objects.all().order_by(
@@ -224,7 +226,7 @@ class TestScheduledStirPricesIngestion(TestCase):
         "central_banks_overview.services.scrapers.fedfunds_futures.get_central_bank_next_meeting_date"
     )
     @patch("central_banks_overview.services.scrapers.tfx_mutan_futures.requests.get")
-    def test_scheduled_stir_prices_ingestion_success_two_bdays_ago(
+    def test_scheduled_stir_prices_ingestion_success_as_of_lag(
         self,
         mock_requests_get: MagicMock,
         mock_next_meeting: MagicMock,
@@ -232,7 +234,7 @@ class TestScheduledStirPricesIngestion(TestCase):
     ) -> None:
         """
         GIVEN valid STIR futures prices data from scraping
-        WHEN scheduled_stir_prices_ingestion is called with two_bdays_ago=True
+        WHEN scheduled_stir_prices_ingestion is called with as_of_lag=2
         THEN the task should successfully ingest prices for two business days ago
         """
         price_date: date = date(
@@ -267,9 +269,9 @@ class TestScheduledStirPricesIngestion(TestCase):
         # Verify no STIR futures prices exist before
         StirFuturesModel.objects.filter(date=price_date).count()
 
-        result: _CeleryTaskResult = scheduled_stir_prices_ingestion(two_bdays_ago=True)
+        result: _CeleryTaskResult = scheduled_stir_prices_ingestion(as_of_lag=2)
         assert result == _CeleryTaskResult(
-            status="success",
+            status="partial",
             message="STIR Futures prices successfully ingested for 2025-12-04",
             date=price_date.isoformat(),
             stir_futures_updated=[
@@ -295,6 +297,8 @@ class TestScheduledStirPricesIngestion(TestCase):
                 "MUTAN3M.30.03",
                 "MUTAN3M.30.06",
             ],
+            scraped_count=35,
+            ingested_count=21,
         )
         stir_futures: list[dict[str, object]] = parse_query_for_testing(
             queryset=StirFuturesModel.objects.all().order_by(
@@ -379,7 +383,7 @@ class TestScheduledStirPricesIngestion(TestCase):
         mock_yahoo_finance.side_effect = Exception("Network error")
 
         with pytest.raises(Exception, match="Network error"):
-            scheduled_stir_prices_ingestion(two_bdays_ago=False)
+            scheduled_stir_prices_ingestion(as_of_lag=1)
 
 
 class TestScheduledStirFuturesPriceUpdateLogsCleanup(TestCase):

@@ -29,6 +29,7 @@ class UpdatePublicationScheduleResponseSerializer(APISerializer):
     """Update Publication Schedule Response Serializer."""
 
     message: CharField = serializers.CharField()
+    status: CharField = serializers.CharField()
     schedule_not_updated: serializers.ListField = serializers.ListField(
         child=serializers.CharField()
     )
@@ -38,6 +39,7 @@ class LatestEconomicDataIngestionResponseSerializer(APISerializer):
     """Latest Economic Data Ingestion Response Serializer."""
 
     message: CharField = serializers.CharField()
+    status: CharField = serializers.CharField()
     updated_indicators: serializers.ListField = serializers.ListField(
         child=serializers.CharField()
     )
@@ -53,6 +55,7 @@ class DayEconomicDataIngestionResponseSerializer(APISerializer):
     """Response after ingesting indicators due on one publication day."""
 
     message: CharField = serializers.CharField()
+    status: CharField = serializers.CharField()
     date: CharField = serializers.CharField()
     updated_indicators: serializers.ListField = serializers.ListField(
         child=serializers.CharField()
@@ -140,6 +143,7 @@ class SpecificEconomicDataIngestionResponseSerializer(APISerializer):
     """Specific Economic Data Ingestion Response Serializer."""
 
     message: CharField = serializers.CharField()
+    status: CharField = serializers.CharField()
     indicator_not_updated: serializers.ListField = serializers.ListField(
         child=SpecificEconomicDataIngestionResponseSerializerItem()
     )
@@ -149,6 +153,7 @@ class HistoricalEconomicDataIngestionResponseSerializer(APISerializer):
     """Historical Economic Data Ingestion Response Serializer."""
 
     message: CharField = serializers.CharField()
+    status: CharField = serializers.CharField()
     updated_indicators: serializers.ListField = serializers.ListField(
         child=serializers.CharField()
     )

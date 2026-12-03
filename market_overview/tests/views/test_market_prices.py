@@ -8,6 +8,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.test import APITestCase
 
+from core.models import OperationOutcomeChoices
 from core.services.calendar import get_local_today
 from market_overview.models.common import LocationChoices
 from market_overview.models.market_prices import (
@@ -71,6 +72,7 @@ class TestMarketPricesIngestionViews(APITestCase):
         assert response.status_code == status.HTTP_201_CREATED
         assert response.json() == {
             "message": "Market prices successfully ingested",
+            "status": "success",
             "asset_not_updated": [],
             "asset_not_updated_holiday": [],
             "date": self.price_date.isoformat(),
@@ -135,6 +137,7 @@ class TestMarketPricesIngestionViews(APITestCase):
         assert response.status_code == status.HTTP_201_CREATED
         assert response.json() == {
             "message": "Market prices successfully ingested",
+            "status": "partial",
             "asset_not_updated": ["ASSET_WITHOUT_PRICE"],
             "asset_not_updated_holiday": [],
             "date": self.price_date.isoformat(),
@@ -178,7 +181,7 @@ class TestMarketPricesIngestionViews(APITestCase):
         mock_batch_ingest.return_value = [
             BatchPriceIngestionResult(
                 short_name="TEST",
-                status="success",
+                status=OperationOutcomeChoices.SUCCESS,
                 error=None,
                 asset_not_updated=[],
                 asset_not_updated_holiday=[],
@@ -200,10 +203,11 @@ class TestMarketPricesIngestionViews(APITestCase):
         assert response.status_code == status.HTTP_201_CREATED
         assert response.json() == {
             "message": "Asset prices ingestion completed",
+            "status": "success",
             "results": [
                 BatchPriceIngestionResult(
                     short_name="TEST",
-                    status="success",
+                    status=OperationOutcomeChoices.SUCCESS,
                     error=None,
                     asset_not_updated=[],
                     asset_not_updated_holiday=[],
@@ -232,10 +236,11 @@ class TestMarketPricesIngestionViews(APITestCase):
         assert response.status_code == status.HTTP_201_CREATED
         assert response.json() == {
             "message": "Asset prices ingestion completed",
+            "status": "partial",
             "results": [
                 BatchPriceIngestionResult(
                     short_name="NONEXISTENT",
-                    status="error",
+                    status=OperationOutcomeChoices.ERROR,
                     error="Asset: NONEXISTENT does not exist in database.",
                     asset_not_updated=[],
                     asset_not_updated_holiday=[],
@@ -318,7 +323,7 @@ class TestMarketPricesIngestionViews(APITestCase):
         mock_batch_ingest.return_value = [
             BatchPriceIngestionResult(
                 short_name="TEST",
-                status="success",
+                status=OperationOutcomeChoices.PARTIAL,
                 error=None,
                 asset_not_updated=["TEST"],
                 asset_not_updated_holiday=[],
@@ -340,10 +345,11 @@ class TestMarketPricesIngestionViews(APITestCase):
         assert response.status_code == status.HTTP_201_CREATED
         assert response.json() == {
             "message": "Asset prices ingestion completed",
+            "status": "partial",
             "results": [
                 BatchPriceIngestionResult(
                     short_name="TEST",
-                    status="success",
+                    status=OperationOutcomeChoices.PARTIAL,
                     error=None,
                     asset_not_updated=["TEST"],
                     asset_not_updated_holiday=[],
@@ -376,14 +382,14 @@ class TestMarketPricesIngestionViews(APITestCase):
         mock_batch_ingest.return_value = [
             BatchPriceIngestionResult(
                 short_name="TEST",
-                status="success",
+                status=OperationOutcomeChoices.SUCCESS,
                 error=None,
                 asset_not_updated=[],
                 asset_not_updated_holiday=[],
             ),
             BatchPriceIngestionResult(
                 short_name="TEST2",
-                status="success",
+                status=OperationOutcomeChoices.SUCCESS,
                 error=None,
                 asset_not_updated=[],
                 asset_not_updated_holiday=[],
@@ -410,17 +416,18 @@ class TestMarketPricesIngestionViews(APITestCase):
         assert response.status_code == status.HTTP_201_CREATED
         assert response.json() == {
             "message": "Asset prices ingestion completed",
+            "status": "success",
             "results": [
                 BatchPriceIngestionResult(
                     short_name="TEST",
-                    status="success",
+                    status=OperationOutcomeChoices.SUCCESS,
                     error=None,
                     asset_not_updated=[],
                     asset_not_updated_holiday=[],
                 ),
                 BatchPriceIngestionResult(
                     short_name="TEST2",
-                    status="success",
+                    status=OperationOutcomeChoices.SUCCESS,
                     error=None,
                     asset_not_updated=[],
                     asset_not_updated_holiday=[],
@@ -459,14 +466,14 @@ class TestMarketPricesIngestionViews(APITestCase):
         mock_batch_ingest.return_value = [
             BatchPriceIngestionResult(
                 short_name="TEST",
-                status="success",
+                status=OperationOutcomeChoices.SUCCESS,
                 error=None,
                 asset_not_updated=[],
                 asset_not_updated_holiday=[],
             ),
             BatchPriceIngestionResult(
                 short_name="NONEXISTENT",
-                status="error",
+                status=OperationOutcomeChoices.ERROR,
                 error="Asset: NONEXISTENT does not exist in database.",
                 asset_not_updated=[],
                 asset_not_updated_holiday=[],
@@ -493,17 +500,18 @@ class TestMarketPricesIngestionViews(APITestCase):
         assert response.status_code == status.HTTP_201_CREATED
         assert response.json() == {
             "message": "Asset prices ingestion completed",
+            "status": "partial",
             "results": [
                 BatchPriceIngestionResult(
                     short_name="TEST",
-                    status="success",
+                    status=OperationOutcomeChoices.SUCCESS,
                     error=None,
                     asset_not_updated=[],
                     asset_not_updated_holiday=[],
                 ),
                 BatchPriceIngestionResult(
                     short_name="NONEXISTENT",
-                    status="error",
+                    status=OperationOutcomeChoices.ERROR,
                     error="Asset: NONEXISTENT does not exist in database.",
                     asset_not_updated=[],
                     asset_not_updated_holiday=[],
@@ -528,7 +536,7 @@ class TestMarketPricesIngestionViews(APITestCase):
         mock_batch_ingest.return_value = [
             BatchPriceIngestionResult(
                 short_name="TEST",
-                status="success",
+                status=OperationOutcomeChoices.SUCCESS,
                 error=None,
                 asset_not_updated=[],
                 asset_not_updated_holiday=[],
@@ -549,10 +557,11 @@ class TestMarketPricesIngestionViews(APITestCase):
         assert response.status_code == status.HTTP_201_CREATED
         assert response.json() == {
             "message": "Asset prices ingestion completed",
+            "status": "success",
             "results": [
                 BatchPriceIngestionResult(
                     short_name="TEST",
-                    status="success",
+                    status=OperationOutcomeChoices.SUCCESS,
                     error=None,
                     asset_not_updated=[],
                     asset_not_updated_holiday=[],

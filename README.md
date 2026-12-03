@@ -10,7 +10,7 @@ A Django-based market monitoring platform that ingests market, economic, and cen
 | **API docs** | OpenAPI via `drf-spectacular` (Swagger UI at `/api/docs/`) |
 | **Database** | PostgreSQL 16+ (`psycopg` 3 with connection pool) |
 | **Cache / broker** | Redis (Celery broker/result backend, distributed locks, LLM article digests) |
-| **Async jobs** | Celery 5.7 + Celery Beat (Europe/Paris schedules); Flower for monitoring |
+| **Async jobs** | Celery 5.7 + Celery Beat (Europe/Paris schedules); Management Tasks panel for run status |
 | **Dates / timezones** | Store UTC-aware; display and Beat schedules use Europe/Paris (see below) |
 | **LLM** | PydanticAI + OpenAI (`OPENAI_API_KEY`, `LLM_MODEL_NAME`) |
 | **Data / scraping** | pandas, yfinance, BeautifulSoup, requests, curl-cffi, pdfplumber |
@@ -80,7 +80,7 @@ Collection sync is **on demand** only (not automatic when endpoints change). Age
    npm install                     # JS/CSS linters
    ```
 
-   Prefer Docker Compose for day-to-day work (`make start`); it brings up Redis, Postgres 17, webapp, Celery, and Flower.
+   Prefer Docker Compose for day-to-day work (`make start`); it brings up Redis, Postgres 17, webapp, and Celery.
 
    For Cursor / VS Code on PEP 810 `lazy import`:
 
@@ -132,7 +132,7 @@ Collection sync is **on demand** only (not automatic when endpoints change). Age
    - API: http://localhost:8000
    - API Documentation: http://localhost:8000/api/docs/
    - Admin Panel: http://localhost:8000/admin/ (admin/admin123)
-   - Celery Flower: http://localhost:5555 (Celery task monitoring)
+   - Management console: http://localhost:8000/management/ (Tasks panel for Beat runs)
 
 3. **Port conflicts:**
 
@@ -155,7 +155,7 @@ Collection sync is **on demand** only (not automatic when endpoints change). Age
    make audit           # Ruff + format check + pyright + npm lint + tests
    make pyright         # Run Pyright
    make build           # Build the Docker image
-   make start           # Start the application (Redis + Postgres 17 + web/Celery/Flower)
+   make start           # Start the application (Redis + Postgres 17 + web/Celery)
    make stop            # Stop all containers
    make restart         # Restart all containers
    make logs            # Show logs from all containers
@@ -166,7 +166,6 @@ Collection sync is **on demand** only (not automatic when endpoints change). Age
    make collectstatic   # Collect static files
    make celery-beat     # View Celery beat scheduler logs
    make celery-worker   # View Celery worker logs
-   make flower          # View Celery Flower monitoring logs
    make test            # Run all tests (pytest)
    make test-coverage   # Run tests with coverage report (HTML + terminal)
    make test-app        # Run tests for a specific app (requires APP=name, uses pytest)
@@ -195,9 +194,9 @@ The application includes comprehensive OpenAPI documentation:
 The application includes automated data ingestion and maintenance tasks using Celery and Redis:
 Django Web App ==> Celery Beat (Scheduler) ==> Redis (Broker) ==> Worker Process
 
-### Daily glance (Flower)
+### Daily glance (Management Tasks)
 
-After the morning Beat window (around 08:00–08:30 Europe/Paris), open Tasks status (Management page button next to Database Information, or [http://localhost:5555/tasks](http://localhost:5555/tasks)) and check for **FAILURE**. Unexpected ingest errors are re-raised so Celery marks them failed; lock-held skips still return `skipped` as SUCCESS. Override the UI base URL with `FLOWER_URL` if needed (default `http://localhost:5555`).
+After the morning Beat window (around 08:00–08:30 Europe/Paris), open the Management page **Tasks** panel and check outcomes for the Market Watch as-of date (Success / Partial / Error). Unexpected ingest errors are recorded as Error; lock-held skips still map to Partial. Scheduled and delayed job history older than roughly one month is cleaned up by `management.tasks.scheduled_task_run_history_cleanup` on day 1 at 08:30.
 
 ### Scheduled Tasks Overview
 
@@ -251,7 +250,7 @@ Same day-ingest set as morning, without the T-2 catch-up entries: market prices,
 
 ### Manually Triggering Tasks
 
-You can manually trigger scheduled tasks with the Makefile or the Django management command (`core/management/commands/trigger_task.py`). Default kwargs apply (e.g. `two_bdays_ago=False`); pass kwargs from the Django shell or Celery CLI when you need T-2.
+You can manually trigger scheduled tasks with the Makefile or the Django management command (`management/commands/trigger_task.py`). Default kwargs apply (e.g. `two_bdays_ago=False`); pass kwargs from the Django shell or Celery CLI when you need T-2.
 
 **Using Makefile (Recommended for Docker):**
 ```bash
@@ -348,22 +347,22 @@ Project-owned Django apps (see `INSTALLED_APPS` in `core/settings.py`). URL moun
 
 **Purpose:** shared project kernel — wiring, cross-cutting helpers, and infra — not a domain API.
 
-Owns Django settings, Celery app bootstrap, Redis locks, abstract base models, OpenAPI/Swagger mounts, and the `trigger_task` management command so every domain app can plug in without duplicating infrastructure.
+Owns Django settings, Celery app bootstrap, Redis locks, abstract base models, and OpenAPI/Swagger mounts so every domain app can plug in without duplicating infrastructure.
 
 - **Models:** abstract `BaseModel` (`date_added` / `last_modified`) and `BaseLogModel` (text logs). No concrete domain tables.
 - **Services / helpers:** logging, HTML fetch, datetime parse, cache TTL constants, Redis distributed locks (`locks.py`), `BaseAPIView` + OpenAPI tag helpers, Celery app (`celery.py`) with task autodiscover.
 - **URLs:** mounts other apps; also `admin/`, `api/schema/`, `api/docs/` (Swagger via `drf_spectacular`).
-- **Management:** `trigger_task` to run scheduled Celery tasks manually (see [Celery Task Scheduling](#celery-task-scheduling)).
 - **Celery tasks:** none defined here (broker/app only).
 
 ### Management (`management`)
 
 **Purpose:** operator orchestration across domain apps — not market/econ/CB facts themselves.
 
-- **Services:** `ingest` — same-day and historical calendar-day bundles (prices, STIR, sector, earnings, bond auctions with results lookback, economics); `db_backup` — Postgres dump / restore used by Make targets.
-- **HTTP (`/management/`):** `ingest` (sync; then queues market analysis for the same requested date), `ingest-historical` (queues Celery, returns `202` + `task_id`).
+- **Services:** `data_ingestion` — same-day and historical calendar-day bundles (prices, STIR, sector, earnings, bond auctions with results lookback, economics); `db_backup` — Postgres dump / restore used by Make targets.
+- **Celery ops (`management/services/celery_tasks/`):** `scheduled_tasks` (JSON/Beat, seed/barrier, run persistence), `delayed_jobs`, and `@scheduled_task` / `@delayed_task` wrappers (models stay in `management/models/celery_tasks.py`). Tasks-panel table assembly lives in `data_visualization.services.management_tasks`. The management list API returns stored `ScheduledTaskRun` records only.
+- **HTTP (`/management/`):** `ingest` (sync; then queues market analysis for the same requested date), `ingest-historical` (queues Celery, returns `202` + `task_id`), scheduled-task runs list, delayed-job status poll.
 - **Delayed:** `management/delayed.py` — `ingest_market_watch_historical_task` runs the multi-day bundle off the HTTP worker and queues market analysis for each day in the window.
-- **Commands:** `management/commands/` — `db_export`, `db_import` (`make db-export` / `make db-import`).
+- **Commands:** `management/commands/` — `db_export`, `db_import` (`make db-export` / `make db-import`), `trigger_task` to run scheduled Celery tasks manually (see [Celery Task Scheduling](#celery-task-scheduling)).
 - **UI:** management console page / templates / JS stay in `data_visualization` and call these APIs.
 
 ### Market Overview (`market_overview`)

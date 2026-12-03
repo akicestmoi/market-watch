@@ -108,12 +108,18 @@ def get_market_watch_as_of_date() -> date:
     return get_previous_business_day(as_of=get_local_today())
 
 
-def get_market_watch_ingest_as_of_date(*, two_bdays_ago: bool = False) -> date:
-    """Return Market Watch as-of, or one business day before that when requested."""
+def get_market_watch_ingest_as_of_date(*, as_of_lag: int = 1) -> date:
+    """Return Market Watch as-of stepped back by 'as_of_lag' business days.
+
+    'as_of_lag=1' is the default Market Watch as-of (T-1). 'as_of_lag=2' is T-2.
+    """
+    if as_of_lag < 1:
+        raise ValueError(f"as_of_lag must be >= 1, got {as_of_lag}.")
     as_of: date = get_market_watch_as_of_date()
-    if two_bdays_ago:
-        return get_previous_business_day(as_of=as_of)
-    return as_of
+    lagged_as_of: date = as_of
+    for _ in range(as_of_lag - 1):
+        lagged_as_of = get_previous_business_day(as_of=lagged_as_of)
+    return lagged_as_of
 
 
 def get_iso_week_monday(day: date) -> date:

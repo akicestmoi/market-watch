@@ -145,12 +145,23 @@ class TestMarketWatchAsOfDate(TestCase):
         WHEN resolving ingest as-of dates
         THEN T-1 and T-2 previous business days are returned
         """
-        assert get_market_watch_ingest_as_of_date(two_bdays_ago=False) == date(
+        assert get_market_watch_ingest_as_of_date(as_of_lag=1) == date(
             year=2025, month=12, day=12
         )
-        assert get_market_watch_ingest_as_of_date(two_bdays_ago=True) == date(
+        assert get_market_watch_ingest_as_of_date(as_of_lag=2) == date(
             year=2025, month=12, day=11
         )
+
+    def test_get_market_watch_ingest_as_of_date_rejects_non_positive_lag(
+        self,
+    ) -> None:
+        """
+        GIVEN as_of_lag below 1
+        WHEN get_market_watch_ingest_as_of_date is called
+        THEN ValueError is raised
+        """
+        with self.assertRaises(ValueError):
+            get_market_watch_ingest_as_of_date(as_of_lag=0)
 
     def test_get_first_business_day_of_month_rolls_weekend_start(self) -> None:
         """

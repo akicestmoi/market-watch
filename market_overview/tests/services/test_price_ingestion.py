@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, Mock, patch
 from django.db.models import QuerySet
 from django.test import TestCase
 
+from core.models import OperationOutcomeChoices
 from core.services.calendar import get_local_today
 from core.services.orm import convert_query_to_dictionary_list
 from market_overview.models.common import LocationChoices
@@ -379,7 +380,7 @@ class BatchSpecificAssetMarketPricesTest(TestCase):
         assert result == [
             BatchPriceIngestionResult(
                 short_name="NONEXISTENT",
-                status="error",
+                status=OperationOutcomeChoices.ERROR,
                 error="Asset: NONEXISTENT does not exist in database.",
                 asset_not_updated=[],
                 asset_not_updated_holiday=[],
@@ -427,7 +428,7 @@ class BatchSpecificAssetMarketPricesTest(TestCase):
         assert result == [
             BatchPriceIngestionResult(
                 short_name="TEST",
-                status="success",
+                status=OperationOutcomeChoices.SUCCESS,
                 error=None,
                 asset_not_updated=[],
                 asset_not_updated_holiday=[],
@@ -488,7 +489,7 @@ class BatchSpecificAssetMarketPricesTest(TestCase):
         assert result == [
             BatchPriceIngestionResult(
                 short_name="TEST",
-                status="success",
+                status=OperationOutcomeChoices.PARTIAL,
                 error=None,
                 asset_not_updated=[],
                 asset_not_updated_holiday=["TEST"],

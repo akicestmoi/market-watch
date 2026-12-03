@@ -21,7 +21,6 @@ from economic_overview.models.economic_indicators import (
 from economic_overview.services.economic_data.ingest import (
     EconomicPublicationDayIngestResult,
 )
-from economic_overview.views.economic_data import _DayEconomicDataIngestionResponseBody
 
 
 class TestIngestDayEconomicDataView(APITestCase):
@@ -76,13 +75,14 @@ class TestIngestDayEconomicDataView(APITestCase):
         )
 
         assert response.status_code == status.HTTP_201_CREATED
-        assert response.json() == _DayEconomicDataIngestionResponseBody(
-            message="Economic data for publication day successfully ingested",
-            date="2025-12-15",
-            updated_indicators=[self.indicator.full_name],
-            indicator_not_updated=[],
-            schedule_not_updated=[],
-        )
+        assert response.json() == {
+            "message": "Economic data for publication day successfully ingested",
+            "status": "success",
+            "date": "2025-12-15",
+            "updated_indicators": [self.indicator.full_name],
+            "indicator_not_updated": [],
+            "schedule_not_updated": [],
+        }
         mock_ingest_for_day.assert_called_once_with(
             publication_day=date(year=2025, month=12, day=15),
             update_schedule=True,

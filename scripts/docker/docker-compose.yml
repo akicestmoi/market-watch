@@ -89,32 +89,5 @@ services:
         condition: service_started
     restart: unless-stopped
 
-  flower:
-    build:
-      context: ../..
-      dockerfile: scripts/docker/Dockerfile
-    command: celery -A core flower --port=5555
-    volumes:
-      - ../../:/app
-    env_file:
-      - ../../.env
-    environment:
-      - RUN_COLLECTSTATIC=0
-      - DB_HOST=postgres
-      - CELERY_BROKER_URL=redis://redis:6379/0
-      - CELERY_RESULT_BACKEND=redis://redis:6379/0
-    ports:
-      - "5555:5555"
-    depends_on:
-      redis:
-        condition: service_started
-      postgres:
-        condition: service_healthy
-      celery-worker:
-        condition: service_started
-      celery-beat:
-        condition: service_started
-    restart: unless-stopped
-
 volumes:
   postgres_data:

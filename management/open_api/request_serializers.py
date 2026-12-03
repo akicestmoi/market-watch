@@ -1,9 +1,10 @@
 """DRF request serializers for management API inputs."""
 
 from datetime import date
+from typing import TypedDict
 
 from rest_framework import serializers
-from rest_framework.fields import DateField
+from rest_framework.fields import DateField, IntegerField
 
 from core.open_api.serializers import APISerializer
 
@@ -20,6 +21,13 @@ class IngestSerializer(APISerializer):
     )
 
 
+class _IngestHistoricalValidatedAttrs(TypedDict):
+    """Validated fields for 'IngestHistoricalSerializer'."""
+
+    start_date: date
+    end_date: date
+
+
 class IngestHistoricalSerializer(APISerializer):
     """Ingest every Market Watch day feed for an inclusive calendar-day window."""
 
@@ -32,17 +40,32 @@ class IngestHistoricalSerializer(APISerializer):
         help_text="Last calendar day of the inclusive ingest window.",
     )
 
-    def validate(self, attrs: dict[str, object]) -> dict[str, object]:
+    def validate(
+        self,
+        attrs: _IngestHistoricalValidatedAttrs,
+    ) -> _IngestHistoricalValidatedAttrs:
         """Validate end_date is greater than or equal to start_date."""
-        # Usage of dict: DRF validated_data bag; keys are serializer field names.
-        start_date_raw: object | None = attrs.get("start_date")
-        end_date_raw: object | None = attrs.get("end_date")
-        if (
-            isinstance(start_date_raw, date)
-            and isinstance(end_date_raw, date)
-            and end_date_raw < start_date_raw
-        ):
+        if attrs["end_date"] < attrs["start_date"]:
             raise serializers.ValidationError(
                 detail="end_date must be greater than or equal to start_date.",
             )
         return attrs
+
+
+class ScheduledTaskRunsListSerializer(APISerializer):
+    """Query params for listing scheduled task runs by Paris run date."""
+
+    date: DateField = serializers.DateField(
+        required=False,
+        help_text=(
+            "Paris calendar day the tasks ran on. "
+            "Defaults to today's Paris date when omitted."
+        ),
+    )
+    event_id: IntegerField = serializers.IntegerField(
+        required=False,
+        help_text=(
+            "Optional scheduled-task slot id. When set, only runs for that "
+            "slot are returned."
+        ),
+    )

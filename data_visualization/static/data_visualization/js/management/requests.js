@@ -8,16 +8,21 @@ async function confirmRequest() {
   const endpoint = entry.endpoint;
   const index = currentEndpointIndex;
 
-  // Collect query parameters
+  // Collect query parameters (and path params marked pathParam)
   const queryParams = new URLSearchParams();
   const queryData = {};
+  const pathParams = {};
   if (endpoint.query) {
     endpoint.query.forEach((param) => {
       const input = document.getElementById(`query-${index}-${param.name}`);
       if (input) {
         if (param.type === "checkbox") {
           if (input.checked) {
-            queryParams.append(param.name, "true");
+            if (param.pathParam) {
+              pathParams[param.name] = "true";
+            } else {
+              queryParams.append(param.name, "true");
+            }
             queryData[param.name] = "true";
           }
         } else if (param.type === "multiselect") {
@@ -35,15 +40,22 @@ async function confirmRequest() {
             queryData[param.name] = csvValue;
           }
         } else if (input.value) {
-          queryParams.append(param.name, input.value);
+          if (param.pathParam) {
+            pathParams[param.name] = input.value;
+          } else {
+            queryParams.append(param.name, input.value);
+          }
           queryData[param.name] = input.value;
         }
       }
     });
   }
 
-  // Build URL
+  // Build URL (substitute {name} path params when marked)
   let url = endpoint.path;
+  Object.entries(pathParams).forEach(([name, value]) => {
+    url = url.replace(`{${name}}`, encodeURIComponent(value));
+  });
   if (queryParams.toString()) {
     url += "?" + queryParams.toString();
   }
@@ -340,6 +352,24 @@ async function confirmRequest() {
     const response = await fetch(url, options);
     const responseData = await response.json();
 
+    if (
+      endpoint.pollDelayedJob &&
+      response.status === 202 &&
+      responseData &&
+      responseData.request_id
+    ) {
+      const settled = await pollDelayedJobUntilSettled(responseData.request_id);
+      hideLoadingModal();
+      const isSuccess = settled.data && settled.data.status === "success";
+      showResultModal(
+        isSuccess,
+        settled.status,
+        settled.statusText,
+        settled.data
+      );
+      return;
+    }
+
     // Hide loading modal
     hideLoadingModal();
 
@@ -353,6 +383,38 @@ async function confirmRequest() {
     showResultModal(false, 0, "Error", { error: error.message });
   }
 }
+
+function sleepMs(ms) {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+async function pollDelayedJobUntilSettled(requestId) {
+  const initialDelayMs = 500;
+  const maxDelayMs = 15000;
+  const maxWaitMs = 15 * 60 * 1000;
+  let delayMs = initialDelayMs;
+  const startedAt = Date.now();
+
+  while (Date.now() - startedAt < maxWaitMs) {
+    await sleepMs(delayMs);
+    const pollResponse = await fetch(`/management/delayed-jobs/${requestId}/`);
+    const pollData = await pollResponse.json();
+    if (pollResponse.status !== 202) {
+      return {
+        status: pollResponse.status,
+        statusText: pollResponse.statusText,
+        data: pollData,
+      };
+    }
+    delayMs = Math.min(delayMs * 2, maxDelayMs);
+  }
+
+  throw new Error("Timed out waiting for delayed job");
+}
+
+window.pollDelayedJobUntilSettled = pollDelayedJobUntilSettled;
 
 window.confirmRequest = confirmRequest;
 

@@ -13,6 +13,7 @@ from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from core.models import OperationOutcomeChoices
 from core.open_api.schema import (
     ApiTags,
     BadRequestOpenApiResponse,
@@ -284,6 +285,11 @@ class IngestLatestEconomicDataView(EconomicOverviewBaseView):
                         ],
                         "indicator_not_updated": indicator_not_updated,
                         "schedule_not_updated": schedule_not_updated,
+                        "status": (
+                            OperationOutcomeChoices.PARTIAL.value
+                            if indicator_not_updated or schedule_not_updated
+                            else OperationOutcomeChoices.SUCCESS.value
+                        ),
                     },
                 )
             ),
@@ -296,16 +302,6 @@ class _DayEconomicDataIngestionValidatedData(TypedDict):
 
     date: date
     update_schedule: bool
-
-
-class _DayEconomicDataIngestionResponseBody(TypedDict):
-    """JSON body returned by the publication-day economic ingest endpoint."""
-
-    message: str
-    date: str
-    updated_indicators: list[str]
-    indicator_not_updated: list[str]
-    schedule_not_updated: list[str]
 
 
 class IngestDayEconomicDataView(EconomicOverviewBaseView):
@@ -344,19 +340,25 @@ class IngestDayEconomicDataView(EconomicOverviewBaseView):
                     update_schedule=update_schedule,
                 )
             )
-        response_body: _DayEconomicDataIngestionResponseBody = (
-            _DayEconomicDataIngestionResponseBody(
-                message="Economic data for publication day successfully ingested",
-                date=ingest_result["date"],
-                updated_indicators=ingest_result["updated_indicators"],
-                indicator_not_updated=ingest_result["indicator_not_updated"],
-                schedule_not_updated=ingest_result["schedule_not_updated"],
-            )
-        )
+        indicator_not_updated: list[str] = ingest_result["indicator_not_updated"]
+        schedule_not_updated: list[str] = ingest_result["schedule_not_updated"]
         return Response(
             data=get_serializer_payload(
                 serializer=DayEconomicDataIngestionResponseSerializer(
-                    instance=response_body,
+                    instance={
+                        "message": (
+                            "Economic data for publication day successfully ingested"
+                        ),
+                        "date": ingest_result["date"],
+                        "updated_indicators": ingest_result["updated_indicators"],
+                        "indicator_not_updated": indicator_not_updated,
+                        "schedule_not_updated": schedule_not_updated,
+                        "status": (
+                            OperationOutcomeChoices.PARTIAL.value
+                            if indicator_not_updated or schedule_not_updated
+                            else OperationOutcomeChoices.SUCCESS.value
+                        ),
+                    },
                 )
             ),
             status=status.HTTP_201_CREATED,
@@ -427,6 +429,11 @@ class IngestHistoricalEconomicDataView(EconomicOverviewBaseView):
                             indicator.full_name for indicator in indicators
                         ],
                         "indicator_not_updated": indicator_not_updated,
+                        "status": (
+                            OperationOutcomeChoices.PARTIAL.value
+                            if indicator_not_updated
+                            else OperationOutcomeChoices.SUCCESS.value
+                        ),
                     },
                 )
             ),
@@ -488,6 +495,11 @@ class IngestSpecificEconomicDataView(EconomicOverviewBaseView):
                     instance={
                         "message": "Economic data successfully ingested",
                         "indicator_not_updated": indicator_not_updated,
+                        "status": (
+                            OperationOutcomeChoices.PARTIAL.value
+                            if indicator_not_updated
+                            else OperationOutcomeChoices.SUCCESS.value
+                        ),
                     },
                 )
             ),

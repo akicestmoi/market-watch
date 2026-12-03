@@ -8,12 +8,22 @@ from django.core.exceptions import ObjectDoesNotExist
 from django.db import models
 from django.db.models.enums import Choices
 from django.db.models.fields.related import ForeignKey
+from django.utils.translation import gettext_lazy as _
 from rest_framework.exceptions import NotFound
 
 # TypeVars must stay unannotated — `name: TypeVar = TypeVar(...)` makes pyright
 # treat the name as the TypeVar class instead of a type variable.
 ChoiceT = TypeVar(name="ChoiceT", bound=Choices)
 _ModelT = TypeVar(name="_ModelT", bound="BaseModel")
+
+
+class OperationOutcomeChoices(models.TextChoices):
+    """How a unit of work finished (Celery return, ingest API, scheduled run)."""
+
+    SUCCESS = "success", _(message="Success")
+    PARTIAL = "partial", _(message="Partial")
+    SKIPPED = "skipped", _(message="Skipped")
+    ERROR = "error", _(message="Error")
 
 
 class BaseManager(models.Manager[_ModelT]):

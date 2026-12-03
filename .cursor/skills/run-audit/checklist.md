@@ -2,6 +2,8 @@
 
 Source of truth: [`.cursor/rules/coding-conventions.mdc`](../../rules/coding-conventions.mdc) and [`AGENTS.md`](../../../AGENTS.md). Mark every item while auditing the diff. Skip only when the section cannot apply to any changed file (note why).
 
+**After every fix:** re-check the edited lines against this whole list. A convention fix that introduces another violation (wrong `get_`/`list_` return shape, >60-line body, unauthorized `# pyright: ignore`, stiff naming, bad docstring, …) is not done — rewrite it.
+
 ## AGENTS / process
 
 - [ ] No legacy / multi-environment shims or dual encodings
@@ -9,6 +11,7 @@ Source of truth: [`.cursor/rules/coding-conventions.mdc`](../../rules/coding-con
 - [ ] Domain vs `data_visualization` ownership respected (ingest/API vs UI assembly)
 - [ ] Management `ENDPOINTS` updated when JSON routes change; Postman only if user asked
 - [ ] Missing required values raise (no silent `""` / `0` / empty stand-ins)
+- [ ] Convention fixes themselves introduce no new checklist violations
 
 ## Django models
 
@@ -42,7 +45,8 @@ Source of truth: [`.cursor/rules/coding-conventions.mdc`](../../rules/coding-con
 
 ## Module layout
 
-- [ ] Docstring → imports → module globals → public clusters (types/helpers next to first public use)
+- [ ] Docstring → imports → module globals → public clusters (less complex → more complex)
+- [ ] Per public cluster: types used first by that public → private helpers in **call order** → public (do **not** park all TypedDicts/NamedTuples at module top; do **not** leave helpers below a later public)
 - [ ] All imports at module top; absolute only (no `from .` / `from ..`); import symbols used (no first-party `import mod as alias` / `from pkg import mod` then `mod.fn()`); no circular imports; no lazy-import-to-break-cycles
 - [ ] Leading `_` only for module-private; promote when imported from non-test production code
 - [ ] Closed sets use StrEnum / IntEnum / TextChoices (not free-form `str`)

@@ -2,19 +2,20 @@
 
 from datetime import date
 from unittest.mock import MagicMock, patch
+from uuid import UUID
 
 from rest_framework.response import Response
 from rest_framework.test import APITestCase
 
-from management.services.ingest import (
+from core.models import OperationOutcomeChoices
+from management.services.data_ingestion import (
     DayIngestRunResult,
     DayIngestStepName,
     DayIngestStepResult,
-    DayIngestStepStatus,
     EconomicsStepDetail,
     MarketPricesStepDetail,
 )
-from management.views.ingest import (
+from management.views.data_ingestion import (
     _IngestHistoricalQueuedResponseBody,
     _IngestResponseBody,
 )
@@ -27,18 +28,15 @@ class TestIngestView(APITestCase):
         """Configure the path under test."""
         self.base_url: str = "/management/ingest"
 
-    @patch(target=("management.views.ingest.schedule_market_analysis_after_ingestion"))
-    @patch(target="management.views.ingest.ingest_market_watch_day")
+    @patch(target="management.views.data_ingestion.ingest_market_watch_day")
     def test_ingest_success(
         self,
         mock_ingest_market_watch_day: MagicMock,
-        mock_schedule_analysis: MagicMock,
     ) -> None:
         """
         GIVEN a target date
         WHEN POST /management/ingest is called
-        THEN the orchestrator runs, analysis is queued for that date, and
-        per-step results are returned
+        THEN the orchestrator runs and per-step results are returned
         """
         market_prices_detail: MarketPricesStepDetail = MarketPricesStepDetail(
             asset_not_updated=[],
@@ -55,13 +53,13 @@ class TestIngestView(APITestCase):
             steps=[
                 DayIngestStepResult(
                     name=DayIngestStepName.MARKET_PRICES,
-                    status=DayIngestStepStatus.SUCCESS,
+                    status=OperationOutcomeChoices.SUCCESS,
                     detail=market_prices_detail,
                     error=None,
                 ),
                 DayIngestStepResult(
                     name=DayIngestStepName.ECONOMICS,
-                    status=DayIngestStepStatus.SUCCESS,
+                    status=OperationOutcomeChoices.SUCCESS,
                     detail=economics_detail,
                     error=None,
                 ),
@@ -81,13 +79,13 @@ class TestIngestView(APITestCase):
             steps=[
                 DayIngestStepResult(
                     name=DayIngestStepName.MARKET_PRICES,
-                    status=DayIngestStepStatus.SUCCESS,
+                    status=OperationOutcomeChoices.SUCCESS,
                     detail=market_prices_detail,
                     error=None,
                 ),
                 DayIngestStepResult(
                     name=DayIngestStepName.ECONOMICS,
-                    status=DayIngestStepStatus.SUCCESS,
+                    status=OperationOutcomeChoices.SUCCESS,
                     detail=economics_detail,
                     error=None,
                 ),
@@ -95,9 +93,6 @@ class TestIngestView(APITestCase):
         )
         mock_ingest_market_watch_day.assert_called_once_with(
             target_date=date(year=2025, month=12, day=15)
-        )
-        mock_schedule_analysis.assert_called_once_with(
-            price_date=date(year=2025, month=12, day=15)
         )
 
 
@@ -108,17 +103,20 @@ class TestIngestHistoricalView(APITestCase):
         """Configure the path under test."""
         self.base_url: str = "/management/ingest-historical"
 
-    @patch(target="management.views.ingest.ingest_market_watch_historical_task")
+    @patch(target="management.views.data_ingestion.ingest_market_watch_historical_task")
     def test_ingest_historical_queues_celery_task(
         self, mock_historical_task: MagicMock
     ) -> None:
         """
         GIVEN a date window
         WHEN POST /management/ingest-historical is called
-        THEN the Celery task is queued and 202 + task_id is returned
+        THEN the Celery task is queued and 202 + request_id and task_id are returned
         """
         mock_async_result: MagicMock = MagicMock()
         mock_async_result.id = "task-abc-123"
+        mock_async_result.delayed_job_request_id = UUID(
+            hex="12345678123456781234567812345678"
+        )
         mock_historical_task.delay.return_value = mock_async_result
 
         response: Response = self.client.post(
@@ -130,6 +128,7 @@ class TestIngestHistoricalView(APITestCase):
         assert response.status_code == 202
         assert response.json() == _IngestHistoricalQueuedResponseBody(
             message="Market Watch historical ingest queued",
+            request_id="12345678-1234-5678-1234-567812345678",
             task_id="task-abc-123",
             start_date="2025-12-14",
             end_date="2025-12-15",

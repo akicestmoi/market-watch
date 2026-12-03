@@ -9,6 +9,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from core.models import OperationOutcomeChoices
 from core.open_api.schema import (
     ApiTags,
     BadRequestOpenApiResponse,
@@ -154,6 +155,15 @@ def _post_sector_analysis_ingest(
                             f"Sector analysis ingested successfully for {window_label}."
                         ),
                         "results": results,
+                        "status": (
+                            OperationOutcomeChoices.PARTIAL.value
+                            if any(
+                                result["names_missing_weight"]
+                                or result["names_missing_return"]
+                                for result in results
+                            )
+                            else OperationOutcomeChoices.SUCCESS.value
+                        ),
                     }
                 )
             ),

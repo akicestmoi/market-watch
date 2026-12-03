@@ -16,7 +16,6 @@ help:
 	@echo "  collectstatic   - Collect static files"
 	@echo "  celery-beat     - View Celery beat scheduler logs"
 	@echo "  celery-worker   - View Celery worker logs"
-	@echo "  flower          - View Celery Flower monitoring logs"
 	@echo "  test            - Run all tests (pytest)"
 	@echo "  clean           - Destroy Docker volumes (asks confirmation; exports+gzips DB first)"
 	@echo "  reset           - clean then start (same DB warning; remind to re-import)"
@@ -161,10 +160,6 @@ celery-beat:
 celery-worker:
 	$(DOCKER_COMPOSE) logs -f celery-worker
 
-# View Celery Flower monitoring interface logs
-flower:
-	$(DOCKER_COMPOSE) logs -f flower
-
 # Export database
 db-export:
 	$(DOCKER_COMPOSE) exec webapp python manage.py db_export
@@ -179,4 +174,4 @@ trigger-task:
 	$(if $(TASK),,$(error TASK is required. Example: make trigger-task TASK=scheduled_market_prices_ingestion))
 	@$(DOCKER_COMPOSE) exec webapp python manage.py trigger_task $(TASK) $(if $(ASYNC),--async,) || $(RUN_TMP) python manage.py trigger_task $(TASK) $(if $(ASYNC),--async,)
 
-.PHONY: help install pyright ruff-format audit build start stop restart logs logs-webapp shell makemigrations migrate collectstatic test test-coverage test-app clean reset celery-beat celery-worker flower db-export db-import trigger-task
+.PHONY: help install pyright ruff-format audit build start stop restart logs logs-webapp shell makemigrations migrate collectstatic test test-coverage test-app clean reset celery-beat celery-worker db-export db-import trigger-task

@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 from django.test import TestCase
 from freezegun import freeze_time
 
+from core.models import OperationOutcomeChoices
 from economic_overview.models.common import (
     EconomicDataLocationChoices,
     EconomicDataSourceChoices,
@@ -18,7 +19,6 @@ from economic_overview.models.industry_profitability import (
 )
 from economic_overview.services.industry_profitability import (
     IndustryProfitabilityIngestReport,
-    IndustryProfitabilityIngestStatus,
     IndustryProfitabilityLocationResult,
     ingest_industry_profitability,
     upsert_industry_profitabilities,
@@ -127,19 +127,19 @@ class TestIngestIndustryProfitability(TestCase):
         mock_apply_batches.return_value = [
             IndustryProfitabilityLocationResult(
                 location=EconomicDataLocationChoices.US.value,
-                status=IndustryProfitabilityIngestStatus.SUCCESS.value,
+                status=OperationOutcomeChoices.SUCCESS,
                 upserted_count=2,
                 message="Upserted 2 industry-year profitability figure(s).",
             ),
             IndustryProfitabilityLocationResult(
                 location=EconomicDataLocationChoices.FR.value,
-                status=IndustryProfitabilityIngestStatus.SUCCESS.value,
+                status=OperationOutcomeChoices.SUCCESS,
                 upserted_count=2,
                 message="Upserted 2 industry-year profitability figure(s).",
             ),
             IndustryProfitabilityLocationResult(
                 location=EconomicDataLocationChoices.JP.value,
-                status=IndustryProfitabilityIngestStatus.SUCCESS.value,
+                status=OperationOutcomeChoices.SUCCESS,
                 upserted_count=2,
                 message="Upserted 2 industry-year profitability figure(s).",
             ),
@@ -147,24 +147,24 @@ class TestIngestIndustryProfitability(TestCase):
         report: IndustryProfitabilityIngestReport = ingest_industry_profitability()
         assert report == IndustryProfitabilityIngestReport(
             as_of="2025-11-01",
-            status=IndustryProfitabilityIngestStatus.SUCCESS.value,
+            status=OperationOutcomeChoices.SUCCESS,
             message=("Industry profitability ingest: 3 location(s) updated, 0 failed."),
             results=[
                 IndustryProfitabilityLocationResult(
                     location=EconomicDataLocationChoices.US.value,
-                    status=IndustryProfitabilityIngestStatus.SUCCESS.value,
+                    status=OperationOutcomeChoices.SUCCESS,
                     upserted_count=2,
                     message="Upserted 2 industry-year profitability figure(s).",
                 ),
                 IndustryProfitabilityLocationResult(
                     location=EconomicDataLocationChoices.FR.value,
-                    status=IndustryProfitabilityIngestStatus.SUCCESS.value,
+                    status=OperationOutcomeChoices.SUCCESS,
                     upserted_count=2,
                     message="Upserted 2 industry-year profitability figure(s).",
                 ),
                 IndustryProfitabilityLocationResult(
                     location=EconomicDataLocationChoices.JP.value,
-                    status=IndustryProfitabilityIngestStatus.SUCCESS.value,
+                    status=OperationOutcomeChoices.SUCCESS,
                     upserted_count=2,
                     message="Upserted 2 industry-year profitability figure(s).",
                 ),
@@ -191,7 +191,7 @@ class TestIngestIndustryProfitability(TestCase):
         )
         assert report == IndustryProfitabilityIngestReport(
             as_of="2025-11-04",
-            status=IndustryProfitabilityIngestStatus.SKIPPED.value,
+            status=OperationOutcomeChoices.SKIPPED,
             message=("Skipped: 2025-11-04 is not the first calendar day of the month."),
             results=[],
         )

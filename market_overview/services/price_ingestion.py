@@ -3,8 +3,9 @@
 import logging
 from collections import defaultdict
 from datetime import date, timedelta
-from typing import Literal, NamedTuple, Protocol, TypedDict
+from typing import NamedTuple, Protocol, TypedDict
 
+from core.models import OperationOutcomeChoices
 from core.services.calendar import get_market_watch_as_of_date
 from core.services.concurrency import get_scraper_max_workers, map_concurrently
 from core.services.orm import upsert_with_logs
@@ -209,7 +210,7 @@ class BatchPriceIngestionResult(TypedDict):
     """Per-asset outcome of a batch price ingestion run."""
 
     short_name: str
-    status: Literal["success", "error"]
+    status: OperationOutcomeChoices
     error: str | None
     asset_not_updated: list[str]
     asset_not_updated_holiday: list[str]
@@ -317,7 +318,7 @@ def _build_batch_price_ingestion_result(
     if error_row is not None:
         return BatchPriceIngestionResult(
             short_name=short_name,
-            status="error",
+            status=OperationOutcomeChoices.ERROR,
             error=error_row.error,
             asset_not_updated=[],
             asset_not_updated_holiday=[],
@@ -328,12 +329,18 @@ def _build_batch_price_ingestion_result(
     ingestion_result: IngestionNotUpdatedResult = ingest_market_data(
         market_data=market_data
     )
+    asset_not_updated: list[str] = ingestion_result["asset_not_updated"]
+    asset_not_updated_holiday: list[str] = ingestion_result["asset_not_updated_holiday"]
     return BatchPriceIngestionResult(
         short_name=short_name,
-        status="success",
+        status=(
+            OperationOutcomeChoices.PARTIAL
+            if asset_not_updated or asset_not_updated_holiday
+            else OperationOutcomeChoices.SUCCESS
+        ),
         error=None,
-        asset_not_updated=ingestion_result["asset_not_updated"],
-        asset_not_updated_holiday=ingestion_result["asset_not_updated_holiday"],
+        asset_not_updated=asset_not_updated,
+        asset_not_updated_holiday=asset_not_updated_holiday,
     )
 
 

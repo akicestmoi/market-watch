@@ -25,7 +25,7 @@ function sortEndpointsByMethod(endpoints) {
   });
 }
 
-const MANAGEMENT_CATALOG = window.managementCatalogJSON || {
+const ENDPOINT_DROPDOWN_OPTIONS = window.endpointDropdownOptionsJSON || {
   assetShortNames: [],
   indicatorNames: [],
   centralBanks: ["FRB", "ECB", "BOJ"],
@@ -59,11 +59,11 @@ function getParamOptions(param) {
   }
   switch (param.optionsFrom) {
   case "assetShortNames":
-    return MANAGEMENT_CATALOG.assetShortNames || [];
+    return ENDPOINT_DROPDOWN_OPTIONS.assetShortNames || [];
   case "indicatorNames":
-    return MANAGEMENT_CATALOG.indicatorNames || [];
+    return ENDPOINT_DROPDOWN_OPTIONS.indicatorNames || [];
   case "centralBanks":
-    return MANAGEMENT_CATALOG.centralBanks || ["FRB", "ECB", "BOJ"];
+    return ENDPOINT_DROPDOWN_OPTIONS.centralBanks || ["FRB", "ECB", "BOJ"];
   case "stirFuturesShortNames":
     return STIR_FUTURES_SHORT_NAMES;
   default:
@@ -74,11 +74,11 @@ function getParamOptions(param) {
 function getNestedFieldOptions(fieldName) {
   switch (fieldName) {
   case "short_name":
-    return MANAGEMENT_CATALOG.assetShortNames || [];
+    return ENDPOINT_DROPDOWN_OPTIONS.assetShortNames || [];
   case "central_bank":
-    return MANAGEMENT_CATALOG.centralBanks || ["FRB", "ECB", "BOJ"];
+    return ENDPOINT_DROPDOWN_OPTIONS.centralBanks || ["FRB", "ECB", "BOJ"];
   case "indicator_name":
-    return MANAGEMENT_CATALOG.indicatorNames || [];
+    return ENDPOINT_DROPDOWN_OPTIONS.indicatorNames || [];
   default:
     return null;
   }

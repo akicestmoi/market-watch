@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
 
+from core.models import OperationOutcomeChoices
 from economic_overview.models.common import (
     EconomicDataLocationChoices,
     EconomicDataSourceChoices,
@@ -22,7 +23,6 @@ from economic_overview.services.scrapers.common import (
 )
 from economic_overview.services.trade_ranking import (
     TradeRankingIngestReport,
-    TradeRankingIngestStatus,
     TradeRankingLocationResult,
     _list_trade_rankings_from_product_partner_scrape,
     _list_trade_rankings_from_topn_scrape,
@@ -213,7 +213,7 @@ class TestIngestTradeRankings(TestCase):
         )
         assert report == TradeRankingIngestReport(
             as_of="2025-11-04",
-            status=TradeRankingIngestStatus.SKIPPED,
+            status=OperationOutcomeChoices.SKIPPED,
             message=("Skipped: 2025-11-04 is not the first calendar day of the month."),
             results=[],
         )
@@ -239,7 +239,7 @@ class TestIngestTradeRankings(TestCase):
         mock_apply_scrape.return_value = TradeRankingLocationResult(
             location=EconomicDataLocationChoices.FR,
             trade_type=TradeTypeChoices.MERCHANDISE,
-            status=TradeRankingIngestStatus.SUCCESS,
+            status=OperationOutcomeChoices.SUCCESS,
             upserted_count=1,
             message="ok",
         )
@@ -249,27 +249,27 @@ class TestIngestTradeRankings(TestCase):
         )
         assert report == TradeRankingIngestReport(
             as_of="2025-11-01",
-            status=TradeRankingIngestStatus.SUCCESS,
+            status=OperationOutcomeChoices.SUCCESS,
             message="Merchandise trade ranking ingest: 3 location(s) updated, 0 failed.",
             results=[
                 TradeRankingLocationResult(
                     location=EconomicDataLocationChoices.FR,
                     trade_type=TradeTypeChoices.MERCHANDISE,
-                    status=TradeRankingIngestStatus.SUCCESS,
+                    status=OperationOutcomeChoices.SUCCESS,
                     upserted_count=1,
                     message="ok",
                 ),
                 TradeRankingLocationResult(
                     location=EconomicDataLocationChoices.FR,
                     trade_type=TradeTypeChoices.MERCHANDISE,
-                    status=TradeRankingIngestStatus.SUCCESS,
+                    status=OperationOutcomeChoices.SUCCESS,
                     upserted_count=1,
                     message="ok",
                 ),
                 TradeRankingLocationResult(
                     location=EconomicDataLocationChoices.FR,
                     trade_type=TradeTypeChoices.MERCHANDISE,
-                    status=TradeRankingIngestStatus.SUCCESS,
+                    status=OperationOutcomeChoices.SUCCESS,
                     upserted_count=1,
                     message="ok",
                 ),
@@ -284,7 +284,7 @@ class TestIngestTradeRankings(TestCase):
     @patch(
         target="economic_overview.services.trade_ranking._scrape_trade_rankings_location"
     )
-    def test_ingest_trade_rankings_fails_when_any_location_fails(
+    def test_ingest_trade_rankings_partial_when_any_location_fails(
         self,
         mock_scrape_location: MagicMock,
         mock_apply_scrape: MagicMock,
@@ -292,28 +292,28 @@ class TestIngestTradeRankings(TestCase):
         """
         GIVEN one location succeeds and another fails
         WHEN ingest_trade_rankings aggregates the run
-        THEN the overall status is failed
+        THEN the overall status is partial
         """
         mock_scrape_location.return_value = MagicMock()
         mock_apply_scrape.side_effect = [
             TradeRankingLocationResult(
                 location=EconomicDataLocationChoices.US,
                 trade_type=TradeTypeChoices.MERCHANDISE,
-                status=TradeRankingIngestStatus.SUCCESS,
+                status=OperationOutcomeChoices.SUCCESS,
                 upserted_count=2,
                 message="ok",
             ),
             TradeRankingLocationResult(
                 location=EconomicDataLocationChoices.FR,
                 trade_type=TradeTypeChoices.MERCHANDISE,
-                status=TradeRankingIngestStatus.FAILED,
+                status=OperationOutcomeChoices.ERROR,
                 upserted_count=0,
                 message="scrape error",
             ),
             TradeRankingLocationResult(
                 location=EconomicDataLocationChoices.JP,
                 trade_type=TradeTypeChoices.MERCHANDISE,
-                status=TradeRankingIngestStatus.SUCCESS,
+                status=OperationOutcomeChoices.SUCCESS,
                 upserted_count=1,
                 message="ok",
             ),
@@ -324,27 +324,27 @@ class TestIngestTradeRankings(TestCase):
         )
         assert report == TradeRankingIngestReport(
             as_of="2025-11-01",
-            status=TradeRankingIngestStatus.FAILED,
+            status=OperationOutcomeChoices.PARTIAL,
             message="Merchandise trade ranking ingest: 2 location(s) updated, 1 failed.",
             results=[
                 TradeRankingLocationResult(
                     location=EconomicDataLocationChoices.US,
                     trade_type=TradeTypeChoices.MERCHANDISE,
-                    status=TradeRankingIngestStatus.SUCCESS,
+                    status=OperationOutcomeChoices.SUCCESS,
                     upserted_count=2,
                     message="ok",
                 ),
                 TradeRankingLocationResult(
                     location=EconomicDataLocationChoices.FR,
                     trade_type=TradeTypeChoices.MERCHANDISE,
-                    status=TradeRankingIngestStatus.FAILED,
+                    status=OperationOutcomeChoices.ERROR,
                     upserted_count=0,
                     message="scrape error",
                 ),
                 TradeRankingLocationResult(
                     location=EconomicDataLocationChoices.JP,
                     trade_type=TradeTypeChoices.MERCHANDISE,
-                    status=TradeRankingIngestStatus.SUCCESS,
+                    status=OperationOutcomeChoices.SUCCESS,
                     upserted_count=1,
                     message="ok",
                 ),

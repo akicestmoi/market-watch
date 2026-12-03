@@ -8,6 +8,7 @@ from django.core.files.uploadedfile import UploadedFile
 from rest_framework import status
 from rest_framework.response import Response
 
+from core.models import OperationOutcomeChoices
 from core.open_api.schema import (
     ApiTags,
     BadRequestOpenApiResponse,
@@ -104,16 +105,23 @@ class IngestMarketPricesView(BaseAPIView):
             ingestion_result: IngestionNotUpdatedResult = ingest_market_data(
                 market_data=prices_to_ingest
             )
+        asset_not_updated: list[str] = ingestion_result["asset_not_updated"]
+        asset_not_updated_holiday: list[str] = ingestion_result[
+            "asset_not_updated_holiday"
+        ]
         return Response(
             data=get_serializer_payload(
                 serializer=MarketPriceIngestionResponseSerializer(
                     instance={
                         "message": "Market prices successfully ingested",
-                        "asset_not_updated": ingestion_result["asset_not_updated"],
-                        "asset_not_updated_holiday": ingestion_result[
-                            "asset_not_updated_holiday"
-                        ],
+                        "asset_not_updated": asset_not_updated,
+                        "asset_not_updated_holiday": asset_not_updated_holiday,
                         "date": price_date,
+                        "status": (
+                            OperationOutcomeChoices.PARTIAL.value
+                            if asset_not_updated or asset_not_updated_holiday
+                            else OperationOutcomeChoices.SUCCESS.value
+                        ),
                     },
                 )
             ),
@@ -165,13 +173,20 @@ class BatchIngestMarketPricesView(BaseAPIView):
                 batch_ingestion_items=batch_ingestion_items
             )
         )
-
         return Response(
             data=get_serializer_payload(
                 serializer=BatchPriceIngestionResponseSerializer(
                     instance={
                         "message": "Asset prices ingestion completed",
                         "results": results,
+                        "status": (
+                            OperationOutcomeChoices.PARTIAL.value
+                            if any(
+                                result["status"] != OperationOutcomeChoices.SUCCESS
+                                for result in results
+                            )
+                            else OperationOutcomeChoices.SUCCESS.value
+                        ),
                     },
                 )
             ),

@@ -1,4 +1,4 @@
-"""Tests for core management commands (e.g. trigger_task)."""
+"""Tests for the trigger_task management command."""
 
 from io import StringIO
 from unittest.mock import MagicMock, patch
@@ -8,7 +8,7 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase
 
-from core.management.commands.trigger_task import TASK_MAP
+from management.commands.trigger_task import TASK_MAP
 
 
 class TestTriggerTask(TestCase):
@@ -19,7 +19,7 @@ class TestTriggerTask(TestCase):
         self.stdout: StringIO = StringIO()
         self.stderr: StringIO = StringIO()
 
-    @patch.dict("core.management.commands.trigger_task.TASK_MAP", clear=True)
+    @patch.dict("management.commands.trigger_task.TASK_MAP", clear=True)
     def test_trigger_task_success_sync(self) -> None:
         """
         GIVEN a valid task name
@@ -47,7 +47,7 @@ class TestTriggerTask(TestCase):
         )
         mock_task.assert_called_once()
 
-    @patch.dict("core.management.commands.trigger_task.TASK_MAP", clear=True)
+    @patch.dict("management.commands.trigger_task.TASK_MAP", clear=True)
     def test_trigger_task_success_async(self) -> None:
         """
         GIVEN a valid task name
@@ -88,7 +88,7 @@ class TestTriggerTask(TestCase):
                 stderr=self.stderr,
             )
 
-    @patch.dict("core.management.commands.trigger_task.TASK_MAP", clear=True)
+    @patch.dict("management.commands.trigger_task.TASK_MAP", clear=True)
     def test_trigger_task_error(self) -> None:
         """
         GIVEN a task that raises an exception
@@ -112,7 +112,7 @@ class TestTriggerTask(TestCase):
         )
         assert "Task execution error" in str(exc_info.value)
 
-    @patch.dict("core.management.commands.trigger_task.TASK_MAP", clear=True)
+    @patch.dict("management.commands.trigger_task.TASK_MAP", clear=True)
     def test_trigger_task_all_available_tasks(self) -> None:
         """
         GIVEN all available tasks in the task map

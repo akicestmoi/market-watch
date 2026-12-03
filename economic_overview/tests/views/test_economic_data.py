@@ -470,6 +470,7 @@ class TestIngestLatestEconomicDataView(APITestCase):
         assert response.status_code == status.HTTP_201_CREATED
         assert response.json() == {
             "message": "Latest economic data successfully ingested",
+            "status": "success",
             "updated_indicators": [self.indicator.full_name],
             "indicator_not_updated": [],
             "schedule_not_updated": [],
@@ -499,6 +500,7 @@ class TestIngestLatestEconomicDataView(APITestCase):
         assert response.status_code == status.HTTP_201_CREATED
         assert response.json() == {
             "message": "Latest economic data successfully ingested",
+            "status": "success",
             "updated_indicators": [self.indicator.full_name],
             "indicator_not_updated": [],
             "schedule_not_updated": [],
@@ -536,6 +538,7 @@ class TestIngestLatestEconomicDataView(APITestCase):
         assert response.status_code == status.HTTP_201_CREATED
         assert response.json() == {
             "message": "Historical economic data successfully ingested",
+            "status": "success",
             "updated_indicators": [self.indicator.full_name],
             "indicator_not_updated": [],
         }
@@ -627,6 +630,7 @@ class TestIngestLatestEconomicDataView(APITestCase):
         assert response.status_code == status.HTTP_201_CREATED
         assert response.json() == {
             "message": "Economic data successfully ingested",
+            "status": "success",
             "indicator_not_updated": [],
         }
 

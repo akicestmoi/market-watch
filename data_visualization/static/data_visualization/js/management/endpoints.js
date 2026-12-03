@@ -6,7 +6,7 @@ const ENDPOINTS = {
         name: "Ingest All Data",
         description:
           "Ingest everything for one trading / publication day: market prices, STIR, sector analysis, earnings, bond auctions, and economic releases due that day.",
-        help: "Uses the Market Watch as-of date by default. Each step reports success, skipped (locked), or failed; remaining steps still run.",
+        help: "Uses the Market Watch as-of date by default. Each step reports success, skipped (locked), or error; remaining steps still run.",
         method: "POST",
         path: "/management/ingest",
         body: [
@@ -126,7 +126,7 @@ const ENDPOINTS = {
         name: "Ingest All Data",
         description:
           "Ingest everything for one trading / publication day: market prices, STIR, sector analysis, earnings, bond auctions, and economic releases due that day.",
-        help: "Uses the Market Watch as-of date by default. Each step reports success, skipped (locked), or failed; remaining steps still run.",
+        help: "Uses the Market Watch as-of date by default. Each step reports success, skipped (locked), or error; remaining steps still run. Finished steps update scheduled-task runs so dependents (market analysis) can queue.",
         method: "POST",
         path: "/management/ingest",
         body: [
@@ -138,14 +138,54 @@ const ENDPOINTS = {
         name: "Ingest All Data (Historical)",
         description:
           "Queue the full Market Watch ingest bundle for every calendar day from start_date through end_date inclusive.",
-        help: "Runs asynchronously on Celery (returns 202 + task_id). Follow progress in Flower. Each day uses the same per-step locks as single-day ingest; after each day, market analysis is queued for that date.",
+        help: "Runs asynchronously on Celery (returns 202 + request_id). The Management console polls GET /management/delayed-jobs/<request_id>/ with exponential backoff and shows the result in a popup. Each day uses the same per-step locks as single-day ingest and records scheduled-task runs so dependents can queue.",
         method: "POST",
         path: "/management/ingest-historical",
+        pollDelayedJob: true,
         body: [
           { name: "start_date", type: "date", required: true },
           { name: "end_date", type: "date", required: true },
         ],
         query: null,
+      },
+    ],
+    "Delayed Jobs": [
+      {
+        name: "Get Delayed Job Status",
+        description:
+          "Poll one operator delayed job by request_id until it leaves pending.",
+        help: "Returns 202 while pending; 200 with status success or failed when finished. Prefer the automatic poller on historical ingest rather than calling this by hand.",
+        method: "GET",
+        path: "/management/delayed-jobs/{request_id}/",
+        body: null,
+        query: [
+          { name: "request_id", type: "text", required: true, pathParam: true },
+        ],
+      },
+    ],
+    "Scheduled Tasks": [
+      {
+        name: "Generate Base Scheduled Task",
+        description:
+          "Upsert ScheduledTaskEvent rows from management/data_sources/scheduled_tasks.json.",
+        help: "Run after editing scheduled_tasks.json (and after migrate) so the Tasks panel and dependency barrier use the new slots. Same idea as Generate Base Assets Data.",
+        method: "POST",
+        path: "/management/scheduled-tasks/generate-base",
+        body: null,
+        query: null,
+      },
+      {
+        name: "List Scheduled Task Runs",
+        description:
+          "List stored ScheduledTaskRun records started on a Paris run date.",
+        help: "When date is omitted, uses today's Paris calendar day. Optional event_id limits the list to one scheduled-task slot. The Tasks panel UI assembles slots separately; this endpoint is the DB run list only.",
+        method: "GET",
+        path: "/management/scheduled-task-runs",
+        body: null,
+        query: [
+          { name: "date", type: "date", required: false },
+          { name: "event_id", type: "number", required: false },
+        ],
       },
     ],
   },

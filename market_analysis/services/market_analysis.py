@@ -8,6 +8,7 @@ from typing import NamedTuple, NotRequired, TypedDict
 import redis.lock
 from django.conf import settings
 
+from core.models import OperationOutcomeChoices
 from core.services.locks import release_redis_lock, try_acquire_redis_lock
 from market_analysis.llm.config import PROMPT_VERSION
 from market_analysis.models import DailyRecapModel, WeeklyRecapModel
@@ -109,7 +110,7 @@ def _skip_daily_analysis_when_fingerprint_matches(
         reporting_date.isoformat(),
     )
     return MarketAnalysisResult(
-        status="skipped",
+        status=OperationOutcomeChoices.SKIPPED.value,
         reason="Daily recap inputs unchanged",
         reporting_date=reporting_date.isoformat(),
     )
@@ -240,7 +241,7 @@ def _build_pipeline_success_result(
 ) -> MarketAnalysisResult:
     """Format the successful daily pipeline outcome for API and task callers."""
     result: MarketAnalysisResult = MarketAnalysisResult(
-        status="success",
+        status=OperationOutcomeChoices.SUCCESS.value,
         reporting_date=reporting_date.isoformat(),
         sources=extracted_articles["sources"],
         analyzed=analyzed_count,
@@ -387,7 +388,7 @@ def run_daily_analysis_pipeline_with_lock(
             reporting_date.isoformat(),
         )
         return MarketAnalysisResult(
-            status="skipped",
+            status=OperationOutcomeChoices.SKIPPED.value,
             reason="Market analysis pipeline already in progress",
             message="Market analysis pipeline already in progress",
             reporting_date=reporting_date.isoformat(),
