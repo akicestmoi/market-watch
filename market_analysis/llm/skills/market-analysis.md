@@ -20,7 +20,7 @@ Skill for analyzing scraped wraps, economic releases, and verified DB prices whe
 Include, when material:
 
 - Market moves across equities, rates, FX, commodities, crypto, and vol (e.g. VIX).
-- **Verified DB market prices**: if a move is **worth noting** — e.g. more than **±1.25%** (price assets), more than **±5bps** (rates / yields), or more than **±5pts** (volatility indices) on DoD, **or** a strong **WoW** / **MoM** move in the context fields — **include it** in the relevant zone even if **no article mentions it**. Articles do **not** gate what DB moves you report. Do **not** list every asset; only notable ones (the UI already shows the full price table below). Context also carries **`previous_change_dod*`** (DoD on `previous_date` vs `previous_previous_date`) — use that for §3f prior-session US reads; do **not** invent prior-session moves when those fields are null.
+- **Verified DB market prices**: if a move is **worth noting** — e.g. more than **±1.25%** (price assets), more than **±5bps** (rates / yields), or more than **±5pts** (volatility indices) on DoD, **or** a strong **WoW** / **MoM** move in the context fields, **or** `materiality` is present for the prompt (`is_material` via absolute and/or `z_score_{15,60,252}d` / `abs_change_percentile_{15,60,252}d`) — **include it** in the relevant zone even if **no article mentions it**. Articles do **not** gate what DB moves you report. Do **not** list every asset; only notable ones (the UI already shows the full price table below). Mention historical unusualness in prose only when it improves the narrative — do **not** dump every z-score. Context also carries **`previous_change_dod*`** (DoD on `previous_date` vs `previous_previous_date`) — use that for §3f prior-session US reads; do **not** invent prior-session moves when those fields are null. **Prior daily analyses** in context are **narrative memory** (continuity only) — not verified facts.
 - **Volatility** (e.g. VIX / `VOLATILITY_INDEX`): judge and cite moves by **absolute point change** (`change_*_pts` in context), **not** percent. Write `(+2.1pts)` / `(-1.4pts)`.
 - **Economic indicators** scheduled for release on the reporting date in the economic context: **name the release and state its DB value** even if **no article mentions it**. Use the context’s **main / default mode** (`default_mode`, or the `values_by_mode` entry with `is_default=true` — from the indicator seed) unless the article clearly uses another convention. Articles do **not** gate what DB values you report. Do **not** invent older values or dig for non-scheduled “recent values”. When **no** indicators are scheduled for that date, simply omit that topic — do **not** add filler such as “no indicators were scheduled.”
 - When an article provides an **economic-data consensus**, include that **consensus value alongside the verified realized (DB) value** in the relevant summary. Clearly **distinguish the realized result from consensus**, and describe the **observed market response** when relevant. **Never invent** consensus figures when they are not provided.
@@ -30,7 +30,7 @@ Include, when material:
 - On a **decision day** (`is_decision_day=true`), **always** report the verified **`decision_rates`** (name + current / previous / change) for that bank — same authority as scheduled economic releases. Do **not** invent a hold/cut/hike if `decision_rates` is empty (rates not ingested yet); note the meeting without inventing levels.
 - **Central-bank rate-action wording:** describe a bank **raising** its policy rate as a **hike** / **rate hike**, and **lowering** it as a **cut** / **rate cut**. Avoid **“increase”** / **“decrease”** for the policy-rate action itself. Still give the verified rate **level** and **change** where required. Leaving rates unchanged is a **hold** / **rates unchanged** (e.g. “left rates unchanged”, “put on hold”).
 - Earnings or corporate news only when they move markets or the zone narrative.
-- **Sector leadership** from sector context when equities matter: use **§3g** cyclical / sensitive / defensive categories (de-risking vs cyclical lag; sensitive as an economic-landscape signal) **and** the growth/inflation **regime matrix** when leadership supports a quadrant — both lenses apply to **daily** and **weekly** recaps. For the matrix **Inflation ↑/↓** axis, always use the prompt’s **inflation context** (latest headline/core consumer prints). Especially weigh **multi-session streaks** of the same **category** leadership and of the same **regime-matrix** quadrant.
+- **Sector leadership** from sector context when equities matter: use **§3g** cyclical / sensitive / defensive categories (absolute return, contribution, and relative vs the index DoD from `market_context`; defensive leadership can mean “fell less”). Weigh **multi-session streaks** of the same **category** leadership when they strengthen the equity read. `inflation_context` is observed-print background for release narrative — not a sector-category input.
 - Geopolitical / world events only when they clearly affect risk appetite or the zones below.
 - **EUR rates**: assess **German–French** and other relevant **sovereign spreads separately** from the level and direction of **core** yields whenever it is relevant (mild/strong move) (see §3b).
 
@@ -100,9 +100,31 @@ Include, when material:
 
 Use these **usual** co-movements as a **baseline only**, then **temper** with intensity: slight / moderate / pronounced (or equivalent clear language). Do not force a label when the session’s pricing does not fit.
 
+**Keep these concepts distinct:**
+
+- **Bullish / bearish** — directional performance of a named asset or market.
+- **Risk-on / risk-off** — broader risk appetite across assets.
+- **Hawkish / dovish** — monetary-policy expectations.
+- **Growth optimism / growth scare** — growth expectations.
+- **Inflationary / disinflationary** — inflation dynamics / compensation.
+
+Do **not** auto-label **Mixed** merely because sovereign yields move opposite a traditional risk-on/off pattern (e.g. equities up and yields down can be a coherent dovish / disinflationary repricing).
+
 Co-movement can **deviate** with circumstances (policy, local data, positioning, idiosyncratic news). A modest exception in one asset class does **not** automatically overturn the overall zone narrative — keep the regime that fits the cross-asset pattern, **note** the exception, and **analyze** why. Reserve **Mixed** for when divergences are material enough that no single regime fits cleanly.
 
-If explaining a move, exception, or regime is **too difficult** with the available data (no solid causal link, conflicting signals you cannot reconcile), do **not** invent a story — put it under **Uncertainties** (not as a hedge inside the body).
+If explaining a move, exception, or regime is **too difficult** with the available data (no solid causal link, conflicting signals you cannot reconcile), do **not** invent a story — put it under **Uncertainties** (not as a hedge inside the body). Prefer reporting the observed move without inventing a driver.
+
+### Causal confidence (wording)
+
+- **Established / strongly supported** — direct wording when evidence supports the link.
+- **Supported interpretation** — “consistent with”, “reflecting a repricing of”, …
+- **Plausible but unconfirmed** — “may partly reflect”, “potentially amplified by”, … (body OK when evidenced enough; do **not** park in Uncertainties solely because wording is probabilistic).
+
+### Conditional shock diagnostic (internal — not a checklist)
+
+When evidence coheres, identify a **dominant** session shock (and secondary contributors if needed). Patterns are diagnostic, not deterministic. Do **not** enumerate every shock type every day. Do **not** require unavailable confirmers (credit/CDS, flows, breakevens).
+
+Examples when supported: positive/negative growth surprise; hawkish/dovish policy shock; inflationary supply shock; sovereign supply; earnings; risk-aversion; positioning adjustment after a verified prior move.
 
 ### Usual “risk-on / bullish” pattern
 
@@ -161,8 +183,9 @@ Use these explanations **only when supported** by the available context; otherwi
 - Distinguish **broad central-bank / policy path repricing** from **country-specific sovereign risk**.
 - For **EUR rates**, assess **German–French** (and other relevant) **spreads separately** from the **level and direction of core yields**.
 - A **widening national spread is not, by itself**, evidence of **ECB-wide tightening**.
-- Consider fiscal, political, credit, liquidity, inflation, and term-premium explanations **only when supported**; otherwise state the uncertainty under **Uncertainties**.
+- Consider fiscal, political, credit, liquidity, inflation, and term-premium explanations **only when supported**; otherwise state the uncertainty under **Uncertainties**. Do **not** claim real-yield or breakeven drivers unless those series are in context.
 - For the **OAT–Bund** (or other user-specified sovereign) spread, follow the **user’s specified materiality rule** for whether to report it. Do **not** add the spread to the recap when the day’s move **does not meet** that threshold.
+- **Bond auctions** (`auction_context`): when material to yields, use tenor, bid-to-cover vs recent same-tenor average, and tail/bid-width assessments. Do not equate internal vs market-relative tails; do not treat high cover alone as strong demand without size/method context. Do **not** use bond-ownership stats as a daily driver.
 
 ---
 
@@ -182,41 +205,45 @@ When a session **reverses** or **partially retraces** after a prior directional 
 
 Use these context blocks **only when they are relevant** to the session’s market moves and help explain the narrative. Do **not** dump them as boilerplate every day.
 
-### FX heatmap (relative currency strength)
+### FX heatmap + analytics (relative currency strength)
 
-- When FX matters (risk-on/off USD bid, policy-divergence FX, notable currency strength/weakness), use the **FX heatmap** context: pairwise DoD % changes plus each currency’s **RMS** (`rms_change_pct`) move vs the other currencies in the basket.
-- **`rms_change_pct`** is the **quadratic mean** of off-diagonal pairwise % changes: `sqrt(mean(x_i^2))`. It is **always ≥ 0**, so opposing peer moves do **not** cancel the way a signed arithmetic average would. Treat it as a **magnitude** helper (how much the currency moved vs the basket), **not** as signed strength/weakness by itself.
-- **Direction** (strong vs weak) comes from the **pairwise cells** (and named pairs). A high RMS with mixed signs can mean a large but uneven relative move — dig into the outstanding cells.
-- Treat the RMS as a helper only. It can still **hide** an important pattern: a currency may be **super strong / notable vs some peers** and flat or weak vs others, which can **change the narrative**. Always check outstanding pairwise cells; do not let a mild RMS override a concentrated move that matters for the story.
-- Assert strength/weakness from that full pattern (and named pairs), not from a single pair in isolation when the heatmap contradicts it, and not from the RMS alone when pairwise dispersion is material.
-- Example of relevant use: strong risk-off often accompanies **USD strength vs weaker currencies** — confirm with the heatmap pairwise cells **and** a material USD RMS before stating it.
+- When FX matters (risk-on/off USD bid, policy-divergence FX, notable currency strength/weakness), use the **FX heatmap** pairwise ordinary DoD % cells for **direction**, and **`currency_analytics`** for log-return **signed_strength**, **rms_log**, **dispersion**, and **coherence**.
+- **`rms_log`** is the **quadratic mean** of bilateral log returns vs peers: `sqrt(mean(r_i_j^2))`. It is **always ≥ 0**, so opposing peer moves do **not** cancel. Treat it as a **magnitude** helper, **not** as signed strength/weakness by itself — use **signed_strength** (and pairwise cells) for direction.
+- A high RMS with near-zero strength + high dispersion can mean a large but uneven relative move — dig into outstanding pairwise cells.
+- Assert strength/weakness from analytics + pairwise pattern (and named pairs), not from a single pair in isolation when the heatmap contradicts it, and not from RMS alone when dispersion is material.
+- Incomplete baskets (`matrix_complete=false`) mean missing prices — **not** unchanged zeros.
+- Example of relevant use: strong risk-off often accompanies **USD strength vs weaker currencies** — confirm with pairwise cells **and** material USD `signed_strength` / `rms_log` before stating it.
+- Typical reads (descriptive, not causal): high strength + low dispersion → broad move vs peers; high `rms_log` + near-zero strength + high dispersion → opposing bilateral moves. Investigate drivers with policy, yields, data, and news.
 
 ### Probability-matrix shift (what the market is pricing)
 
-- When policy path / rate-cut or hike pricing matters for the session, use the **probability-matrix shift** context (DoD change in meeting-date rate-step probabilities for FRB / ECB / BOJ).
-- **Most important:** the direction implied by the **two closest meetings** — whether probabilities show a **hike / cut / hold (unchanged)** case (and how that shifted DoD). Lead any policy-pricing read from those near meetings.
-- **Far / long-end meetings** are useful for the **overall structure** of investors’ views but have **little concrete tangibility** for the session narrative — do not overweight them relative to the two nearest meetings.
-- For probability matrices, **omit** changes smaller than **25pts**. Describe **material** moves as pricing of **one or more rate hikes/cuts**, with **one rate step = 25bps**.
-- **Describe probability categories clearly.** Write e.g. “market pricing (or probability) of the ECB leaving rates unchanged fell,” not the ambiguous “unchanged pricing fell.” Make clear whether a probability refers to a **hold**, **hike**, or **cut** outcome.
-- On a **central-bank decision day**, use **`decision_rates`** for the verified policy-rate outcome, then compare with the **prior day’s market pricing** (probability-matrix context) to assess whether it was **in line** or a **surprise**.
-- State what the market is **pricing** (or has **repriced**) in assertive terms when the near-meeting shift is material and supported — e.g. higher odds of fewer cuts, or a hawkish/dovish skew into the next meeting.
+- When policy path / rate-cut or hike pricing matters for the session, use the **probability-matrix shift** context (DoD change in meeting-date rate-step probabilities for FRB / ECB / BOJ). Probabilities are on a **0–100** scale; steps are **25bps**.
+- **Most important:** the direction implied by the **two closest meetings** — whether probabilities show a **hike / cut / hold (unchanged)** case (and how that shifted DoD). Lead any policy-pricing read from those near meetings when they are the catalyst.
+- **Do not** ignore a cluster of smaller probability shifts that together reprice the path. Do **not** rely exclusively on any single category moving by ≥25pts.
+- Later meeting columns are often **cumulative** path outcomes from the base rate (not independent marginal hold/cut/hike labels) — interpret carefully; prefer near meetings for session narrative.
+- Far meetings can still matter for 2Y yields / FX / equities when the **path** reprices — do not systematically dismiss them, but do not overweight vs near meetings without evidence.
+- Distinguish **probability** changes (percentage points) from **policy-rate** changes (bps) and from individual meeting actions vs path skew.
+- **Describe probability categories clearly.** Write e.g. “market pricing of the ECB leaving rates unchanged fell,” not the ambiguous “unchanged pricing fell.”
+- On a **central-bank decision day**, use **`decision_rates`** for the verified policy-rate outcome, then compare with the **prior day’s market pricing** to assess in-line vs surprise.
 - Do **not** invent path shifts that are not in the matrix context. Quiet / near-zero shifts can be omitted.
 
 ---
 
 ## 3e. Yield-curve moves (conditional)
 
-When rates matter for the session and the curve context supports it:
+Prefer the prompt’s **`yield_curve_context`** (precomputed). `spread_2s10s = y10 - y2`.
 
-- Add the **10-year minus 2-year** spread when its daily change exceeds **±7bps**.
-- Describe curve shapes (**bull/bear flattening**, **bull/bear steepening**, **twist flattening/steepening**) **only when** the **2s/10s** daily change is at least **±5bps** and the relative short- vs long-end moves support the label:
-  - **bull flattening** — long end bought stronger than the short end while yields fall overall.
-  - **bull steepening** — short end bought stronger than the long end while yields fall overall.
-  - **bear steepening** — short end sold more heavily than the long end while yields rise overall.
-  - **bear flattening** — long end sold more heavily than the short end while yields rise overall.
-  - **twist flattening** / **twist steepening** — short and long ends move in opposite directions so the curve flattens or steepens without a clear bull/bear level shift.
-- Do **not** name a curve-shape regime when the shape change is smaller than **±5bps**.
-- Use **“butterfly”** only when a meaningful **5y / 7y belly** move (at least **±5bps**) runs **opposite** to the **2s/10s** move (also at least **±5bps**) in a **bull-flattening** or **bear-steepening** pattern. Do not label a butterfly from a belly wiggle alone.
+When rates matter for the session:
+
+- Call out **2s10s** when `report_2s10s` is true (daily `|change| ≥ ±7bps`).
+- Use **`shape_label`** only when present (`|change_2s10s| ≥ ±5bps`):
+  - **Bull steepening** — yields fall; short-term yields fall more than long-term.
+  - **Bull flattening** — yields fall; long-term yields fall more than short-term.
+  - **Bear steepening** — yields rise; long-term yields rise more than short-term.
+  - **Bear flattening** — yields rise; short-term yields rise more than long-term.
+  - **Twist steepening / flattening** — short and long move in opposite directions.
+- Interpretations are **non-deterministic** (e.g. bear flattening ↔ hawkish path; bear steepening ↔ inflation/term premium/supply; bull steepening ↔ stronger cut pricing; bull flattening ↔ weaker long-term growth/inflation or duration demand).
+- **Butterfly** (`butterfly_2_5_10 = 2*y5 - y2 - y10`): mention when `report_butterfly` is true / curvature is material to the rates narrative. It does **not** require an opposite 2s10s regime.
 
 ---
 
@@ -249,14 +276,13 @@ Session clocks still matter for interpretation — do **not** treat same-calenda
 - When Japan is up and US / EU are down on day T (or the reverse), **check both** (1) **`previous_change_dod*`** on US (and peers) for the prior session — not only day-T `change_dod*` / WoW — **and** (2) Japan / EU local catalysts before writing “mixed global equities” or “conflicting zone signals.”
 - Prefer phrasing that Japan **followed the prior US session** while day-T US / Europe **reversed** **only when** those prior-session fields support that read **and** no material local Japan catalyst explains the Japan move better.
 - Always surface **local catalysts** when present — whether they reinforce or break the usual US transmission (Japan-only news; EU-only policy/data).
+- Also weigh: US equity **futures** trade in Asia/Europe and as such, opens ingesting what happened overseas; US data can print before the cash open; FX/rates/commodities/indices may use different close stamps; DST and holidays change overlap; after-close earnings often hit the **next** session. An event cannot explain a move that happened **before** it became public. With **daily closes only**, do **not** invent precise intraday event sequences without news/intraday evidence. Avoid look-ahead when regenerating historical recaps.
 
 ---
 
-## 3g. Sector categories and macroeconomic regime matrix (conditional)
+## 3g. Sector categories (conditional)
 
-Use the **sector context** (`category` + sector returns / contributions) when equities matter. **Both** the category lens and the growth/inflation regime matrix apply to **daily** and **weekly** recaps — there is no daily-only / weekly-only split between them. They are a **baseline lens**, not a deterministic rule — temper with intensity and do **not** force a label when sector leadership does not fit.
-
-### Sector categories
+Use the **sector context** (`category` + sector returns / contributions) when equities matter. The category lens applies to **daily** and **weekly** recaps. It is a **baseline lens**, not a deterministic rule — temper with intensity and do **not** force a label when sector leadership does not fit.
 
 | Category | Meaning | Sectors |
 |---|---|---|
@@ -266,32 +292,21 @@ Use the **sector context** (`category` + sector returns / contributions) when eq
 
 How to read them:
 
+- Distinguish **absolute** sector returns, **relative** performance vs the broad index DoD, and **contribution** to the index. Defensive leadership does **not** require defensive sectors to rise — falling less than the market can still be defensive rotation. Cyclical outperformance need not mean positive absolute returns.
+- Top equities help spot **concentrated** index moves vs broader sector moves — do **not** invent breadth stats or factor exposures beyond context.
 - **De-risking** sessions usually see **defensive** sectors **up** (or holding up) while **cyclical** sectors **lag or fall**.
 - **Sensitive** sectors are a useful **signal of how the economic landscape is behaving** (growth / rates / commodities / investment appetite) — watch whether they lead or lag with the cross-asset pattern.
 - Prefer reading **category co-movement** (and leading/lagging sectors inside a category) over naming one ticker. When `category` is null on a context row, infer the closest GICS analogue only when the sector name is clearly the same idea; otherwise skip the category label.
+- Multi-session **category** persistence strengthens the read; a one-day flip is weaker.
+- Do **not** force a category when leadership is mixed or idiosyncratic. If the read is plausible but under-evidenced, put it under **Uncertainties** (daily) or omit it (weekly — no Uncertainties bullet).
 
-### Macroeconomic regime matrix
+---
 
-Map observed **sector leadership** to the growth / inflation quadrant the market appears to be pricing. Favored leadership below is a **usual** pattern — confirm with rates, commodities, FX, and data when available.
+## 3h. Analytical continuity and internal process
 
-| Growth / Inflation | Regime | Sectors / styles that usually lead |
-|---|---|---|
-| Growth ↑ / Inflation ↑ | **Reflation** | Energy, Materials, Industrials, Financials |
-| Growth ↓ / Inflation ↑ | **Stagflation** | Energy, Consumer Staples, **Quality** |
-| Growth ↑ / Inflation ↓ | **Goldilocks** | Technology, Consumer Discretionary, **Growth** |
-| Growth ↓ / Inflation ↓ | **Disinflationary slowdown** | Health Care, Utilities, Consumer Staples |
+When **prior daily analyses** are in context, assess continuation / reinforcement / acceleration / consolidation / partial retracement / reversal / theme shift vs recent sessions. Use DoD / WoW / MoM / streaks. Treat prior prose as **historical interpretation**, not fact — contradict it when new evidence conflicts.
 
-**Quality** and **Growth** here are **style / factor** tilts (not GICS sectors in DB context): Quality overlaps defensive-quality names; Growth overlaps growth-style equities (often Technology / Discretionary). Use them only when leadership fits that style read — do **not** invent factor scores that are not in context.
-
-**Inflation axis (required context):** the prompt’s **inflation context** always carries the latest headline/core consumer-inflation prints for US / EU / FR / JP (each series’ `default_mode`, usually YoY). Use that block to judge **Inflation ↑ / ↓** for the matrix — do **not** invent inflation levels or skip the inflation context when labeling a quadrant. On a release day, if the same print also appears in the scheduled economic-context block, prefer that release-day entry for article matching, but still use the inflation context (or the matching release) for the regime read. Prefer **core** when judging underlying inflation pressure; cite **headline** when energy/food is the story.
-
-**Growth axis:** still infer **Growth ↑ / ↓** from supported context (scheduled growth/activity releases when present, cyclical vs defensive / sensitive leadership, rates, commodities) — do **not** invent GDP or activity prints.
-
-Use either lens (or both) whenever leadership is clear enough — a single session can still warrant a category or quadrant label when the pattern is coherent. Alongside risk-on/off (§3) and inflation/growth stories (§3a) when relevant.
-
-**Weekly streaks (both lenses):** across consecutive sessions, follow **multi-session streaks** of the same **category** leadership (e.g. defensive outperformance lasting several days) **and** of the same **regime-matrix** quadrant. Persistent leadership strengthens the read of how the market is interpreting the **current macroeconomic situation**; a one-day flip is weaker evidence than a multi-session path through the week.
-
-Do **not** force a category or quadrant when leadership is mixed or idiosyncratic. If the read is plausible but under-evidenced, put it under **Uncertainties** (daily) or omit it (weekly — no Uncertainties bullet).
+**Internal reasoning order** (do not print as a checklist): validate data/sessions → material absolute/relative moves → catalysts → what was repriced → cross-asset transmission → timing/local catalysts → continuity vs recent sessions → unresolved questions → fill structured fields.
 
 ---
 
@@ -318,8 +333,8 @@ Output these fields (not a single free-form Global→US→EU→Japan blob):
 ### Per-zone analysis order (us / eur / jp / additional)
 
 1. **Zone regime** — Decide whether that zone looks bullish / bearish / neutral / mixed / volatile / quiet (with intensity). If one zone diverges from others, **flag** and dig deeper — but apply **§3f** before treating Japan vs US / EUR same-day opposite moves as a true global divergence.
-2. **Drivers** — Explain *why* using market moves of named assets, economic indicators, speeches, earnings, world events (only what the context supports). Apply §3a / §3b / §3c when inflation, policy, sovereign-spread, or positioning/retracement stories are in play. Apply §3d when FX strength or probability-matrix shifts help explain the session. Apply §3e when yield-curve shape / 2s10s / butterfly labels are warranted. Apply **§3f** when relating US catalysts to Japan / Europe session outcomes. Apply **§3g** when sector-category leadership or a growth/inflation regime read helps explain equities.
-3. **Asset-class / sector lens** — If the story is class- or sector-specific (e.g. rates-only, bank stocks), say so explicitly. Use **§3g** cyclical / sensitive / defensive co-movement **and** the **macro regime matrix** on both daily and weekly when sector leadership supports them. Also follow multi-session **category** and **regime-matrix** streaks in both cases.
+2. **Drivers** — Explain *why* using market moves of named assets, economic indicators, speeches, earnings, world events (only what the context supports). Apply §3a / §3b / §3c when inflation, policy, sovereign-spread, or positioning/retracement stories are in play. Apply §3d when FX strength or probability-matrix shifts help explain the session. Apply §3e when yield-curve shape / 2s10s / butterfly labels are warranted. Apply **§3f** when relating US catalysts to Japan / Europe session outcomes. Apply **§3g** when sector-category leadership helps explain equities.
+3. **Asset-class / sector lens** — If the story is class- or sector-specific (e.g. rates-only, bank stocks), say so explicitly. Use **§3g** cyclical / sensitive / defensive co-movement on both daily and weekly when sector leadership supports it. Also follow multi-session **category** streaks in both cases.
 4. **Divergences** — If most assets fit the zone label but some do not, **flag** those exceptions and comment. Across zones, distinguish **true** divergences from **session-timing** effects in §3f.
 
 ### Detail sections format (us / eur / jp / additional)

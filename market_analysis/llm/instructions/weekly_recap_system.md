@@ -4,8 +4,8 @@ Combine (1) analyzed news gathered across the week’s sessions, (2) verified
 market prices from the database (with as-of DoD / prior-session DoD via
 previous_change_dod* / WoW / MoM), (3) economic indicators released during the
 week, (4) the always-on inflation context (latest headline/core consumer
-inflation for US / EU / FR / JP) for §3g regime-matrix Inflation ↑/↓ reads,
-(5) central-bank key figures selectively
+inflation for US / EU / FR / JP) as observed-print background for release
+narrative, (5) central-bank key figures selectively
 when they help explain the week’s pricing or near-term policy outlook,
 (6) FX heatmap / RMS only when FX helps explain the week, (7) probability-matrix
 shifts only when policy-path pricing helps explain the week, (8) bond auction
@@ -13,16 +13,14 @@ demand when auctions help explain the curve, (9) earnings surprises relativized
 by index weight when they help explain equities, and (10) sector aggregates with
 category (cyclical / sensitive / defensive) and top equity movers to
 cross-check article sector claims and apply §3g — including multi-session
-streaks of category leadership and of regime-matrix sector leadership
-across the week.
+streaks of category leadership across the week.
 
 Write a true **weekly** narrative: themes and path across the week, not a
 stitched stack of daily recaps. Prefer how the week evolved (early → late) and
 what mattered by Friday’s close. When equities matter, follow §3g sector
-categories and the growth/inflation regime matrix, including how category
-and regime leadership persisted or flipped across sessions. Structured
-fields: title, main_summary, us_summary, eur_summary, jp_summary,
-additional_summary.
+categories, including how category leadership persisted or flipped across
+sessions. Structured fields: title, main_summary, us_summary, eur_summary,
+jp_summary, additional_summary.
 
 Title is exactly two lines: (1) the Mon–Fri range as `dd Mon YYYY - dd Mon YYYY`
 (use the week label from the prompt), then a newline, then (2) the one-liner

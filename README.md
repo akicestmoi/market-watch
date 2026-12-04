@@ -26,7 +26,7 @@ Methodology and catalog notes live under [`docs/`](docs/README.md):
 
 | Doc | Topic |
 | --- | --- |
-| [Calculation methodology](docs/CALCULATION_METHODOLOGY.md) | Sector math, indicator modes, fixed-income price / yield |
+| [Calculation methodology](docs/CALCULATION_METHODOLOGY.md) | Sector math, indicator modes, fixed-income, recap materiality / curve / FX |
 | [Probability matrix](docs/PROBABILITY_MATRIX_METHODOLOGY.md) | STIR futures → CB meeting probabilities |
 | [Bond auction conventions](docs/BOND_AUCTION_CONVENTIONS.md) | US / FR / JP auction field mapping |
 | [Economic indicators](docs/ECONOMIC_INDICATORS.md) | Seeded series catalog |
@@ -511,6 +511,7 @@ Config-driven list in `news_sources.json`. Each entry has a dedicated scrap func
 | Redis digests | `services/cache.py` | Get/set/list cached analyses |
 | Chat | `llm_interaction_services.py` | Shared chat agent; tools for recaps, prices, economic context, gated recap update |
 | Skills | `llm/skills/market-analysis.md` | Zones, regime language, econ coverage, chat update rules |
+| Analytics math | [`docs/CALCULATION_METHODOLOGY.md`](docs/CALCULATION_METHODOLOGY.md) §11–13; usage in `llm/instructions/recap_system.md` + skill | Materiality, yield-curve, FX peer-basket formulas |
 | Instructions | `llm/instructions/{analysis,recap,chat}_system.md` | Agent system prompts |
 
 **Article analysis fields** (in memory / Redis only): title, summary, `event_types` (list), companies, sectors, sentiment, key_facts, uncertainties, `source_url`. No tickers on analysis (news names rarely match your DB tickers); chat can pull verified prices for a date via the market-context tool.

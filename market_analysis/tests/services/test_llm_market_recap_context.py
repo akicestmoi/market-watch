@@ -1,6 +1,8 @@
 """Tests for FX heatmap and probability-matrix shift LLM context builders."""
 
 from datetime import UTC, date, datetime, timedelta
+from functools import partial
+from typing import NamedTuple
 from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
@@ -18,6 +20,7 @@ from central_banks_overview.models import (
 )
 from central_banks_overview.services.probability_inference.common import (
     CentralBankProbabilityMatrix,
+    ProbabilitiesByStep,
 )
 from data_visualization.services.config import FX_MATRIX_ORDER
 from data_visualization.services.market_recap.prices import FxMatrixEntry
@@ -60,13 +63,17 @@ from market_analysis.services.llm_market_recap.economic_context import (
     build_economic_context,
     build_inflation_context,
 )
-from market_analysis.services.llm_market_recap.market_context import (
+from market_analysis.services.llm_market_recap.fx_context import (
     FxHeatmapContext,
-    MarketContextEntry,
-    _compute_fx_currency_strength,
-    _FxCurrencyStrength,
-    build_market_context,
+    _get_previous_fx_trading_date,
     get_fx_heatmap_context,
+)
+from market_analysis.services.llm_market_recap.market_context import (
+    MarketContextEntry,
+    build_market_context,
+)
+from market_analysis.services.llm_market_recap.market_technical import (
+    HistoricalMateriality,
 )
 from market_analysis.services.llm_market_recap.market_technical_context import (
     MarketTechnicalContextEntry,
@@ -93,99 +100,99 @@ from market_overview.models.market_prices import (
     AssetTypeChoices,
     MarketPriceModel,
     PriceSourceChoices,
+    SpecialComment,
 )
 from market_overview.models.sector_analysis import IndexSubsectorDailyMoveModel
+
+
+def _get_sample_fx_matrix() -> list[FxMatrixEntry]:
+    """Return a two-currency FX matrix for heatmap context tests."""
+    return [
+        FxMatrixEntry(
+            currency="EUR",
+            EUR=0.0,
+            USD=-0.5,
+            GBP=0.0,
+            JPY=0.0,
+            CHF=0.0,
+            AUD=0.0,
+            CNY=0.0,
+        ),
+        FxMatrixEntry(
+            currency="USD",
+            EUR=0.5,
+            USD=0.0,
+            GBP=0.5,
+            JPY=0.5,
+            CHF=0.5,
+            AUD=0.5,
+            CNY=0.5,
+        ),
+    ]
+
+
+def _create_fx_spot_asset(
+    *,
+    short_name: str,
+    full_name: str,
+    asset_id: int,
+    ticker: str,
+) -> AssetModel:
+    """Create one FX spot asset for previous-session tests."""
+    return AssetModel.objects.create(
+        short_name=short_name,
+        full_name=full_name,
+        asset_id=asset_id,
+        asset_class=AssetClassChoices.FX,
+        asset_type=AssetTypeChoices.FX_SPOT_RATE,
+        ticker=ticker,
+        source=PriceSourceChoices.YAHOO,
+    )
 
 
 class TestFxHeatmapContext(TestCase):
     """Tests for FX heatmap LLM context."""
 
-    def test_compute_fx_currency_strength_rms_off_diagonal(self) -> None:
-        """
-        GIVEN an FX matrix entry with known pairwise DoD % changes
-        WHEN computing currency strength
-        THEN the RMS excludes the diagonal and matches sqrt(mean of squares)
-        """
-        matrix: list[FxMatrixEntry] = [
-            FxMatrixEntry(
-                currency="USD",
-                EUR=1.0,
-                USD=0.0,
-                GBP=2.0,
-                JPY=3.0,
-                CHF=4.0,
-                AUD=5.0,
-                CNY=6.0,
-            )
-        ]
-        # sqrt((1+4+9+16+25+36)/6) = sqrt(91/6)
-        expected_rms: float = round((91 / 6) ** 0.5, 4)
-        result: list[_FxCurrencyStrength] = _compute_fx_currency_strength(matrix=matrix)
-        assert result == [
-            _FxCurrencyStrength(
-                currency="USD",
-                rms_change_pct=expected_rms,
-            )
-        ]
-
-    def test_compute_fx_currency_strength_rms_ignores_sign_cancellation(self) -> None:
-        """
-        GIVEN equal-magnitude opposing pairwise moves
-        WHEN computing currency strength
-        THEN the RMS stays large instead of averaging to zero
-        """
-        matrix: list[FxMatrixEntry] = [
-            FxMatrixEntry(
-                currency="USD",
-                EUR=3.0,
-                USD=0.0,
-                GBP=-3.0,
-                JPY=3.0,
-                CHF=-3.0,
-                AUD=3.0,
-                CNY=-3.0,
-            )
-        ]
-        result: list[_FxCurrencyStrength] = _compute_fx_currency_strength(matrix=matrix)
-        assert result == [
-            _FxCurrencyStrength(
-                currency="USD",
-                rms_change_pct=3.0,
-            )
-        ]
-
     @patch(
-        target="market_analysis.services.llm_market_recap.market_context.get_fx_prices_matrix"
+        target=(
+            "market_analysis.services.llm_market_recap.fx_context."
+            "_get_previous_fx_trading_date"
+        )
     )
-    def test_get_fx_heatmap_context(self, mock_get_fx_prices_matrix: MagicMock) -> None:
+    @patch(
+        target=(
+            "market_analysis.services.llm_market_recap.fx_context."
+            "attach_fx_analytics_historical_materiality"
+        )
+    )
+    @patch(
+        target=(
+            "market_analysis.services.llm_market_recap.fx_context."
+            "list_fx_currency_metrics"
+        )
+    )
+    @patch(
+        target="market_analysis.services.llm_market_recap.fx_context.get_fx_prices_matrix"
+    )
+    def test_get_fx_heatmap_context(
+        self,
+        mock_get_fx_prices_matrix: MagicMock,
+        mock_list_fx_currency_metrics: MagicMock,
+        mock_attach_fx_analytics_historical_materiality: MagicMock,
+        mock_get_previous_fx_trading_date: MagicMock,
+    ) -> None:
         """
         GIVEN FX matrix entries for a reporting date
         WHEN building FX heatmap context
-        THEN matrix, previous business day, and currency strength are returned
+        THEN matrix, previous business day, and currency analytics are returned
         """
-        matrix: list[FxMatrixEntry] = [
-            FxMatrixEntry(
-                currency="EUR",
-                EUR=0.0,
-                USD=-0.5,
-                GBP=0.0,
-                JPY=0.0,
-                CHF=0.0,
-                AUD=0.0,
-                CNY=0.0,
-            ),
-            FxMatrixEntry(
-                currency="USD",
-                EUR=0.5,
-                USD=0.0,
-                GBP=0.5,
-                JPY=0.5,
-                CHF=0.5,
-                AUD=0.5,
-                CNY=0.5,
-            ),
-        ]
+        matrix: list[FxMatrixEntry] = _get_sample_fx_matrix()
         mock_get_fx_prices_matrix.return_value = matrix
+        mock_list_fx_currency_metrics.return_value = []
+        mock_attach_fx_analytics_historical_materiality.return_value = []
+        mock_get_previous_fx_trading_date.return_value = date(
+            year=2025, month=12, day=15
+        )
         as_of: date = date(year=2025, month=12, day=16)
         result: FxHeatmapContext = get_fx_heatmap_context(as_of=as_of)
         assert result == FxHeatmapContext(
@@ -193,21 +200,130 @@ class TestFxHeatmapContext(TestCase):
             previous_date="2025-12-15",
             currencies=list(FX_MATRIX_ORDER),
             matrix=matrix,
-            currency_strength=[
-                _FxCurrencyStrength(
-                    currency="EUR",
-                    rms_change_pct=round((0.25 / 6) ** 0.5, 4),
-                ),
-                _FxCurrencyStrength(
-                    currency="USD",
-                    rms_change_pct=0.5,
-                ),
-            ],
+            currency_analytics=[],
         )
         mock_get_fx_prices_matrix.assert_called_once_with(
             price_date=date(year=2025, month=12, day=16),
             previous_price_date=date(year=2025, month=12, day=15),
         )
+        mock_list_fx_currency_metrics.assert_called_once_with(
+            as_of=date(year=2025, month=12, day=16),
+            previous_date=date(year=2025, month=12, day=15),
+        )
+        mock_attach_fx_analytics_historical_materiality.assert_called_once_with(
+            as_of=date(year=2025, month=12, day=16),
+            analytics_entries=[],
+        )
+
+    def test_get_previous_fx_trading_date_skips_holiday_rows(self) -> None:
+        """
+        GIVEN FX prices for the as-of session, a bank-holiday placeholder, and an earlier real session
+        WHEN getting the previous FX trading date
+        THEN the latest non-holiday stored session before as-of is returned
+        """
+        as_of: date = date(year=2026, month=1, day=6)
+        eurusd_asset: AssetModel = _create_fx_spot_asset(
+            short_name="EURUSD=X",
+            full_name="EUR/USD",
+            asset_id=9301,
+            ticker="EURUSD=X",
+        )
+        usdjpy_asset: AssetModel = _create_fx_spot_asset(
+            short_name="JPY=X",
+            full_name="USD/JPY",
+            asset_id=9302,
+            ticker="JPY=X",
+        )
+        MarketPriceModel.objects.create(
+            asset=eurusd_asset,
+            date=date(year=2026, month=1, day=2),
+            price=1.09,
+        )
+        MarketPriceModel.objects.create(
+            asset=usdjpy_asset,
+            date=date(year=2026, month=1, day=2),
+            price=157.0,
+        )
+        MarketPriceModel.objects.create(
+            asset=eurusd_asset,
+            date=date(year=2026, month=1, day=5),
+            price=1.09,
+            comment=SpecialComment.BANK_HOLIDAY,
+        )
+        MarketPriceModel.objects.create(
+            asset=usdjpy_asset,
+            date=date(year=2026, month=1, day=5),
+            price=157.0,
+            comment=SpecialComment.BANK_HOLIDAY,
+        )
+        MarketPriceModel.objects.create(
+            asset=eurusd_asset,
+            date=as_of,
+            price=1.1,
+        )
+        MarketPriceModel.objects.create(
+            asset=usdjpy_asset,
+            date=as_of,
+            price=158.0,
+        )
+
+        assert _get_previous_fx_trading_date(as_of=as_of) == date(
+            year=2026, month=1, day=2
+        )
+
+
+class _FrbShiftMatrices(NamedTuple):
+    """Current, previous, and day-over-day change matrices for the FRB shift stub."""
+
+    current: CentralBankProbabilityMatrix
+    previous: CentralBankProbabilityMatrix
+    changes: CentralBankProbabilityMatrix
+
+
+def _get_frb_shift_matrices() -> _FrbShiftMatrices:
+    """Build the FRB matrices used by the probability-shift context test."""
+    meeting_dates: list[date] = [date(year=2026, month=1, day=28)]
+    return _FrbShiftMatrices(
+        current=CentralBankProbabilityMatrix(
+            central_bank=CentralBankChoices.FRB,
+            meeting_dates=meeting_dates,
+            probability_matrix=[
+                ProbabilitiesByStep(expected_rate_step=0, probabilities=[0.6]),
+                ProbabilitiesByStep(expected_rate_step=-25, probabilities=[0.4]),
+            ],
+        ),
+        previous=CentralBankProbabilityMatrix(
+            central_bank=CentralBankChoices.FRB,
+            meeting_dates=meeting_dates,
+            probability_matrix=[
+                ProbabilitiesByStep(expected_rate_step=0, probabilities=[0.5]),
+                ProbabilitiesByStep(expected_rate_step=-25, probabilities=[0.5]),
+            ],
+        ),
+        changes=CentralBankProbabilityMatrix(
+            central_bank=CentralBankChoices.FRB,
+            meeting_dates=meeting_dates,
+            probability_matrix=[
+                ProbabilitiesByStep(expected_rate_step=0, probabilities=[0.1]),
+                ProbabilitiesByStep(expected_rate_step=-25, probabilities=[-0.1]),
+            ],
+        ),
+    )
+
+
+def _get_frb_probability_matrix(
+    central_bank: CentralBankChoices,
+    reference_date: date,
+    *,
+    current_matrix: CentralBankProbabilityMatrix,
+    previous_matrix: CentralBankProbabilityMatrix,
+) -> CentralBankProbabilityMatrix | None:
+    """Return the current or previous FRB matrix for the shift-context stub."""
+    if central_bank != CentralBankChoices.FRB:
+        return None
+    if reference_date == date(year=2025, month=12, day=16):
+        return current_matrix
+    return previous_matrix
 
 
 class TestProbabilityMatrixShiftContext(TestCase):
@@ -233,44 +349,13 @@ class TestProbabilityMatrixShiftContext(TestCase):
         WHEN building probability-matrix shift context
         THEN current probabilities and DoD shifts are included per bank
         """
-        current: CentralBankProbabilityMatrix = {
-            "central_bank": CentralBankChoices.FRB,
-            "meeting_dates": [date(year=2026, month=1, day=28)],
-            "probability_matrix": [
-                {"expected_rate_step": 0, "probabilities": [0.6]},
-                {"expected_rate_step": -25, "probabilities": [0.4]},
-            ],
-        }
-        previous: CentralBankProbabilityMatrix = {
-            "central_bank": CentralBankChoices.FRB,
-            "meeting_dates": [date(year=2026, month=1, day=28)],
-            "probability_matrix": [
-                {"expected_rate_step": 0, "probabilities": [0.5]},
-                {"expected_rate_step": -25, "probabilities": [0.5]},
-            ],
-        }
-        changes: CentralBankProbabilityMatrix = {
-            "central_bank": CentralBankChoices.FRB,
-            "meeting_dates": [date(year=2026, month=1, day=28)],
-            "probability_matrix": [
-                {"expected_rate_step": 0, "probabilities": [0.1]},
-                {"expected_rate_step": -25, "probabilities": [-0.1]},
-            ],
-        }
-
-        def _matrix_side_effect(
-            central_bank: CentralBankChoices,
-            reference_date: date,
-            meeting_dates_override: list[date] | None = None,
-        ):
-            if central_bank != CentralBankChoices.FRB:
-                return None
-            if reference_date == date(year=2025, month=12, day=16):
-                return current
-            return previous
-
-        mock_get_matrix.side_effect = _matrix_side_effect
-        mock_get_changes.return_value = changes
+        matrices: _FrbShiftMatrices = _get_frb_shift_matrices()
+        mock_get_matrix.side_effect = partial(
+            _get_frb_probability_matrix,
+            current_matrix=matrices.current,
+            previous_matrix=matrices.previous,
+        )
+        mock_get_changes.return_value = matrices.changes
 
         result: list[ProbabilityMatrixShiftContextEntry] = (
             build_probability_matrix_shift_context(
@@ -1306,6 +1391,28 @@ class TestEarningsContext(TestCase):
         ]
 
 
+def _create_spx_information_technology_move(
+    *,
+    as_of: date,
+    subsector: str,
+    weight: float,
+    daily_return: float,
+    contribution: float,
+    top_equity: SectorTopEquityEntry,
+) -> None:
+    """Store one SPX Information Technology subsector move and its top equity."""
+    IndexSubsectorDailyMoveModel.objects.create(
+        date=as_of,
+        equity_index=EquityIndexChoices.SPX.value,
+        sector="Information Technology",
+        subsector=subsector,
+        weight=weight,
+        daily_return=daily_return,
+        contribution=contribution,
+        top_movers=[top_equity],
+    )
+
+
 class TestSectorContext(TestCase):
     """Tests for sector LLM context with top equities."""
 
@@ -1316,41 +1423,35 @@ class TestSectorContext(TestCase):
         THEN the sector aggregates and keeps the top equity by contribution
         """
         as_of: date = date(year=2026, month=3, day=10)
-        IndexSubsectorDailyMoveModel.objects.create(
-            date=as_of,
-            equity_index=EquityIndexChoices.SPX.value,
-            sector="Information Technology",
+        nvidia: SectorTopEquityEntry = SectorTopEquityEntry(
+            company="Nvidia",
+            ticker="NVDA",
+            weight=5.0,
+            daily_return=3.0,
+            contribution=0.15,
+        )
+        microsoft: SectorTopEquityEntry = SectorTopEquityEntry(
+            company="Microsoft",
+            ticker="MSFT",
+            weight=4.0,
+            daily_return=-1.0,
+            contribution=-0.04,
+        )
+        _create_spx_information_technology_move(
+            as_of=as_of,
             subsector="Semiconductors",
             weight=8.0,
             daily_return=2.0,
             contribution=0.16,
-            top_movers=[
-                {
-                    "company": "Nvidia",
-                    "ticker": "NVDA",
-                    "weight": 5.0,
-                    "daily_return": 3.0,
-                    "contribution": 0.15,
-                }
-            ],
+            top_equity=nvidia,
         )
-        IndexSubsectorDailyMoveModel.objects.create(
-            date=as_of,
-            equity_index=EquityIndexChoices.SPX.value,
-            sector="Information Technology",
+        _create_spx_information_technology_move(
+            as_of=as_of,
             subsector="Software",
             weight=4.0,
             daily_return=-1.0,
             contribution=-0.04,
-            top_movers=[
-                {
-                    "company": "Microsoft",
-                    "ticker": "MSFT",
-                    "weight": 4.0,
-                    "daily_return": -1.0,
-                    "contribution": -0.04,
-                }
-            ],
+            top_equity=microsoft,
         )
 
         result: list[SectorContextEntry] = build_sector_context(as_of=as_of)
@@ -1363,22 +1464,8 @@ class TestSectorContext(TestCase):
                 weight=12.0,
                 daily_return=1.0,
                 contribution=0.12,
-                top_equities=[
-                    SectorTopEquityEntry(
-                        company="Nvidia",
-                        ticker="NVDA",
-                        weight=5.0,
-                        daily_return=3.0,
-                        contribution=0.15,
-                    ),
-                    SectorTopEquityEntry(
-                        company="Microsoft",
-                        ticker="MSFT",
-                        weight=4.0,
-                        daily_return=-1.0,
-                        contribution=-0.04,
-                    ),
-                ],
+                top_equities=[nvidia, microsoft],
+                materiality=None,
             )
         ]
 
@@ -1413,6 +1500,7 @@ class TestSectorContext(TestCase):
                 daily_return=1.0,
                 contribution=0.05,
                 top_equities=[],
+                materiality=None,
             )
         ]
 
@@ -1597,6 +1685,37 @@ class TestMarketTechnicalContext(TestCase):
 class TestMarketContext(TestCase):
     """Tests for verified market-price LLM context including prior-session DoD."""
 
+    def _get_one_observation_materiality(
+        self, *, change_unit: str
+    ) -> HistoricalMateriality:
+        """Return materiality when only one prior change exists and the absolute threshold is met."""
+        return HistoricalMateriality(
+            change_unit=change_unit,
+            historical_mean_15d=None,
+            historical_std_15d=None,
+            z_score_15d=None,
+            z_score_band_15d=None,
+            abs_change_percentile_15d=None,
+            percentile_band_15d=None,
+            historical_mean_60d=None,
+            historical_std_60d=None,
+            z_score_60d=None,
+            z_score_band_60d=None,
+            abs_change_percentile_60d=None,
+            percentile_band_60d=None,
+            historical_mean_252d=None,
+            historical_std_252d=None,
+            z_score_252d=None,
+            z_score_band_252d=None,
+            abs_change_percentile_252d=None,
+            percentile_band_252d=None,
+            historical_observation_count_15d=1,
+            historical_observation_count_60d=1,
+            historical_observation_count_252d=1,
+            is_material=True,
+            materiality_reasons=["absolute_threshold"],
+        )
+
     def test_build_market_context_includes_prior_session_dod(self) -> None:
         """
         GIVEN an equity with three consecutive session closes
@@ -1648,6 +1767,7 @@ class TestMarketContext(TestCase):
                 change_mom_pct=None,
                 change_mom_bps=None,
                 change_mom_pts=None,
+                materiality=self._get_one_observation_materiality(change_unit="%"),
             )
         ]
 
@@ -1703,6 +1823,8 @@ class TestMarketContext(TestCase):
                 change_mom_pct=None,
                 change_mom_bps=None,
                 change_mom_pts=None,
+                # Absolute threshold (>1.25%) is not met; history too short for stats.
+                materiality=None,
             )
         ]
 
@@ -1756,5 +1878,6 @@ class TestMarketContext(TestCase):
                 change_mom_pct=None,
                 change_mom_bps=None,
                 change_mom_pts=None,
+                materiality=self._get_one_observation_materiality(change_unit="bps"),
             )
         ]

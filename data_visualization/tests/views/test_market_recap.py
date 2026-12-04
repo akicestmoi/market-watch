@@ -8,6 +8,7 @@ from freezegun import freeze_time
 
 from core.testing import DjangoTemplateTestResponse
 from data_visualization.services.config import FX_MATRIX_ORDER
+from data_visualization.services.market_recap.fx_metrics import FxCurrencyMetrics
 from data_visualization.services.market_recap.prices import (
     DisplayData,
     FxMatrixEntry,
@@ -27,6 +28,39 @@ def _require_context_str(context_value: object | None) -> str:
     """Return a template context value that must be a JSON string."""
     assert isinstance(context_value, str)
     return context_value
+
+
+def _expected_empty_fx_matrix() -> list[FxMatrixEntry]:
+    """FX heatmap rows with zero pairwise moves (no FX spots in the fixture)."""
+    return [
+        FxMatrixEntry(
+            currency=currency,
+            EUR=0.0,
+            USD=0.0,
+            GBP=0.0,
+            JPY=0.0,
+            CHF=0.0,
+            AUD=0.0,
+            CNY=0.0,
+        )
+        for currency in FX_MATRIX_ORDER
+    ]
+
+
+def _expected_incomplete_fx_currency_metrics() -> list[FxCurrencyMetrics]:
+    """FX metrics rows when the bilateral basket is incomplete."""
+    return [
+        FxCurrencyMetrics(
+            currency=currency,
+            peer_count=len(FX_MATRIX_ORDER) - 1,
+            signed_strength=None,
+            rms_log=None,
+            dispersion=None,
+            directional_coherence=None,
+            matrix_complete=False,
+        )
+        for currency in FX_MATRIX_ORDER
+    ]
 
 
 @freeze_time(time_to_freeze="2025-12-16")
@@ -86,6 +120,7 @@ class TestMarketRecapView(TestCase):
                 "default_reference_date",
                 "default_previous_date",
                 "fx_matrix",
+                "fx_currency_metrics",
             )
         } == {
             "day_events_by_location": [],
@@ -123,19 +158,8 @@ class TestMarketRecapView(TestCase):
             "previous_date": self.previous_date.isoformat(),
             "default_reference_date": self.reference_date.isoformat(),
             "default_previous_date": self.previous_date.isoformat(),
-            "fx_matrix": [
-                FxMatrixEntry(
-                    currency=currency,
-                    EUR=0.0,
-                    USD=0.0,
-                    GBP=0.0,
-                    JPY=0.0,
-                    CHF=0.0,
-                    AUD=0.0,
-                    CNY=0.0,
-                )
-                for currency in FX_MATRIX_ORDER
-            ],
+            "fx_matrix": _expected_empty_fx_matrix(),
+            "fx_currency_metrics": _expected_incomplete_fx_currency_metrics(),
         }
 
     def test_market_recap_view_default_dates(self) -> None:
@@ -193,19 +217,11 @@ class TestMarketRecapView(TestCase):
             response.context.get("default_previous_date")
             == default_previous_date.isoformat()
         )
-        assert response.context.get("fx_matrix") == [
-            FxMatrixEntry(
-                currency=currency,
-                EUR=0.0,
-                USD=0.0,
-                GBP=0.0,
-                JPY=0.0,
-                CHF=0.0,
-                AUD=0.0,
-                CNY=0.0,
-            )
-            for currency in FX_MATRIX_ORDER
-        ]
+        assert response.context.get("fx_matrix") == _expected_empty_fx_matrix()
+        assert (
+            response.context.get("fx_currency_metrics")
+            == _expected_incomplete_fx_currency_metrics()
+        )
 
     def test_market_recap_view_future_reference_date(self) -> None:
         """
@@ -265,19 +281,11 @@ class TestMarketRecapView(TestCase):
             response.context.get("default_previous_date")
             == default_previous_date.isoformat()
         )
-        assert response.context.get("fx_matrix") == [
-            FxMatrixEntry(
-                currency=currency,
-                EUR=0.0,
-                USD=0.0,
-                GBP=0.0,
-                JPY=0.0,
-                CHF=0.0,
-                AUD=0.0,
-                CNY=0.0,
-            )
-            for currency in FX_MATRIX_ORDER
-        ]
+        assert response.context.get("fx_matrix") == _expected_empty_fx_matrix()
+        assert (
+            response.context.get("fx_currency_metrics")
+            == _expected_incomplete_fx_currency_metrics()
+        )
 
     def test_market_recap_view_reference_date_before_previous(self) -> None:
         """
@@ -336,19 +344,11 @@ class TestMarketRecapView(TestCase):
             response.context.get("default_previous_date")
             == default_previous_date.isoformat()
         )
-        assert response.context.get("fx_matrix") == [
-            FxMatrixEntry(
-                currency=currency,
-                EUR=0.0,
-                USD=0.0,
-                GBP=0.0,
-                JPY=0.0,
-                CHF=0.0,
-                AUD=0.0,
-                CNY=0.0,
-            )
-            for currency in FX_MATRIX_ORDER
-        ]
+        assert response.context.get("fx_matrix") == _expected_empty_fx_matrix()
+        assert (
+            response.context.get("fx_currency_metrics")
+            == _expected_incomplete_fx_currency_metrics()
+        )
         assert json.loads(
             s=_require_context_str(context_value=response.context.get("error_messages"))
         ) == {
@@ -413,19 +413,11 @@ class TestMarketRecapView(TestCase):
             response.context.get("default_previous_date")
             == self.previous_date.isoformat()
         )
-        assert response.context.get("fx_matrix") == [
-            FxMatrixEntry(
-                currency=currency,
-                EUR=0.0,
-                USD=0.0,
-                GBP=0.0,
-                JPY=0.0,
-                CHF=0.0,
-                AUD=0.0,
-                CNY=0.0,
-            )
-            for currency in FX_MATRIX_ORDER
-        ]
+        assert response.context.get("fx_matrix") == _expected_empty_fx_matrix()
+        assert (
+            response.context.get("fx_currency_metrics")
+            == _expected_incomplete_fx_currency_metrics()
+        )
         assert json.loads(
             s=_require_context_str(context_value=response.context.get("error_messages"))
         ) == {
@@ -490,19 +482,11 @@ class TestMarketRecapView(TestCase):
             response.context.get("default_previous_date")
             == self.previous_date.isoformat()
         )
-        assert response.context.get("fx_matrix") == [
-            FxMatrixEntry(
-                currency=currency,
-                EUR=0.0,
-                USD=0.0,
-                GBP=0.0,
-                JPY=0.0,
-                CHF=0.0,
-                AUD=0.0,
-                CNY=0.0,
-            )
-            for currency in FX_MATRIX_ORDER
-        ]
+        assert response.context.get("fx_matrix") == _expected_empty_fx_matrix()
+        assert (
+            response.context.get("fx_currency_metrics")
+            == _expected_incomplete_fx_currency_metrics()
+        )
         assert json.loads(
             s=_require_context_str(context_value=response.context.get("error_messages"))
         ) == {
@@ -590,19 +574,11 @@ class TestMarketRecapView(TestCase):
             response.context.get("default_previous_date")
             == self.previous_date.isoformat()
         )
-        assert response.context.get("fx_matrix") == [
-            FxMatrixEntry(
-                currency=currency,
-                EUR=0.0,
-                USD=0.0,
-                GBP=0.0,
-                JPY=0.0,
-                CHF=0.0,
-                AUD=0.0,
-                CNY=0.0,
-            )
-            for currency in FX_MATRIX_ORDER
-        ]
+        assert response.context.get("fx_matrix") == _expected_empty_fx_matrix()
+        assert (
+            response.context.get("fx_currency_metrics")
+            == _expected_incomplete_fx_currency_metrics()
+        )
 
     def test_market_recap_view_some_assets_no_previous_data(self) -> None:
         """
@@ -683,16 +659,8 @@ class TestMarketRecapView(TestCase):
             response.context.get("default_previous_date")
             == self.previous_date.isoformat()
         )
-        assert response.context.get("fx_matrix") == [
-            FxMatrixEntry(
-                currency=currency,
-                EUR=0.0,
-                USD=0.0,
-                GBP=0.0,
-                JPY=0.0,
-                CHF=0.0,
-                AUD=0.0,
-                CNY=0.0,
-            )
-            for currency in FX_MATRIX_ORDER
-        ]
+        assert response.context.get("fx_matrix") == _expected_empty_fx_matrix()
+        assert (
+            response.context.get("fx_currency_metrics")
+            == _expected_incomplete_fx_currency_metrics()
+        )

@@ -19,6 +19,10 @@ from data_visualization.services.market_recap.common import DayEventsLocationGro
 from data_visualization.services.market_recap.day_events_recap import (
     get_day_events_grouped_by_location,
 )
+from data_visualization.services.market_recap.fx_metrics import (
+    FxCurrencyMetrics,
+    list_fx_currency_metrics,
+)
 from data_visualization.services.market_recap.prices import (
     DisplayData,
     FxMatrixEntry,
@@ -71,6 +75,7 @@ class _MarketRecapPageContext(TypedDict):
     right_asset_classes: list[str]
     fx_matrix: list[FxMatrixEntry]
     fx_matrix_order: list[str]
+    fx_currency_metrics: list[FxCurrencyMetrics]
     day_events_by_location: list[DayEventsLocationGroup]
     week_label: str
     week_friday: str
@@ -171,6 +176,10 @@ def _build_market_recap_page_context(
             previous_price_date=recap_dates.previous_date,
         ),
         fx_matrix_order=FX_MATRIX_ORDER,
+        fx_currency_metrics=list_fx_currency_metrics(
+            as_of=recap_dates.reference_date,
+            previous_date=recap_dates.previous_date,
+        ),
         day_events_by_location=get_day_events_grouped_by_location(
             event_date=recap_dates.reference_date
         ),

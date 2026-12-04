@@ -44,11 +44,13 @@ from market_analysis.services.llm_market_recap.economic_context import (
     build_economic_context,
     build_inflation_context,
 )
-from market_analysis.services.llm_market_recap.market_context import (
+from market_analysis.services.llm_market_recap.fx_context import (
     FxHeatmapContext,
+    get_fx_heatmap_context,
+)
+from market_analysis.services.llm_market_recap.market_context import (
     MarketContextEntry,
     build_market_context,
-    get_fx_heatmap_context,
 )
 from market_analysis.services.llm_market_recap.market_technical_context import (
     MarketTechnicalContextEntry,
@@ -57,6 +59,10 @@ from market_analysis.services.llm_market_recap.market_technical_context import (
 from market_analysis.services.llm_market_recap.sector_context import (
     SectorContextEntry,
     build_sector_context,
+)
+from market_analysis.services.llm_market_recap.yield_curve_context import (
+    YieldCurveContextEntry,
+    build_yield_curve_context,
 )
 from market_overview.services.holidays import are_us_fr_jp_all_on_holiday
 
@@ -98,6 +104,7 @@ class _WeeklySessionDayContext(TypedDict):
     auction_context: list[AuctionContextEntry]
     earnings_context: list[EarningsContextEntry]
     sector_context: list[SectorContextEntry]
+    yield_curve_context: list[YieldCurveContextEntry]
 
 
 class _WeeklyRecapLlmContext(TypedDict):
@@ -199,6 +206,7 @@ def _gather_weekly_session_day_context(
         auction_context=build_auction_context(as_of=session_date),
         earnings_context=build_earnings_context(as_of=session_date),
         sector_context=build_sector_context(as_of=session_date),
+        yield_curve_context=build_yield_curve_context(as_of=session_date),
     )
 
 
@@ -273,9 +281,8 @@ def _format_weekly_recap_prompt(
         "(authoritative — use when it helps explain the week):\n"
         f"{json.dumps(obj=friday_policy_context, ensure_ascii=False)}\n\n"
         "Inflation context (authoritative — latest headline/core consumer "
-        "inflation for US / EU / FR / JP in each series' default_mode, usually "
-        "YoY; always present for skill §3g growth/inflation regime-matrix "
-        "reads across the week):\n"
+        "inflation for US / EU / FR / JP; observed-print background for "
+        "release narrative):\n"
         f"{json.dumps(obj=llm_context['inflation_context'], ensure_ascii=False)}\n\n"
         "In-memory / cached analyzed news across the week:\n"
         # Cap prompt size; keep the newest analyses first when the cache is large.

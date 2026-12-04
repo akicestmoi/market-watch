@@ -7,7 +7,7 @@ import os
 
 from django.conf import settings
 
-PROMPT_VERSION: str = "market_analysis.v1"
+PROMPT_VERSION: str = "market_analysis.v2"
 
 MAX_ARTICLE_CHARS: int = 12_000
 MAX_CHAT_HISTORY_MESSAGES: int = 20

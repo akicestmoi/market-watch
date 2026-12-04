@@ -20,53 +20,134 @@ function getCellClass(value) {
   return "";
 }
 
-function renderFxMatrix() {
-  if (!window.fxMatrix || !window.fxMatrixOrder) {
-    return;
+function getFxMetricsCellClass(value) {
+  if (value > -0.15 && value < 0.15) {
+    return "";
+  } else if (value >= 0.75) {
+    return "table-change-positive";
+  } else if (value >= 0.15) {
+    return "table-change-slightly-positive";
+  } else if (value <= -0.75) {
+    return "table-change-negative";
+  } else if (value <= -0.15) {
+    return "table-change-slightly-negative";
   }
+  return "";
+}
 
-  const container = document.getElementById("fxMatrixContainer");
-  const header = document.getElementById("fxMatrixHeader");
-  const body = document.getElementById("fxMatrixBody");
+function getFxCurrencyMetrics() {
+  const metricsElement = document.getElementById("fx-currency-metrics-data");
+  if (!metricsElement) {
+    return null;
+  }
+  try {
+    return JSON.parse(metricsElement.textContent);
+  } catch (error) {
+    return null;
+  }
+}
 
-  if (!container || !header || !body) {
-    return;
+function formatFxMetricValue(value) {
+  if (value === null || value === undefined || Number.isNaN(Number(value))) {
+    return "—";
+  }
+  return Number(value).toFixed(2);
+}
+
+function renderFxCurrencyMetrics() {
+  const metrics = getFxCurrencyMetrics();
+  const header = document.getElementById("fxMetricsHeader");
+  const body = document.getElementById("fxMetricsBody");
+  if (!metrics || !Array.isArray(metrics) || !header || !body) {
+    return false;
   }
 
   const headerRow = document.createElement("tr");
-  const emptyHeader = document.createElement("th");
-  headerRow.appendChild(emptyHeader);
-
-  window.fxMatrixOrder.forEach(currency => {
+  ["", "Strength", "RMS", "Dispersion", "Coherence"].forEach(label => {
     const th = document.createElement("th");
-    th.textContent = currency;
+    th.textContent = label;
     headerRow.appendChild(th);
   });
   header.appendChild(headerRow);
 
-  const matrixMap = {};
-  window.fxMatrix.forEach(row => {
-    matrixMap[row.currency] = row;
-  });
-
-  window.fxMatrixOrder.forEach(baseCurrency => {
+  metrics.forEach(metricRow => {
     const row = document.createElement("tr");
     const currencyHeader = document.createElement("th");
-    currencyHeader.textContent = baseCurrency;
+    currencyHeader.textContent = metricRow.currency;
     row.appendChild(currencyHeader);
 
-    window.fxMatrixOrder.forEach(quoteCurrency => {
+    const metricsColumns = [
+      { key: "signed_strength" },
+      { key: "rms_log" },
+      { key: "dispersion" },
+      { key: "directional_coherence" },
+    ];
+    metricsColumns.forEach(column => {
       const cell = document.createElement("td");
-      const value = baseCurrency === quoteCurrency ? 0 : (matrixMap[baseCurrency]?.[quoteCurrency] || 0);
-      cell.textContent = value.toFixed(2);
-      cell.className = getCellClass(value);
+      const value = metricRow[column.key];
+      cell.textContent = formatFxMetricValue(value);
+      if (value !== null && value !== undefined && !Number.isNaN(Number(value))) {
+        cell.className = getFxMetricsCellClass(Number(value));
+      }
       row.appendChild(cell);
     });
-
     body.appendChild(row);
   });
+  return true;
+}
 
-  container.style.display = "block";
+function renderFxMatrix() {
+  const container = document.getElementById("fxMatrixContainer");
+  const header = document.getElementById("fxMatrixHeader");
+  const body = document.getElementById("fxMatrixBody");
+  if (!container) {
+    return;
+  }
+
+  let renderedHeatmap = false;
+  if (window.fxMatrix && window.fxMatrixOrder && header && body) {
+    const headerRow = document.createElement("tr");
+    const emptyHeader = document.createElement("th");
+    headerRow.appendChild(emptyHeader);
+
+    window.fxMatrixOrder.forEach(currency => {
+      const th = document.createElement("th");
+      th.textContent = currency;
+      headerRow.appendChild(th);
+    });
+    header.appendChild(headerRow);
+
+    const matrixMap = {};
+    window.fxMatrix.forEach(row => {
+      matrixMap[row.currency] = row;
+    });
+
+    window.fxMatrixOrder.forEach(baseCurrency => {
+      const row = document.createElement("tr");
+      const currencyHeader = document.createElement("th");
+      currencyHeader.textContent = baseCurrency;
+      row.appendChild(currencyHeader);
+
+      window.fxMatrixOrder.forEach(quoteCurrency => {
+        const cell = document.createElement("td");
+        const value =
+          baseCurrency === quoteCurrency
+            ? 0
+            : matrixMap[baseCurrency]?.[quoteCurrency] || 0;
+        cell.textContent = value.toFixed(2);
+        cell.className = getCellClass(value);
+        row.appendChild(cell);
+      });
+
+      body.appendChild(row);
+    });
+    renderedHeatmap = true;
+  }
+
+  const renderedMetrics = renderFxCurrencyMetrics();
+  if (renderedHeatmap || renderedMetrics) {
+    container.style.display = "block";
+  }
 }
 
 function escapeHtml(text) {

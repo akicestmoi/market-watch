@@ -2,7 +2,7 @@
 
 import logging
 from contextvars import ContextVar, Token
-from datetime import date, timedelta
+from datetime import date
 from typing import Literal, TypedDict
 
 from django.conf import settings
@@ -29,11 +29,16 @@ from market_analysis.services.llm_market_recap.economic_context import (
     EconomicContextEntry,
     build_economic_context,
 )
-from market_analysis.services.llm_market_recap.market_context import (
+from market_analysis.services.llm_market_recap.fx_context import (
     FxHeatmapContext,
+    get_fx_heatmap_context,
+)
+from market_analysis.services.llm_market_recap.market_context import (
     MarketContextEntry,
     build_market_context,
-    get_fx_heatmap_context,
+)
+from market_analysis.services.llm_market_recap.previous_recap_context import (
+    list_previous_daily_recaps,
 )
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -95,8 +100,7 @@ class _UpdateDailyRecapResult(TypedDict, total=False):
 
 
 def _get_previous_recaps(days: int = 7, limit: int = 5) -> list[_PreviousRecapItem]:
-    """Return recent daily analyses (full structured content)."""
-    start_date: date = get_local_today() - timedelta(days=days)
+    """Return recent daily analyses (full structured content) for chat tools."""
     return [
         _PreviousRecapItem(
             id=recap.pk,
@@ -109,9 +113,12 @@ def _get_previous_recaps(days: int = 7, limit: int = 5) -> list[_PreviousRecapIt
             additional_summary=recap.additional_summary,
             source_urls=recap.source_urls,
         )
-        for recap in DailyRecapModel.objects.filter(
-            reporting_date__gte=start_date
-        ).order_by("-reporting_date")[:limit]
+        for recap in list_previous_daily_recaps(
+            end_date=get_local_today(),
+            lookback_days=days,
+            limit=limit,
+            exclusive_end=False,
+        )
     ]
 
 

@@ -28,6 +28,10 @@ from data_visualization.services.market_recap.day_events_recap import (
     get_day_events_grouped_by_location,
 )
 from data_visualization.services.market_recap.earnings import get_day_earnings_events
+from data_visualization.services.market_recap.fx_metrics import (
+    FxCurrencyMetrics,
+    list_fx_currency_metrics,
+)
 from data_visualization.services.market_recap.prices import (
     DisplayData,
     FxMatrixEntry,
@@ -588,6 +592,29 @@ class TestMarketRecapServices(TestCase):
                 )
                 value: object = entry[currency2]
                 assert float(cast(typ=float | int, val=value)) == 0.0
+
+    def test_list_fx_currency_metrics_incomplete_basket(self) -> None:
+        """
+        GIVEN an incomplete FX spot basket
+        WHEN listing FX currency metrics for a session
+        THEN every currency row is marked incomplete with null metrics
+        """
+        result: list[FxCurrencyMetrics] = list_fx_currency_metrics(
+            as_of=self.reference_date,
+            previous_date=self.previous_date,
+        )
+        assert result == [
+            FxCurrencyMetrics(
+                currency=currency,
+                peer_count=len(FX_MATRIX_ORDER) - 1,
+                signed_strength=None,
+                rms_log=None,
+                dispersion=None,
+                directional_coherence=None,
+                matrix_complete=False,
+            )
+            for currency in FX_MATRIX_ORDER
+        ]
 
     def test_get_fx_prices_matrix_none_prices_handling(self) -> None:
         """

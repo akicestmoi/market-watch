@@ -43,15 +43,21 @@ from market_analysis.services.llm_market_recap.economic_context import (
     build_economic_context,
     build_inflation_context,
 )
-from market_analysis.services.llm_market_recap.market_context import (
+from market_analysis.services.llm_market_recap.fx_context import (
     FxHeatmapContext,
+    get_fx_heatmap_context,
+)
+from market_analysis.services.llm_market_recap.market_context import (
     MarketContextEntry,
     build_market_context,
-    get_fx_heatmap_context,
 )
 from market_analysis.services.llm_market_recap.market_technical_context import (
     MarketTechnicalContextEntry,
     build_market_technical_context,
+)
+from market_analysis.services.llm_market_recap.previous_recap_context import (
+    PreviousRecapContextEntry,
+    list_previous_recap_context,
 )
 from market_analysis.services.llm_market_recap.sector_context import (
     SectorContextEntry,
@@ -60,6 +66,10 @@ from market_analysis.services.llm_market_recap.sector_context import (
 from market_analysis.services.llm_market_recap.upcoming_calendar_context import (
     UpcomingCalendarContext,
     build_upcoming_calendar_context,
+)
+from market_analysis.services.llm_market_recap.yield_curve_context import (
+    YieldCurveContextEntry,
+    build_yield_curve_context,
 )
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -127,6 +137,8 @@ class DailyRecapLlmContext(TypedDict):
     sector_context: list[SectorContextEntry]
     upcoming_calendar_context: UpcomingCalendarContext
     market_technical_context: list[MarketTechnicalContextEntry]
+    yield_curve_context: list[YieldCurveContextEntry]
+    previous_recap_context: list[PreviousRecapContextEntry]
 
 
 def _log_daily_recap_llm_context(
@@ -139,19 +151,22 @@ def _log_daily_recap_llm_context(
         "(market_entries=%s, economic_entries=%s, inflation_context_entries=%s, "
         "central_bank_entries=%s, fx_heatmap_currencies=%s, "
         "probability_matrix_banks=%s, auction_entries=%s, earnings_entries=%s, "
-        "sector_entries=%s, upcoming_events=%s, market_technical_entries=%s)",
+        "sector_entries=%s, upcoming_events=%s, market_technical_entries=%s, "
+        "yield_curve_entries=%s, previous_recap_entries=%s)",
         reporting_date.isoformat(),
         len(llm_context["market_context"]),
         len(llm_context["economic_context"]),
         len(llm_context["inflation_context"]),
         len(llm_context["central_bank_context"]),
-        len(llm_context["fx_heatmap_context"]["currency_strength"]),
+        len(llm_context["fx_heatmap_context"]["currency_analytics"]),
         len(llm_context["probability_matrix_shift_context"]),
         len(llm_context["auction_context"]),
         len(llm_context["earnings_context"]),
         len(llm_context["sector_context"]),
         len(llm_context["upcoming_calendar_context"]["events"]),
         len(llm_context["market_technical_context"]),
+        len(llm_context["yield_curve_context"]),
+        len(llm_context["previous_recap_context"]),
     )
 
 
@@ -171,6 +186,8 @@ def gather_daily_recap_llm_context(reporting_date: date) -> DailyRecapLlmContext
         sector_context=build_sector_context(as_of=reporting_date),
         upcoming_calendar_context=build_upcoming_calendar_context(as_of=reporting_date),
         market_technical_context=build_market_technical_context(as_of=reporting_date),
+        yield_curve_context=build_yield_curve_context(as_of=reporting_date),
+        previous_recap_context=list_previous_recap_context(before_date=reporting_date),
     )
     _log_daily_recap_llm_context(reporting_date=reporting_date, llm_context=llm_context)
     return llm_context
@@ -232,8 +249,19 @@ def _format_daily_recap_market_prompt_sections(
         "(previous_change_dod* = move on previous_date vs "
         "previous_previous_date) for cross-market session timing / skill §3f — "
         "e.g. whether Japan on the reporting date is following the prior US "
-        "session rather than contradicting day-T US/EU:\n"
+        "session rather than contradicting day-T US/EU. Optional 'materiality' "
+        "appears only when a move clears absolute or statistical thresholds "
+        "(z_score and abs percentile on 15d / 60d / 252d) — use it to prioritize notable "
+        "moves; do not dump every z-score in prose:\n"
         f"{json.dumps(obj=llm_context['market_context'], ensure_ascii=False)}\n\n"
+        "Yield-curve context (authoritative — 2s10s, 2s5s10s butterfly, and "
+        "shape_label when material; report_2s10s / report_butterfly flag "
+        "call-outs; use when rates help explain the session):\n"
+        f"{json.dumps(obj=llm_context['yield_curve_context'], ensure_ascii=False)}\n\n"
+        "Prior daily analyses (narrative memory only — historical "
+        "interpretations, not verified facts; use for continuation / "
+        "reversal / theme shift; contradict when new evidence conflicts):\n"
+        f"{json.dumps(obj=llm_context['previous_recap_context'], ensure_ascii=False)}\n\n"
         "Equity-index directional streaks (authoritative — consecutive same-sign "
         "DoD sessions ending on the reporting date; length >= 3 only. A multi-day "
         "bullish or bearish run can make position adjustment / partial "
@@ -251,10 +279,9 @@ def _format_daily_recap_market_prompt_sections(
         f"{json.dumps(obj=llm_context['economic_context'], ensure_ascii=False)}\n\n"
         "Inflation context (authoritative — latest headline/core consumer "
         "inflation for US / EU / FR / JP in each series' default_mode, usually "
-        "YoY; always present for skill §3g growth/inflation regime-matrix "
-        "reads, not only on release days; if the same print also appears in "
-        "economic_context above, prefer that release-day block for article "
-        "matching):\n"
+        "YoY; background for release narrative / observed prints; if the same "
+        "print also appears in economic_context above, prefer that release-day "
+        "block for article matching):\n"
         f"{json.dumps(obj=llm_context['inflation_context'], ensure_ascii=False)}\n\n"
         "Central bank context from the database / Central Banks page "
         "(authoritative — figures: effective rates, CB macro values, next "
@@ -271,10 +298,11 @@ def _format_daily_recap_session_prompt_sections(
 ) -> str:
     """Format FX, probability, auction, earnings, and sector prompt sections."""
     return (
-        "FX heatmap DoD % changes and per-currency RMS move magnitude "
-        "(quadratic mean of pairwise % changes; always >= 0 — use pairwise "
-        "cells for direction; use only when FX strength/weakness helps "
-        "explain the session):\n"
+        "FX heatmap: pairwise ordinary DoD % matrix for display direction; "
+        "currency_analytics adds log-return signed_strength, rms_log, "
+        "dispersion, and directional_coherence (null when the bilateral "
+        "basket is incomplete — missing prices are not zero). "
+        "Use when FX helps explain the session:\n"
         f"{json.dumps(obj=llm_context['fx_heatmap_context'], ensure_ascii=False)}\n\n"
         "Central-bank probability matrices and DoD probability shifts "
         "(what the market is pricing — use only when policy-path repricing "
@@ -295,9 +323,9 @@ def _format_daily_recap_session_prompt_sections(
         f"{json.dumps(obj=llm_context['earnings_context'], ensure_ascii=False)}\n\n"
         "Sector analysis on the reporting date (authoritative — sector, "
         "category cyclical/sensitive/defensive when known, weight, "
-        "daily_return, contribution, and top_equities with their moves; use "
-        "for §3g category / macro-regime reads and to cross-check article "
-        "sector claims):\n"
+        "daily_return, contribution, top_equities, and materiality for the prompt when "
+        "statistically/absolutely notable; use for §3g category reads and to "
+        "cross-check article sector claims):\n"
         f"{json.dumps(obj=llm_context['sector_context'], ensure_ascii=False)}"
     )
 

@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 from django.test import TestCase, override_settings
 
 from core.models import OperationOutcomeChoices
+from market_analysis.llm.config import PROMPT_VERSION
 from market_analysis.models import DailyRecapModel
 from market_analysis.services.article_extraction import ExtractedArticles
 from market_analysis.services.llm_market_recap.article_analysis import (
@@ -15,7 +16,7 @@ from market_analysis.services.llm_market_recap.daily_recap import (
     DailyRecapLlmContext,
     generate_daily_recap_input_fingerprint,
 )
-from market_analysis.services.llm_market_recap.market_context import FxHeatmapContext
+from market_analysis.services.llm_market_recap.fx_context import FxHeatmapContext
 from market_analysis.services.llm_market_recap.upcoming_calendar_context import (
     UpcomingCalendarContext,
 )
@@ -39,7 +40,7 @@ def _empty_llm_context() -> DailyRecapLlmContext:
             previous_date="",
             currencies=[],
             matrix=[],
-            currency_strength=[],
+            currency_analytics=[],
         ),
         probability_matrix_shift_context=[],
         auction_context=[],
@@ -58,6 +59,8 @@ def _empty_llm_context() -> DailyRecapLlmContext:
             positioning_notes=[],
         ),
         market_technical_context=[],
+        yield_curve_context=[],
+        previous_recap_context=[],
     )
 
 
@@ -154,7 +157,7 @@ class RunDailyAnalysisPipelineTests(TestCase):
         matching_fingerprint: str = generate_daily_recap_input_fingerprint(
             llm_context=llm_context,
             article_urls=[],
-            prompt_version="market_analysis.v1",
+            prompt_version=PROMPT_VERSION,
             model_name="gpt-test",
         )
         _make_recap(day=day, input_fingerprint=matching_fingerprint)

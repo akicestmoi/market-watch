@@ -118,15 +118,26 @@
         </div>
     </div>
 
-    <!-- FX Matrix Section -->
+    <!-- FX Heatmap + Metrics Section -->
     <div class="fx-matrix-container" id="fxMatrixContainer" style="display: none;">
-        <div class="asset-class-card">
-            <h2>FX Heatmap</h2>
-            <div class="location-card">
-                <table class="fx-matrix-table" id="fxMatrixTable">
-                    <thead id="fxMatrixHeader"></thead>
-                    <tbody id="fxMatrixBody"></tbody>
-                </table>
+        <div class="fx-section-row">
+            <div class="asset-class-card fx-heatmap-card">
+                <h2>FX Heatmap</h2>
+                <div class="location-card">
+                    <table class="fx-matrix-table" id="fxMatrixTable">
+                        <thead id="fxMatrixHeader"></thead>
+                        <tbody id="fxMatrixBody"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="asset-class-card fx-metrics-card">
+                <h2>FX Metrics</h2>
+                <div class="location-card">
+                    <table class="fx-matrix-table fx-metrics-table" id="fxMetricsTable">
+                        <thead id="fxMetricsHeader"></thead>
+                        <tbody id="fxMetricsBody"></tbody>
+                    </table>
+                </div>
             </div>
         </div>
     </div>
@@ -192,6 +203,7 @@
         window.fxMatrix = null;
         {% endif %}
     </script>
+    {{ fx_currency_metrics|json_script:"fx-currency-metrics-data" }}
     <script src="{% static 'data_visualization/js/errors.js' %}"></script>
     {% if error_messages %}
     <script>

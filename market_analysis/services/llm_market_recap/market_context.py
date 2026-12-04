@@ -1,6 +1,5 @@
-"""LLM market recap — market context (asset prices and FX heatmap)."""
+"""LLM market recap — market context (asset prices)."""
 
-import math
 from datetime import date, timedelta
 from typing import NamedTuple, TypedDict
 
@@ -10,15 +9,15 @@ from core.services.calculations.time_series import (
     ValueChangeType,
     calculate_value_change,
 )
-from core.services.calendar import get_previous_business_day
-from data_visualization.services.config import FX_MATRIX_ORDER
-from data_visualization.services.market_recap.prices import (
-    FxMatrixEntry,
-    get_fx_prices_matrix,
-)
 from market_analysis.services.config import (
     MARKET_CONTEXT_IGNORE_MARKERS,
-    MAX_MARKET_CONTEXT_DAYS,
+    MATERIALITY_HISTORY_CALENDAR_DAYS,
+)
+from market_analysis.services.llm_market_recap.market_technical import (
+    HistoricalMateriality,
+    MaterialityChangeUnit,
+    build_historical_materiality,
+    get_historical_materiality_for_prompt,
 )
 from market_overview.models.market_prices import (
     AssetClassChoices,
@@ -58,6 +57,8 @@ class MarketContextEntry(TypedDict):
     change_mom_pct: float | None
     change_mom_bps: float | None
     change_mom_pts: float | None
+    # Historical materiality for the prompt (present only when is_material).
+    materiality: HistoricalMateriality | None
 
 
 class _MarketContextPeriodChanges(NamedTuple):
@@ -107,6 +108,13 @@ class _MarketContextChangeFields(NamedTuple):
     change_mom_pct: float | None
     change_mom_bps: float | None
     change_mom_pts: float | None
+
+
+class _CurrentAndHistoricalDodChanges(NamedTuple):
+    """Holds the current DoD change and prior newest-first history."""
+
+    current_change: float | None
+    historical_changes_newest_first: list[float]
 
 
 def _should_skip_asset_for_market_context(short_name: str | None) -> bool:
@@ -289,11 +297,61 @@ def _format_market_context_entry_changes(
     )
 
 
+def _get_materiality_change_unit(asset: AssetModel) -> MaterialityChangeUnit:
+    """Return the DoD unit used for historical materiality for one asset."""
+    if asset.asset_class == AssetClassChoices.RATES.value:
+        return MaterialityChangeUnit.BPS
+    if asset.asset_type == AssetTypeChoices.VOLATILITY_INDEX.value:
+        return MaterialityChangeUnit.PTS
+    return MaterialityChangeUnit.PERCENT
+
+
+def _list_historical_dod_changes_newest_first(
+    *,
+    market_prices: list[MarketPriceModel],
+    change_unit: MaterialityChangeUnit,
+) -> _CurrentAndHistoricalDodChanges:
+    """
+    Return current DoD change and prior DoD changes (newest first).
+
+    'market_prices' is newest-first. The current observation is excluded from
+    the historical list.
+    """
+    consecutive_changes: list[float] = []
+    for price_index in range(len(market_prices) - 1):
+        current_level: float | None = market_prices[price_index].price
+        previous_level: float | None = market_prices[price_index + 1].price
+        if current_level is None or previous_level is None:
+            continue
+        match change_unit:
+            case MaterialityChangeUnit.PERCENT:
+                if previous_level == 0.0:
+                    continue
+                consecutive_changes.append(
+                    100.0 * (current_level / previous_level - 1.0)
+                )
+            case MaterialityChangeUnit.BPS:
+                consecutive_changes.append(100.0 * (current_level - previous_level))
+            case MaterialityChangeUnit.PTS:
+                consecutive_changes.append(current_level - previous_level)
+    if not consecutive_changes:
+        return _CurrentAndHistoricalDodChanges(
+            current_change=None,
+            historical_changes_newest_first=[],
+        )
+    # Index 0 is the current session change; the rest are history.
+    return _CurrentAndHistoricalDodChanges(
+        current_change=consecutive_changes[0],
+        historical_changes_newest_first=consecutive_changes[1:],
+    )
+
+
 def _assemble_market_context_entry(
     *,
     asset: AssetModel,
     comparison_levels: _MarketContextComparisonPriceLevels,
     change_fields: _MarketContextChangeFields,
+    materiality: HistoricalMateriality | None,
 ) -> MarketContextEntry:
     """Assemble the TypedDict entry from levels and formatted change fields."""
     previous_price_entry: MarketPriceModel | None = (
@@ -333,6 +391,7 @@ def _assemble_market_context_entry(
         change_mom_pct=change_fields.change_mom_pct,
         change_mom_bps=change_fields.change_mom_bps,
         change_mom_pts=change_fields.change_mom_pts,
+        materiality=materiality,
     )
 
 
@@ -363,16 +422,36 @@ def _build_market_context_entry_for_asset(
     change_fields: _MarketContextChangeFields = _format_market_context_entry_changes(
         asset=asset, period_changes=period_changes
     )
+    change_unit: MaterialityChangeUnit = _get_materiality_change_unit(asset=asset)
+    dod_changes: _CurrentAndHistoricalDodChanges = (
+        _list_historical_dod_changes_newest_first(
+            market_prices=market_prices,
+            change_unit=change_unit,
+        )
+    )
+    materiality: HistoricalMateriality | None = None
+    if dod_changes.current_change is not None:
+        materiality = get_historical_materiality_for_prompt(
+            materiality=build_historical_materiality(
+                current_change=dod_changes.current_change,
+                historical_changes_newest_first=(
+                    dod_changes.historical_changes_newest_first
+                ),
+                change_unit=change_unit,
+            )
+        )
     return _assemble_market_context_entry(
         asset=asset,
         comparison_levels=comparison_levels,
         change_fields=change_fields,
+        materiality=materiality,
     )
 
 
 def build_market_context(as_of: date) -> list[MarketContextEntry]:
     """Verified prices with DoD / WoW / MoM changes for the agent prompt."""
-    window_start: date = as_of - timedelta(days=MAX_MARKET_CONTEXT_DAYS)
+    # Materiality needs ~252 trading days; WoW/MoM still use the same series.
+    window_start: date = as_of - timedelta(days=MATERIALITY_HISTORY_CALENDAR_DAYS)
     wow_target: date = as_of - timedelta(days=7)
     mom_target: date = as_of - timedelta(days=30)
     market_context: list[MarketContextEntry] = []
@@ -396,86 +475,3 @@ def build_market_context(as_of: date) -> list[MarketContextEntry]:
             )
         )
     return market_context
-
-
-class _FxCurrencyStrength(TypedDict):
-    """Quadratic-mean (RMS) pairwise FX DoD % move for one currency vs the basket.
-
-    Always non-negative: opposing peer moves do not cancel the way a signed
-    arithmetic mean would. Direction still comes from the pairwise matrix.
-    """
-
-    currency: str
-    rms_change_pct: float
-
-
-class FxHeatmapContext(TypedDict):
-    """FX heatmap (pairwise DoD %) plus per-currency RMS strength magnitude."""
-
-    as_of: str
-    previous_date: str
-    currencies: list[str]
-    matrix: list[FxMatrixEntry]
-    currency_strength: list[_FxCurrencyStrength]
-
-
-def _compute_fx_currency_strength(
-    matrix: list[FxMatrixEntry],
-) -> list[_FxCurrencyStrength]:
-    """Quadratic mean (RMS) of off-diagonal pairwise % changes per base currency.
-
-    'rms = sqrt(sum(x_i^2) / n)' so mixed-sign peer moves do not cancel.
-    """
-    strength_entries: list[_FxCurrencyStrength] = []
-    for matrix_entry in matrix:
-        base_currency: str = matrix_entry["currency"]
-        pairwise_changes: list[float] = []
-        for quote_currency in FX_MATRIX_ORDER:
-            if quote_currency == base_currency:
-                continue
-            quote_change: float
-            match quote_currency:
-                case "EUR":
-                    quote_change = matrix_entry["EUR"]
-                case "USD":
-                    quote_change = matrix_entry["USD"]
-                case "GBP":
-                    quote_change = matrix_entry["GBP"]
-                case "JPY":
-                    quote_change = matrix_entry["JPY"]
-                case "CHF":
-                    quote_change = matrix_entry["CHF"]
-                case "AUD":
-                    quote_change = matrix_entry["AUD"]
-                case "CNY":
-                    quote_change = matrix_entry["CNY"]
-                case _:
-                    continue
-            pairwise_changes.append(quote_change)
-        if not pairwise_changes:
-            rms_change_pct: float = 0.0
-        else:
-            squared_sum: float = sum(change**2 for change in pairwise_changes)
-            rms_change_pct = math.sqrt(squared_sum / len(pairwise_changes))
-        strength_entries.append(
-            _FxCurrencyStrength(
-                currency=base_currency,
-                rms_change_pct=round(number=rms_change_pct, ndigits=4),
-            )
-        )
-    return strength_entries
-
-
-def get_fx_heatmap_context(as_of: date) -> FxHeatmapContext:
-    """FX heatmap DoD % matrix and RMS currency-move magnitude for LLM prompts."""
-    previous_date: date = get_previous_business_day(as_of=as_of)
-    matrix: list[FxMatrixEntry] = get_fx_prices_matrix(
-        price_date=as_of, previous_price_date=previous_date
-    )
-    return FxHeatmapContext(
-        as_of=as_of.isoformat(),
-        previous_date=previous_date.isoformat(),
-        currencies=list(FX_MATRIX_ORDER),
-        matrix=matrix,
-        currency_strength=_compute_fx_currency_strength(matrix=matrix),
-    )

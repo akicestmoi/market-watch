@@ -769,10 +769,51 @@ table thead {
     width: 100%;
 }
 
+.fx-section-row {
+    display: grid;
+    grid-template-columns: minmax(0, 2.15fr) minmax(21rem, 1fr);
+    align-items: start;
+    gap: 1.5rem;
+    width: 100%;
+}
+
+.fx-heatmap-card {
+    min-width: 0;
+}
+
+.fx-metrics-card {
+    min-width: 0;
+}
+
+@media (width <= 1200px) {
+    .fx-section-row {
+        grid-template-columns: 1fr;
+    }
+}
+
 .fx-matrix-table {
     width: 100%;
     border-collapse: collapse;
     font-size: 0.875rem;
+}
+
+.fx-metrics-table {
+    table-layout: fixed;
+}
+
+.fx-metrics-table th,
+.fx-metrics-table td {
+    white-space: nowrap;
+}
+
+.fx-metrics-table th:first-child,
+.fx-metrics-table tbody th {
+    width: 24%;
+}
+
+.fx-metrics-table thead th:not(:first-child),
+.fx-metrics-table td {
+    width: 19%;
 }
 
 .fx-matrix-table th {

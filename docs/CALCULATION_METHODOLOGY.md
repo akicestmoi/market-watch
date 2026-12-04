@@ -1,8 +1,9 @@
 # Calculation Methodology
 
-Formulas used for sector analysis, economic-indicator display transforms, and
-fixed-income price / yield helpers.
-Probability-matrix futures math lives separately in [`PROBABILITY_MATRIX_METHODOLOGY.md`](PROBABILITY_MATRIX_METHODOLOGY.md). Indicator catalog / units live in [`ECONOMIC_INDICATORS.md`](ECONOMIC_INDICATORS.md). Auction field mapping (which published rate / price lands where) lives in [`BOND_AUCTION_CONVENTIONS.md`](BOND_AUCTION_CONVENTIONS.md).
+Formulas used for sector analysis, economic-indicator display transforms,
+fixed-income price / yield helpers, market-recap materiality, yield-curve
+shape, and FX peer-basket metrics.
+Probability-matrix futures math lives separately in [`PROBABILITY_MATRIX_METHODOLOGY.md`](PROBABILITY_MATRIX_METHODOLOGY.md). Indicator catalog / units live in [`ECONOMIC_INDICATORS.md`](ECONOMIC_INDICATORS.md). Auction field mapping (which published rate / price lands where) lives in [`BOND_AUCTION_CONVENTIONS.md`](BOND_AUCTION_CONVENTIONS.md). How LLM recap context *uses* these fields: [`market_analysis/llm/instructions/recap_system.md`](../market_analysis/llm/instructions/recap_system.md) and [`market_analysis/llm/skills/market-analysis.md`](../market_analysis/llm/skills/market-analysis.md).
 
 Code references:
 
@@ -11,6 +12,10 @@ Code references:
 - Sector page payload (UI): `data_visualization/services/sector_analysis.py`
 - Generic series helpers: `core/services/calculations/time_series.py`
 - Fixed-income bill price / bond yield: `core/services/calculations/fixed_income.py`
+- Magnitude math (z-score / abs percentile / bands): `core/services/calculations/statistical_analysis.py`
+- FX peer-basket math: `core/services/calculations/fx_metrics.py`
+- FX session metrics + heatmap (UI): `data_visualization/services/market_recap/`
+- Recap materiality wiring: `market_analysis/services/llm_market_recap/market_technical.py`
 - Indicator mode maps: `data_visualization/services/time_series.py`
 - Rel / Contr (charts): `data_visualization/services/economic_charts/indicator_breakdown.py`
 - Rel / Contr (recap UI): `data_visualization/static/data_visualization/js/economic_recap/`
@@ -40,6 +45,9 @@ Code references:
    3. [Newton yield solve](#83-newton-yield-solve)
 9. [Market chart period windows (equities / rates UI)](#9-market-chart-period-windows-equities--rates-ui)
 10. [Worked examples](#10-worked-examples)
+11. [Historical materiality (DoD magnitude)](#11-historical-materiality-dod-magnitude)
+12. [Yield curve shape](#12-yield-curve-shape)
+13. [FX peer-basket metrics](#13-fx-peer-basket-metrics)
 
 ---
 
@@ -560,3 +568,132 @@ OAT-like annual coupon \(c = 3.70\), clean price \(P_{\text{clean}} = 91.81\),
 settlement 2026-11-09, maturity 2036-11-25. Solving §8.2 yields about
 \(4.74\%\) (within 1 bp of a published weighted-average auction rate for that
 print).
+
+---
+
+## 11. Historical materiality (DoD magnitude)
+
+Used for market-recap / LLM context on asset DoD moves and sector
+`daily_return` series. Config windows and thresholds live in
+`market_analysis/services/config.py`. Core magnitude helpers live in
+`core/services/calculations/statistical_analysis.py`.
+
+### 11.1 Change units (must match DoD conventions)
+
+| Asset | Current change \(x_t\) |
+| --- | --- |
+| Price assets (equities, FX, commodities, crypto, sectors) | \(100 \times (P_t / P_{t-1} - 1)\) (%) |
+| Yields / rates | \(100 \times (y_t - y_{t-1})\) (bps) |
+| Volatility indices | \(V_t - V_{t-1}\) (pts) |
+
+### 11.2 Windows
+
+- Short: **15** prior valid trading observations (`MATERIALITY_WINDOW_SHORT`).
+- Mid: **60** prior valid trading observations (`MATERIALITY_WINDOW_RECENT`).
+- Long: **252** prior valid trading observations (`MATERIALITY_WINDOW_YEAR`).
+- Exclude the current observation from every window.
+- Do not zero-fill missing sessions. Full window required or the statistic is null.
+
+### 11.3 Z-score (sample stdev)
+
+\[
+\bar{x} = \frac{1}{N}\sum_k x_k,\qquad
+s = \sqrt{\frac{1}{N-1}\sum_k (x_k - \bar{x})^2},\qquad
+z = \frac{x_{\text{current}} - \bar{x}}{s}
+\]
+
+\(z\) is null when \(s = 0\). Computed for every full window as
+`z_score_15d` / `z_score_60d` / `z_score_252d`. Abs(\(z\)) bands: ordinary /
+moderate / notable / unusual / exceptional (`MagnitudeBand`).
+
+### 11.4 Absolute-move percentile
+
+\[
+\text{abs\_percentile} = 100 \times \frac{\#\{|x_{\text{hist}}| \le |x_{\text{current}}|\}}{N}
+\]
+
+Ties count as ≤. Not a forecast probability. Same three windows as z-score.
+
+### 11.5 Combined materiality
+
+Absolute thresholds: **> ±1.25%**, **> ±5bps**, **> ±5pts**.
+
+```
+is_material =
+  absolute_threshold_exceeded
+  OR abs(z_score_15d) >= 2
+  OR abs(z_score_60d) >= 2
+  OR abs(z_score_252d) >= 2
+  OR abs_change_percentile_15d >= 95
+  OR abs_change_percentile_60d >= 95
+  OR abs_change_percentile_252d >= 95
+```
+
+`materiality_reasons` lists which rules fired. LLM context attaches the block
+**only when `is_material`**. Statistical unusualness ≠ causality.
+
+---
+
+## 12. Yield curve shape
+
+Curves: US (`UST*`), DE (`BUND*`), FR (`OAT*`), JP (`JGB*`) — 2Y / 5Y / 10Y.
+
+\[
+\text{spread}_{2s10s} = y_{10} - y_{2},\qquad
+\Delta\text{spread}_{2s10s} = d_{10} - d_{2}
+\]
+
+\[
+\text{butterfly}_{2,5,10} = 2\,y_{5} - y_{2} - y_{10},\qquad
+\Delta\text{butterfly} = 2\,d_{5} - d_{2} - d_{10}
+\]
+
+Shape labels when \(|\Delta\text{spread}_{2s10s}| \ge 5\) bps:
+
+| Label | Meaning |
+| --- | --- |
+| Bull steepening | Yields fall; short falls more than long |
+| Bull flattening | Yields fall; long falls more than short |
+| Bear steepening | Yields rise; long rises more than short |
+| Bear flattening | Yields rise; short rises more than long |
+| Twist steepening / flattening | Short and long move in opposite directions |
+
+Call out 2s10s when \(|\Delta| \ge 7\) bps; butterfly when
+\(|\Delta\text{butterfly}| \ge 5\) bps.
+
+---
+
+## 13. FX peer-basket metrics
+
+Basket `FX_MATRIX_ORDER`: EUR, USD, GBP, JPY, CHF, AUD, CNY (equal weight).
+Display heatmap uses **ordinary %** pairwise cells for direction. Signed
+strength / RMS / dispersion / coherence use bilateral **log** returns.
+
+### 13.1 Bilateral log return
+
+\(P_{i,j}\) = units of \(j\) per unit of \(i\).
+
+\[
+r_{i,j} = 100 \times \ln\!\Big(\frac{P_{i,j,t}}{P_{i,j,t-1}}\Big)
+\]
+
+True **0** = unchanged (included). Missing price = null (not coerced to 0).
+Incomplete basket → null aggregates (`matrix_complete=false`).
+
+### 13.2 Per currency \(i\) (\(M-1\) peers)
+
+\[
+\text{strength}_i = \operatorname{mean}_j(r_{i,j}),\qquad
+\text{rms}_i = \sqrt{\operatorname{mean}_j(r_{i,j}^2)}
+\]
+
+\[
+\text{dispersion}_i = \sqrt{\operatorname{mean}_j\big((r_{i,j} - \text{strength}_i)^2\big)},\qquad
+\text{coherence}_i = \frac{\text{strength}_i}{\text{rms}_i}
+\]
+
+(\(\text{coherence}_i\) null if \(\text{rms}_i = 0\).) Identity:
+\(\text{rms}^2 = \text{strength}^2 + \text{dispersion}^2\).
+
+Historical materiality (§11) may attach to strength / rms / dispersion when
+windows are complete and the move is material.

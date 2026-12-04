@@ -31,6 +31,28 @@ MARKET_STREAK_MIN_SESSIONS: int = 3
 # How many prior sessions to scan when measuring directional streaks.
 MARKET_STREAK_LOOKBACK_SESSIONS: int = 10
 
+# Historical materiality windows (trading observations; exclude the current change).
+# Short / mid / long: 15 / 60 / 252.
+MATERIALITY_WINDOW_SHORT: int = 15
+MATERIALITY_WINDOW_RECENT: int = 60
+MATERIALITY_WINDOW_YEAR: int = 252
+# Calendar lookback large enough to cover ~252 trading days (+ buffer).
+MATERIALITY_HISTORY_CALENDAR_DAYS: int = 400
+# Absolute DoD thresholds (same conventions as the market-analysis skill).
+MATERIALITY_ABSOLUTE_THRESHOLD_PCT: float = 1.25
+MATERIALITY_ABSOLUTE_THRESHOLD_BPS: float = 5.0
+MATERIALITY_ABSOLUTE_THRESHOLD_PTS: float = 5.0
+# abs(z) / abs-percentile cutoffs for is_material (applied on 15 / 60 / 252).
+MATERIALITY_Z_SCORE_UNUSUAL: float = 2.0
+MATERIALITY_PERCENTILE_UNUSUAL: float = 95.0
+# Prior daily recaps injected as narrative memory (strictly before reporting date).
+PREVIOUS_RECAP_LOOKBACK_DAYS: int = 7
+PREVIOUS_RECAP_LIMIT: int = 5
+# Yield-curve shape / 2s10s call-out thresholds (bps).
+YIELD_CURVE_SHAPE_MIN_ABS_CHANGE_BPS: float = 5.0
+YIELD_CURVE_SPREAD_CALLOUT_MIN_ABS_CHANGE_BPS: float = 7.0
+YIELD_CURVE_BUTTERFLY_MIN_ABS_CHANGE_BPS: float = 5.0
+
 
 class InflationSeriesKey(NamedTuple):
     """One always-on consumer-inflation series for the LLM inflation context."""
@@ -39,7 +61,8 @@ class InflationSeriesKey(NamedTuple):
     ticker: str
 
 
-# Headline + core consumer inflation (and US PCE) always fed to the LLM for §3g.
+# Headline + core consumer inflation (and US PCE) always fed to the LLM as
+# observed-print background for release narrative.
 INFLATION_CONTEXT_SERIES: tuple[InflationSeriesKey, ...] = (
     InflationSeriesKey(location=EconomicDataLocationChoices.US, ticker="CPIAUCSL"),
     InflationSeriesKey(location=EconomicDataLocationChoices.US, ticker="CPILFESL"),

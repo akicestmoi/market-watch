@@ -255,7 +255,7 @@ def _fetch_stored_economic_data_time_series_for_indicator(
 
 
 class InflationContext(TypedDict):
-    """Latest consumer-inflation values always fed for §3g regime-matrix reads."""
+    """Latest consumer-inflation values always fed as observed-print background."""
 
     name: str
     location: EconomicDataLocationChoices
@@ -326,7 +326,7 @@ def _build_inflation_context_entry_for_indicator(
 
 
 def build_inflation_context() -> list[InflationContext]:
-    """Latest headline/core consumer inflation for US / EU / FR / JP (§3g)."""
+    """Latest headline/core consumer inflation for US / EU / FR / JP."""
     inflation_context_entries: list[InflationContext] = []
     for series_key in INFLATION_CONTEXT_SERIES:
         indicator: EconomicIndicatorInformationModel = (
