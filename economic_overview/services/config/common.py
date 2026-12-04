@@ -4,6 +4,8 @@ from economic_overview.models.economic_indicators import (
     EconomicPublicationFrequencyChoices,
 )
 
+ECONOMIC_DATA_JSON: str = "economic_overview/data_sources/economic_data.json"
+
 # How many newest scraped periods to re-upsert on the weekly lookback reingest.
 ECONOMIC_DATA_LOOKBACK_PERIODS_BY_FREQUENCY: dict[
     EconomicPublicationFrequencyChoices, int

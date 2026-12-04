@@ -17,6 +17,7 @@ from economic_overview.models.economic_indicators import (
     EconomicDataSubcategoryChoices,
     EconomicIndicatorInformationModel,
     EconomicPublicationFrequencyChoices,
+    ScheduleSyncStatusChoices,
 )
 from economic_overview.models.publication import PublicationScheduleModel
 
@@ -41,6 +42,7 @@ def _fr_indicator_response_payload() -> dict[str, object]:
         "expansion_relation": "",
         "is_hidden": False,
         "publication_schedule_mode": "CALENDAR",
+        "schedule_sync_status": "NOT_SYNCED",
     }
 
 
@@ -64,6 +66,7 @@ def _jp_indicator_response_payload() -> dict[str, object]:
         "expansion_relation": "",
         "is_hidden": False,
         "publication_schedule_mode": "CALENDAR",
+        "schedule_sync_status": "NOT_SYNCED",
     }
 
 
@@ -143,7 +146,7 @@ class TestGenerateBaseEconomicIndicatorInformationView(APITestCase):
             comment="Next period test comment",
         )
 
-    @patch(target="economic_overview.views.economic_data.json.load")
+    @patch(target=("economic_overview.services.economic_data.indicators.json.load"))
     @patch(target="builtins.open")
     def test_generate_base_economic_indicator_information_success(
         self, mock_open: MagicMock, mock_json_load: MagicMock
@@ -203,6 +206,54 @@ class TestGenerateBaseEconomicIndicatorInformationView(APITestCase):
             current_publication_date=None,
             next_publication_date=None,
         ).exists()
+
+    @patch(target=("economic_overview.services.economic_data.indicators.json.load"))
+    @patch(target="builtins.open")
+    def test_generate_base_preserves_synced_schedule_sync_status(
+        self, mock_open: MagicMock, mock_json_load: MagicMock
+    ) -> None:
+        """
+        GIVEN an existing indicator marked SYNCED
+        WHEN generating base economic indicator information again
+        THEN schedule_sync_status stays SYNCED
+        """
+        self.indicator.schedule_sync_status = ScheduleSyncStatusChoices.SYNCED
+        self.indicator.save(update_fields=["schedule_sync_status"])
+        mock_open.return_value.__enter__.return_value = MagicMock()
+        mock_json_load.return_value = [
+            {
+                "id": 1,
+                "location": "FR",
+                "category": "BUSINESS",
+                "subcategory": "CONFIDENCE",
+                "series_label": "Test Indicator",
+                "full_name": "Test Indicator Name",
+                "technical_name": "test_indicator",
+                "frequency": "MONTHLY",
+                "source": "INSEE",
+                "ticker": "001565530",
+                "base_unit": "",
+                "base_currency": "",
+                "default_mode": "Raw",
+                "description": "Survey-based confidence index.",
+                "source_url": "https://www.insee.fr/en/statistiques/serie/001565530",
+                "measure_type": "FLOW",
+                "parent_series_label": "",
+                "expansion_relation": "",
+                "is_hidden": False,
+            }
+        ]
+
+        response: Response = self.client.post(
+            path=f"{self.base_url}{self.GENERATE_INDICATOR_URL}",
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        self.indicator.refresh_from_db()
+        assert (
+            self.indicator.schedule_sync_status
+            == ScheduleSyncStatusChoices.SYNCED.value
+        )
 
     def test_get_economic_data_detailed_no_filters(self) -> None:
         """

@@ -27,11 +27,14 @@ from economic_overview.open_api.request_serializers import (
     UpdatePublicationScheduleSerializer,
 )
 from economic_overview.open_api.response_serializers import (
+    ListScheduleNotSyncedIndicatorsResponseSerializer,
     MonthlyPublicationUpdateResponseSerializer,
     UpdatePublicationScheduleResponseSerializer,
 )
 from economic_overview.services.economic_data.indicators import (
+    ScheduleNotSyncedIndicator,
     get_economic_indicators_by_names,
+    list_schedule_not_synced_indicators,
 )
 from economic_overview.services.economic_data.monthly_update import (
     MonthlyUpdateReport,
@@ -39,6 +42,45 @@ from economic_overview.services.economic_data.monthly_update import (
 )
 from economic_overview.services.publication import update_publication_schedules
 from economic_overview.views.economic_data import EconomicOverviewBaseView
+
+
+class _ListScheduleNotSyncedIndicatorsResponse(TypedDict):
+    """JSON body for the schedule-not-synced indicators list."""
+
+    indicators: list[ScheduleNotSyncedIndicator]
+
+
+class ListScheduleNotSyncedIndicatorsView(BaseAPIView):
+    """List calendar-mode indicators whose release schedule is still not synced."""
+
+    @open_api(
+        tags=[ApiTags.PUBLICATION_SCHEDULE],
+        summary="List schedule-not-synced indicators",
+        description=(
+            "Return indicators whose release calendar is marked not synced, "
+            "including hidden ones, with their current and next publication "
+            "dates when known."
+        ),
+        response=OkOpenApiResponse(
+            response_serializer=ListScheduleNotSyncedIndicatorsResponseSerializer
+        ),
+        error_responses=[],
+    )
+    def get(self, _request: Request) -> Response:
+        """Return every indicator still waiting on a calendar roll."""
+        response_body: _ListScheduleNotSyncedIndicatorsResponse = (
+            _ListScheduleNotSyncedIndicatorsResponse(
+                indicators=list_schedule_not_synced_indicators()
+            )
+        )
+        return Response(
+            data=get_serializer_payload(
+                serializer=ListScheduleNotSyncedIndicatorsResponseSerializer(
+                    instance=response_body
+                )
+            ),
+            status=status.HTTP_200_OK,
+        )
 
 
 class RunMonthlyPublicationUpdateView(BaseAPIView):

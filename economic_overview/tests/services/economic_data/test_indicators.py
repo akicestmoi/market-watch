@@ -1,6 +1,6 @@
 """Tests for economic indicator query and delete helpers."""
 
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from django.db.models.query import QuerySet
 from django.test import TestCase
@@ -19,9 +19,11 @@ from economic_overview.models.economic_indicators import (
     EconomicDataUpdateLogModel,
     EconomicIndicatorInformationModel,
     EconomicPublicationFrequencyChoices,
+    ScheduleSyncStatusChoices,
 )
 from economic_overview.models.publication import PublicationScheduleModel
 from economic_overview.services.economic_data.indicators import (
+    ScheduleNotSyncedIndicator,
     check_economic_indicator_existence,
     delete_economic_data,
     delete_economic_data_update_logs_before_date,
@@ -29,7 +31,9 @@ from economic_overview.services.economic_data.indicators import (
     get_economic_data_update_logs,
     get_economic_indicators_by_names,
     get_economic_indicators_to_update,
+    get_schedule_not_synced_indicators,
     identify_not_existing_indicators,
+    list_schedule_not_synced_indicators,
 )
 
 
@@ -55,6 +59,7 @@ def _expected_fr_indicator_dict() -> dict[str, object]:
         "expansion_relation": "",
         "is_hidden": False,
         "publication_schedule_mode": "CALENDAR",
+        "schedule_sync_status": "NOT_SYNCED",
         "description": "",
         "source_url": "",
     }
@@ -82,6 +87,7 @@ def _expected_jp_indicator_dict() -> dict[str, object]:
         "expansion_relation": "",
         "is_hidden": False,
         "publication_schedule_mode": "CALENDAR",
+        "schedule_sync_status": "NOT_SYNCED",
         "description": "",
         "source_url": "",
     }
@@ -201,11 +207,15 @@ class TestEconomicDataIndicators(TestCase):
         THEN the correct indicators are returned
         """
         today: date = get_local_today()
+        self.indicator.schedule_sync_status = ScheduleSyncStatusChoices.SYNCED
+        self.indicator.save(update_fields=["schedule_sync_status"])
         PublicationScheduleModel.objects.create(
             indicator=self.indicator,
             current_publication_date=today + timedelta(days=1),
         )
         new_indicator: EconomicIndicatorInformationModel = _create_us_indicator()
+        new_indicator.schedule_sync_status = ScheduleSyncStatusChoices.SYNCED
+        new_indicator.save(update_fields=["schedule_sync_status"])
         PublicationScheduleModel.objects.create(
             indicator=new_indicator,
             current_publication_date=today + timedelta(days=3),
@@ -219,7 +229,11 @@ class TestEconomicDataIndicators(TestCase):
         result_dict: list[dict[str, object]] = convert_query_to_dictionary_list(
             queryset=result
         )
-        assert result_dict == [_expected_fr_indicator_dict()]
+        expected_fr_indicator: dict[str, object] = _expected_fr_indicator_dict()
+        expected_fr_indicator["schedule_sync_status"] = (
+            ScheduleSyncStatusChoices.SYNCED.value
+        )
+        assert result_dict == [expected_fr_indicator]
 
     def test_get_economic_indicators_to_update_no_publication_date(self) -> None:
         """
@@ -227,6 +241,8 @@ class TestEconomicDataIndicators(TestCase):
         WHEN getting indicators to update
         THEN indicators that have no publication date are returned
         """
+        self.indicator.schedule_sync_status = ScheduleSyncStatusChoices.SYNCED
+        self.indicator.save(update_fields=["schedule_sync_status"])
         new_indicator: EconomicIndicatorInformationModel = _create_jp_indicator()
         PublicationScheduleModel.objects.create(
             indicator=new_indicator,
@@ -240,6 +256,103 @@ class TestEconomicDataIndicators(TestCase):
             queryset=result
         )
         assert result_dict == [_expected_jp_indicator_dict()]
+
+    def test_get_economic_indicators_to_update_excludes_future_not_synced(
+        self,
+    ) -> None:
+        """
+        GIVEN a synced overdue indicator and a not-synced indicator outside the window
+        WHEN getting indicators to update for that window
+        THEN only the overdue indicator is returned for data ingest
+        """
+        today: date = get_local_today()
+        self.indicator.schedule_sync_status = ScheduleSyncStatusChoices.SYNCED
+        self.indicator.save(update_fields=["schedule_sync_status"])
+        PublicationScheduleModel.objects.create(
+            indicator=self.indicator,
+            current_publication_date=today - timedelta(days=1),
+        )
+        not_synced_indicator: EconomicIndicatorInformationModel = _create_us_indicator()
+        PublicationScheduleModel.objects.create(
+            indicator=not_synced_indicator,
+            current_publication_date=today + timedelta(days=10),
+        )
+
+        result: QuerySet[EconomicIndicatorInformationModel] = (
+            get_economic_indicators_to_update(
+                start_date=today - timedelta(days=2),
+                due_before=today,
+            )
+        )
+        result_names: list[str] = [indicator.full_name for indicator in result]
+        assert result_names == [self.indicator.full_name]
+
+    def test_get_schedule_not_synced_indicators(self) -> None:
+        """
+        GIVEN one synced and one not-synced indicator
+        WHEN getting schedule-not-synced indicators
+        THEN only the not-synced indicator is returned
+        """
+        self.indicator.schedule_sync_status = ScheduleSyncStatusChoices.SYNCED
+        self.indicator.save(update_fields=["schedule_sync_status"])
+        not_synced_indicator: EconomicIndicatorInformationModel = _create_us_indicator()
+
+        result: QuerySet[EconomicIndicatorInformationModel] = (
+            get_schedule_not_synced_indicators()
+        )
+        result_names: list[str] = [indicator.full_name for indicator in result]
+        assert result_names == [not_synced_indicator.full_name]
+
+    def test_list_schedule_not_synced_indicators(self) -> None:
+        """
+        GIVEN visible and hidden not-synced indicators plus one synced indicator
+        WHEN listing schedule-not-synced indicators
+        THEN both not-synced indicators are returned, including the hidden one
+        """
+        past_publication: datetime = datetime(
+            year=2026, month=12, day=1, hour=15, minute=0, tzinfo=UTC
+        )
+        PublicationScheduleModel.objects.create(
+            indicator=self.indicator,
+            current_publication_date=past_publication,
+            next_publication_date=None,
+        )
+        hidden_indicator: EconomicIndicatorInformationModel = _create_jp_indicator()
+        hidden_indicator.is_hidden = True
+        hidden_indicator.save(update_fields=["is_hidden"])
+        PublicationScheduleModel.objects.create(
+            indicator=hidden_indicator,
+            current_publication_date=None,
+            next_publication_date=None,
+        )
+        synced_indicator: EconomicIndicatorInformationModel = _create_us_indicator(
+            indicator_id=3
+        )
+        synced_indicator.schedule_sync_status = ScheduleSyncStatusChoices.SYNCED
+        synced_indicator.save(update_fields=["schedule_sync_status"])
+
+        result: list[ScheduleNotSyncedIndicator] = list_schedule_not_synced_indicators()
+
+        assert result == [
+            ScheduleNotSyncedIndicator(
+                full_name="Other Indicator Name",
+                location=EconomicDataLocationChoices.JP.value,
+                source=EconomicDataSourceChoices.JP_CABINET_OFFICE.value,
+                is_hidden=True,
+                schedule_sync_status=ScheduleSyncStatusChoices.NOT_SYNCED.value,
+                current_publication_date=None,
+                next_publication_date=None,
+            ),
+            ScheduleNotSyncedIndicator(
+                full_name="Test Indicator Name",
+                location=EconomicDataLocationChoices.FR.value,
+                source=EconomicDataSourceChoices.INSEE.value,
+                is_hidden=False,
+                schedule_sync_status=ScheduleSyncStatusChoices.NOT_SYNCED.value,
+                current_publication_date=past_publication.isoformat(),
+                next_publication_date=None,
+            ),
+        ]
 
     def test_check_economic_indicator_existence_true(self) -> None:
         """

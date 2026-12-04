@@ -170,6 +170,14 @@ class PublicationScheduleModeChoices(models.TextChoices):
     MONTHLY_UPDATE = "MONTHLY_UPDATE", _(message="Monthly update")
 
 
+class ScheduleSyncStatusChoices(models.TextChoices):
+    """Whether this indicator's release calendar has a usable upcoming slot."""
+
+    NOT_SCHEDULED = "NOT_SCHEDULED", _(message="Not scheduled")
+    NOT_SYNCED = "NOT_SYNCED", _(message="Not synced")
+    SYNCED = "SYNCED", _(message="Synced")
+
+
 class EconomicIndicatorInformationModel(BaseModel):
     """Catalog metadata for one economic indicator series."""
 
@@ -304,6 +312,17 @@ class EconomicIndicatorInformationModel(BaseModel):
             "release calendar. Monthly update mode has no dated calendar, so a "
             "first-of-month job checks for a newer value and stores it only when "
             "one appears."
+        ),
+    )
+    schedule_sync_status: models.CharField[str, str] = models.CharField(
+        max_length=32,
+        choices=ScheduleSyncStatusChoices.choices,
+        default=ScheduleSyncStatusChoices.NOT_SYNCED,
+        help_text=(
+            "Whether this indicator's release calendar is current. "
+            "Not scheduled means there is no official calendar (monthly update). "
+            "Not synced means we still need a successful calendar roll. "
+            "Synced means the last roll left a usable release slot."
         ),
     )
     description: models.TextField[str, str] = models.TextField(

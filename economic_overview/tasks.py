@@ -17,6 +17,7 @@ from economic_overview.services.economic_data.indicators import (
     delete_economic_data_update_logs_before_date,
     get_economic_indicators_to_update,
     get_lock_key_for_economic_data_ingestion,
+    get_schedule_not_synced_indicators,
 )
 from economic_overview.services.economic_data.ingest import ingest_economic_data
 from economic_overview.services.economic_data.monthly_update import (
@@ -52,33 +53,45 @@ def _ingest_due_economic_data_and_schedules(
     as_of: date,
     due_before: date,
 ) -> _CeleryTaskResult:
-    """Ingest due indicators and update their publication schedules for one as-of day."""
-    indicators_to_update: QuerySet[EconomicIndicatorInformationModel] = (
+    """Ingest due indicators and roll due plus not-synced publication schedules."""
+    due_indicators: QuerySet[EconomicIndicatorInformationModel] = (
         get_economic_indicators_to_update(
             due_before=due_before,
         )
     )
-    if not indicators_to_update.exists():
+    schedule_not_synced_indicators: QuerySet[EconomicIndicatorInformationModel] = (
+        get_schedule_not_synced_indicators()
+    )
+    if not due_indicators.exists() and not schedule_not_synced_indicators.exists():
         logger.info("No economic indicators to update found for %s", as_of)
         return _CeleryTaskResult(
             status=OperationOutcomeChoices.SUCCESS.value,
             message="No economic indicators to update found.",
             date=as_of.isoformat(),
         )
-    updated_indicators: list[str] = [
-        indicator.full_name for indicator in indicators_to_update
-    ]
-    logger.info(
-        "Ingesting economic data: %s for %s",
-        updated_indicators,
-        as_of.isoformat(),
-    )
-    indicator_not_updated: list[str] = ingest_economic_data(
-        indicators=indicators_to_update,
-        use_frequency_lookback=False,
+    indicator_not_updated: list[str] = []
+    if due_indicators.exists():
+        updated_indicators: list[str] = [
+            indicator.full_name for indicator in due_indicators
+        ]
+        logger.info(
+            "Ingesting economic data: %s for %s",
+            updated_indicators,
+            as_of.isoformat(),
+        )
+        indicator_not_updated = ingest_economic_data(
+            indicators=due_indicators,
+            use_frequency_lookback=False,
+        )
+    # Schedule rolls cover due indicators and any NOT_SYNCED retries.
+    indicators_for_schedule_update: QuerySet[EconomicIndicatorInformationModel] = (
+        EconomicIndicatorInformationModel.objects.filter(
+            id__in=due_indicators.values_list("id", flat=True)
+        )
+        | schedule_not_synced_indicators
     )
     schedule_not_updated: list[str] = update_publication_schedules(
-        indicators=indicators_to_update
+        indicators=indicators_for_schedule_update
     )
     return _CeleryTaskResult(
         status=(

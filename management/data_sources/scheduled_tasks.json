@@ -138,7 +138,7 @@
     "as_of_lag": 1,
     "depends_on": [],
     "display_name": "Economic data / Publication schedule (T-1)",
-    "description": "Ingest due indicators and roll their publication schedules for Market Watch T-1.",
+    "description": "Ingest due indicators and roll their publication schedules for Market Watch T-1. Also update schedules for indicators still waiting on a calendar roll.",
     "tag": "economic_data",
     "task_type": "update",
     "schedule_group": "daily_ingestion"
@@ -234,7 +234,7 @@
     "as_of_lag": 1,
     "depends_on": [],
     "display_name": "Economic data / Publication schedule (T-1)",
-    "description": "Ingest due indicators and roll their publication schedules for Market Watch T-1.",
+    "description": "Ingest due indicators and roll their publication schedules for Market Watch T-1. Also update schedules for indicators still waiting on a calendar roll.",
     "tag": "economic_data",
     "task_type": "update",
     "schedule_group": "daily_ingestion"

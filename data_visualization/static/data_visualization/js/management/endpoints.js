@@ -87,6 +87,16 @@ const ENDPOINTS = {
         ],
       },
       {
+        name: "List Schedule Not-Synced Indicators",
+        description:
+          "List economic indicators (including hidden) whose release calendar is still marked not synced.",
+        help: "Use after a partial schedule roll to see which calendars still need a successful upcoming date.",
+        method: "GET",
+        path: "/economics/indicator/schedules-not-synced",
+        body: null,
+        query: null,
+      },
+      {
         name: "Ingest STIR Futures Prices",
         description: "Ingest STIR futures prices for a date.",
         method: "POST",

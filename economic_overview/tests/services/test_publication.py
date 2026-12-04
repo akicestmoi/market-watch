@@ -18,6 +18,7 @@ from economic_overview.models.economic_indicators import (
     EconomicDataSubcategoryChoices,
     EconomicIndicatorInformationModel,
     EconomicPublicationFrequencyChoices,
+    ScheduleSyncStatusChoices,
 )
 from economic_overview.models.publication import PublicationScheduleModel
 from economic_overview.services.economic_data.indicators import (
@@ -84,6 +85,11 @@ class TestPublicationServices(TestCase):
             "current_publication_date": next_date1,
             "next_publication_date": next_date2,
         }
+        self.indicator.refresh_from_db()
+        assert (
+            self.indicator.schedule_sync_status
+            == ScheduleSyncStatusChoices.SYNCED.value
+        )
 
     @patch(
         target="economic_overview.services.publication.PUBLICATION_SOURCE_MAP",
@@ -119,6 +125,11 @@ class TestPublicationServices(TestCase):
             "current_publication_date": future_date,
             "next_publication_date": None,
         }
+        self.indicator.refresh_from_db()
+        assert (
+            self.indicator.schedule_sync_status
+            == ScheduleSyncStatusChoices.SYNCED.value
+        )
 
     @patch(
         target="economic_overview.services.publication.PUBLICATION_SOURCE_MAP",
@@ -192,6 +203,11 @@ class TestPublicationServices(TestCase):
         )
 
         assert result == [indicator_no_source.full_name]
+        indicator_no_source.refresh_from_db()
+        assert (
+            indicator_no_source.schedule_sync_status
+            == ScheduleSyncStatusChoices.NOT_SYNCED.value
+        )
 
     @patch(
         target="economic_overview.services.publication.PUBLICATION_SOURCE_MAP",

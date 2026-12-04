@@ -1,13 +1,9 @@
 """API views for economic data ingestion and retrieval."""
 
-import json
-import logging
 from datetime import date
 from typing import NotRequired, TypedDict
 
 from django.db.models import QuerySet
-from pydantic import TypeAdapter
-from pydantic import ValidationError as PydanticValidationError
 from rest_framework import status
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.request import Request
@@ -31,20 +27,10 @@ from core.services.cache import (
 )
 from core.services.locks import acquire_redis_lock
 from core.views import BaseAPIView
-from economic_overview.models.common import (
-    EconomicDataLocationChoices,
-    EconomicDataSourceChoices,
-)
 from economic_overview.models.economic_indicators import (
-    EconomicDataCategoryChoices,
     EconomicDataModel,
-    EconomicDataSubcategoryChoices,
     EconomicIndicatorInformationModel,
-    EconomicPublicationFrequencyChoices,
-    IndicatorDisplayModeChoices,
-    PublicationScheduleModeChoices,
 )
-from economic_overview.models.publication import PublicationScheduleModel
 from economic_overview.open_api.request_serializers import (
     DayEconomicDataIngestionSerializer,
     DeleteEconomicDataSerializer,
@@ -63,6 +49,7 @@ from economic_overview.open_api.response_serializers import (
 )
 from economic_overview.services.economic_data.indicators import (
     delete_economic_data,
+    generate_base_economic_indicator_information,
     get_economic_data,
     get_economic_indicators_by_names,
     get_lock_key_for_economic_data_ingestion,
@@ -77,9 +64,6 @@ from economic_overview.services.economic_data.ingest import (
     ingest_specific_economic_data,
 )
 from economic_overview.services.publication import update_publication_schedules
-
-logger: logging.Logger = logging.getLogger(name=__name__)
-ECONOMIC_DATA_JSON: str = "economic_overview/data_sources/economic_data.json"
 
 
 class EconomicOverviewBaseView(BaseAPIView):
@@ -101,64 +85,6 @@ class EconomicOverviewBaseView(BaseAPIView):
             )
 
 
-class _EconomicIndicatorJsonRecord(TypedDict):
-    """One indicator record from 'economic_data.json'."""
-
-    id: int
-    location: EconomicDataLocationChoices
-    category: EconomicDataCategoryChoices
-    subcategory: EconomicDataSubcategoryChoices
-    series_label: str
-    full_name: str
-    technical_name: str
-    frequency: EconomicPublicationFrequencyChoices
-    source: EconomicDataSourceChoices
-    ticker: str
-    base_unit: str
-    base_currency: str
-    default_mode: IndicatorDisplayModeChoices
-    description: str
-    source_url: str
-    measure_type: str
-    parent_series_label: str
-    expansion_relation: str
-    is_hidden: bool
-    publication_schedule_mode: NotRequired[str]
-    base_year: NotRequired[int]
-
-
-class _EconomicIndicatorDefaults(TypedDict):
-    """ORM defaults for 'EconomicIndicatorInformationModel.update_or_create'."""
-
-    location: EconomicDataLocationChoices
-    category: EconomicDataCategoryChoices
-    subcategory: EconomicDataSubcategoryChoices
-    series_label: str
-    full_name: str
-    technical_name: str
-    frequency: EconomicPublicationFrequencyChoices
-    source: EconomicDataSourceChoices
-    ticker: str
-    base_unit: str
-    base_currency: str
-    default_mode: IndicatorDisplayModeChoices
-    description: str
-    source_url: str
-    measure_type: str
-    parent_series_label: str
-    expansion_relation: str
-    is_hidden: bool
-    publication_schedule_mode: str
-    base_year: NotRequired[int]
-
-
-_ECONOMIC_INDICATOR_JSON_ADAPTER: TypeAdapter[list[_EconomicIndicatorJsonRecord]] = (
-    TypeAdapter[list[_EconomicIndicatorJsonRecord]](
-        type=list[_EconomicIndicatorJsonRecord]
-    )
-)
-
-
 class GenerateBaseEconomicIndicatorInformationView(BaseAPIView):
     """Generate Base Economic Indicator Information APIView."""
 
@@ -173,53 +99,10 @@ class GenerateBaseEconomicIndicatorInformationView(BaseAPIView):
     )
     def post(self, _request: Request) -> Response:
         """Generate economic indicator information from 'economic_data.json'."""
-        with open(file=ECONOMIC_DATA_JSON) as f:
-            indicator_records: object = json.load(fp=f)
         try:
-            indicator_json_entries: object = (
-                _ECONOMIC_INDICATOR_JSON_ADAPTER.validate_python(indicator_records)
-            )
-        except PydanticValidationError as exc:
-            raise ValidationError(detail=f"Invalid economic_data.json: {exc}") from exc
-
-        for indicator_json_entry in indicator_json_entries:
-            logger.info(
-                "Generating economic indicator information: %s",
-                indicator_json_entry["full_name"],
-            )
-            indicator_defaults: _EconomicIndicatorDefaults = _EconomicIndicatorDefaults(
-                location=indicator_json_entry["location"],
-                category=indicator_json_entry["category"],
-                subcategory=indicator_json_entry["subcategory"],
-                series_label=indicator_json_entry["series_label"],
-                full_name=indicator_json_entry["full_name"],
-                technical_name=indicator_json_entry["technical_name"],
-                frequency=indicator_json_entry["frequency"],
-                source=indicator_json_entry["source"],
-                ticker=indicator_json_entry["ticker"],
-                base_unit=indicator_json_entry["base_unit"],
-                base_currency=indicator_json_entry["base_currency"],
-                default_mode=indicator_json_entry["default_mode"],
-                description=indicator_json_entry["description"],
-                source_url=indicator_json_entry["source_url"],
-                measure_type=indicator_json_entry["measure_type"],
-                parent_series_label=indicator_json_entry["parent_series_label"],
-                expansion_relation=indicator_json_entry["expansion_relation"],
-                is_hidden=indicator_json_entry["is_hidden"],
-                publication_schedule_mode=indicator_json_entry.get(
-                    "publication_schedule_mode",
-                    PublicationScheduleModeChoices.CALENDAR,
-                ),
-            )
-            if "base_year" in indicator_json_entry:
-                indicator_defaults["base_year"] = indicator_json_entry["base_year"]
-            indicator, _ = EconomicIndicatorInformationModel.objects.update_or_create(
-                id=indicator_json_entry["id"],
-                defaults=indicator_defaults,
-            )
-            # Lookup by indicator only — including null date fields in the
-            # lookup creates a second empty schedule whenever dates are filled.
-            PublicationScheduleModel.objects.get_or_create(indicator=indicator)
+            generate_base_economic_indicator_information()
+        except ValueError as exc:
+            raise ValidationError(detail=str(exc)) from exc
 
         bump_versioned_redis_cache(
             namespace=VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME[

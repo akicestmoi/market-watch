@@ -16,6 +16,7 @@ from economic_overview.models.economic_indicators import (
     EconomicIndicatorInformationModel,
     IndicatorMeasureTypeChoices,
     PublicationScheduleModeChoices,
+    ScheduleSyncStatusChoices,
 )
 from economic_overview.models.publication import PublicationScheduleModel
 from economic_overview.services.config.common import ANNUAL_GDP_GROWTH_TICKER
@@ -284,6 +285,18 @@ def _fetch_upcoming_publication_dates_for_indicator(
     )
 
 
+def _set_schedule_sync_status(
+    *,
+    indicator: EconomicIndicatorInformationModel,
+    schedule_sync_status: ScheduleSyncStatusChoices,
+) -> None:
+    """Persist 'schedule_sync_status' when it differs from the stored value."""
+    if indicator.schedule_sync_status == schedule_sync_status.value:
+        return
+    indicator.schedule_sync_status = schedule_sync_status.value
+    indicator.save(update_fields=["schedule_sync_status"])
+
+
 def _roll_publication_schedule_forward(
     publication_schedule: PublicationScheduleModel,
     next_publication_dates: list[datetime],
@@ -299,17 +312,21 @@ def _roll_publication_schedule_forward(
         next_publication_dates[1] if len(next_publication_dates) > 1 else None
     )
     publication_schedule.save()
+    _set_schedule_sync_status(
+        indicator=publication_schedule.indicator,
+        schedule_sync_status=ScheduleSyncStatusChoices.SYNCED,
+    )
 
 
 class _PublicationScheduleScrapeTarget(NamedTuple):
-    """Schedule row that needs a calendar scrape before rolling forward."""
+    """Publication schedule that needs a calendar scrape before rolling forward."""
 
     indicator: EconomicIndicatorInformationModel
     publication_schedule: PublicationScheduleModel
 
 
 class _PublicationScheduleScrapeBatch(NamedTuple):
-    """Schedule rows to scrape and indicator names skipped without a scrape."""
+    """Schedules to scrape and indicator names skipped without a scrape."""
 
     scrape_targets: list[_PublicationScheduleScrapeTarget]
     schedules_not_updated: list[str]
@@ -333,6 +350,10 @@ def _list_publication_schedule_scrape_targets(
                 "Skipping calendar scrape for monthly-update indicator: %s",
                 indicator.full_name,
             )
+            _set_schedule_sync_status(
+                indicator=indicator,
+                schedule_sync_status=ScheduleSyncStatusChoices.NOT_SCHEDULED,
+            )
             continue
         publication_schedule, _created = PublicationScheduleModel.objects.get_or_create(
             indicator=indicator
@@ -345,6 +366,10 @@ def _list_publication_schedule_scrape_targets(
                 msg=f"Current publication date for indicator: {
                     indicator.full_name
                 } is not reached. Skipping update.",
+            )
+            _set_schedule_sync_status(
+                indicator=indicator,
+                schedule_sync_status=ScheduleSyncStatusChoices.SYNCED,
             )
             schedules_not_updated.append(indicator.full_name)
             continue
@@ -397,6 +422,10 @@ def _update_publication_schedules_for_indicators(
         scrape_targets, scraped_publication_dates, strict=True
     ):
         if next_publication_dates is None:
+            _set_schedule_sync_status(
+                indicator=scrape_target.indicator,
+                schedule_sync_status=ScheduleSyncStatusChoices.NOT_SYNCED,
+            )
             schedules_not_updated.append(scrape_target.indicator.full_name)
             continue
         if not next_publication_dates:
@@ -404,6 +433,10 @@ def _update_publication_schedules_for_indicators(
                 msg=f"No publication dates found for indicator: {
                     scrape_target.indicator.full_name
                 }",
+            )
+            _set_schedule_sync_status(
+                indicator=scrape_target.indicator,
+                schedule_sync_status=ScheduleSyncStatusChoices.NOT_SYNCED,
             )
             schedules_not_updated.append(scrape_target.indicator.full_name)
             continue

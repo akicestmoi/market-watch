@@ -1,7 +1,7 @@
 """DRF response serializers for economic overview API outputs."""
 
 from rest_framework import serializers
-from rest_framework.fields import CharField, IntegerField
+from rest_framework.fields import BooleanField, CharField, IntegerField
 
 from core.open_api.serializers import APIModelSerializer, APISerializer
 from economic_overview.models.economic_indicators import (
@@ -32,6 +32,27 @@ class UpdatePublicationScheduleResponseSerializer(APISerializer):
     status: CharField = serializers.CharField()
     schedule_not_updated: serializers.ListField = serializers.ListField(
         child=serializers.CharField()
+    )
+
+
+class ScheduleNotSyncedIndicatorSerializer(APISerializer):
+    """One indicator whose release calendar is still not synced."""
+
+    full_name: CharField = serializers.CharField()
+    location: CharField = serializers.CharField()
+    # djangorestframework-stubs: field name "source" shadows Field.source; invariant in stubs.
+    source: CharField = serializers.CharField()  # pyright: ignore[reportIncompatibleVariableOverride]
+    is_hidden: BooleanField = serializers.BooleanField()
+    schedule_sync_status: CharField = serializers.CharField()
+    current_publication_date: CharField = serializers.CharField(allow_null=True)
+    next_publication_date: CharField = serializers.CharField(allow_null=True)
+
+
+class ListScheduleNotSyncedIndicatorsResponseSerializer(APISerializer):
+    """Response listing indicators with a not-synced release calendar."""
+
+    indicators: ScheduleNotSyncedIndicatorSerializer = (
+        ScheduleNotSyncedIndicatorSerializer(many=True)
     )
 
 
@@ -189,6 +210,7 @@ class EconomicIndicatorInformationSerializer(APIModelSerializer):
             "expansion_relation",
             "is_hidden",
             "publication_schedule_mode",
+            "schedule_sync_status",
         ]
 
 
