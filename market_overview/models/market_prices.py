@@ -18,7 +18,7 @@ from market_overview.models.common import LocationChoices
 class AssetClassChoices(models.TextChoices):
     """Broad asset classes used in the market overview catalog."""
 
-    STOCKS = "STOCKS", _(message="Stocks")
+    EQUITY_INDEX = "EQUITY_INDEX", _(message="Equity Index")
     RATES = "RATES", _(message="Interest Rates")
     FX = "FX", _(message="Exchange Rates")
     CRYPTO = "CRYPTO", _(message="Crypto Exchange Rates")
@@ -79,7 +79,7 @@ class AssetModel(BaseModel):
     asset_class: models.CharField[str, str] = models.CharField(
         max_length=50,
         choices=AssetClassChoices.choices,
-        help_text="Broad asset class (stocks, rates, FX, crypto, commodities, …).",
+        help_text="Broad asset class (equity index, rates, FX, crypto, commodities, …).",
     )
     location: models.CharField[str | None, str | None] = models.CharField(
         max_length=2,

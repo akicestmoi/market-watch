@@ -44,7 +44,7 @@ class TestMarketRecapView(TestCase):
             short_name="TEST",
             full_name="Test Asset",
             asset_id=1,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
             location=LocationChoices.US,
         )
@@ -91,7 +91,7 @@ class TestMarketRecapView(TestCase):
             "day_events_by_location": [],
             "data_to_display": [
                 DisplayData(
-                    asset_class="Stocks",
+                    asset_class="Equity Index",
                     locations=[
                         _DisplayAssetbyLocation(
                             location="North America",
@@ -112,7 +112,7 @@ class TestMarketRecapView(TestCase):
                 )
             ],
             "left_asset_classes": [
-                "Stocks",
+                "Equity Index",
                 "Commodities",
                 "Exchange Rates",
                 "Crypto Exchange Rates",
@@ -151,7 +151,7 @@ class TestMarketRecapView(TestCase):
         default_previous_date: date = date(year=2025, month=12, day=12)
         assert response.context.get("data_to_display") == [
             DisplayData(
-                asset_class="Stocks",
+                asset_class="Equity Index",
                 locations=[
                     _DisplayAssetbyLocation(
                         location="North America",
@@ -172,7 +172,7 @@ class TestMarketRecapView(TestCase):
             )
         ]
         assert response.context.get("left_asset_classes") == [
-            "Stocks",
+            "Equity Index",
             "Commodities",
             "Exchange Rates",
             "Crypto Exchange Rates",
@@ -227,7 +227,7 @@ class TestMarketRecapView(TestCase):
         default_previous_date: date = date(year=2025, month=12, day=12)
         assert response.context.get("data_to_display") == [
             DisplayData(
-                asset_class="Stocks",
+                asset_class="Equity Index",
                 locations=[
                     _DisplayAssetbyLocation(
                         location="North America",
@@ -248,7 +248,7 @@ class TestMarketRecapView(TestCase):
             ),
         ]
         assert response.context.get("left_asset_classes") == [
-            "Stocks",
+            "Equity Index",
             "Commodities",
             "Exchange Rates",
             "Crypto Exchange Rates",
@@ -298,7 +298,7 @@ class TestMarketRecapView(TestCase):
         default_previous_date: date = date(year=2025, month=12, day=12)
         assert response.context.get("data_to_display") == [
             DisplayData(
-                asset_class="Stocks",
+                asset_class="Equity Index",
                 locations=[
                     _DisplayAssetbyLocation(
                         location="North America",
@@ -319,7 +319,7 @@ class TestMarketRecapView(TestCase):
             ),
         ]
         assert response.context.get("left_asset_classes") == [
-            "Stocks",
+            "Equity Index",
             "Commodities",
             "Exchange Rates",
             "Crypto Exchange Rates",
@@ -375,7 +375,7 @@ class TestMarketRecapView(TestCase):
         assert response.status_code == 200
         assert response.context.get("data_to_display") == [
             DisplayData(
-                asset_class="Stocks",
+                asset_class="Equity Index",
                 locations=[
                     _DisplayAssetbyLocation(
                         location="North America",
@@ -396,7 +396,7 @@ class TestMarketRecapView(TestCase):
             ),
         ]
         assert response.context.get("left_asset_classes") == [
-            "Stocks",
+            "Equity Index",
             "Commodities",
             "Exchange Rates",
             "Crypto Exchange Rates",
@@ -452,7 +452,7 @@ class TestMarketRecapView(TestCase):
         assert response.status_code == 200
         assert response.context.get("data_to_display") == [
             DisplayData(
-                asset_class="Stocks",
+                asset_class="Equity Index",
                 locations=[
                     _DisplayAssetbyLocation(
                         location="North America",
@@ -473,7 +473,7 @@ class TestMarketRecapView(TestCase):
             )
         ]
         assert response.context.get("left_asset_classes") == [
-            "Stocks",
+            "Equity Index",
             "Commodities",
             "Exchange Rates",
             "Crypto Exchange Rates",
@@ -521,7 +521,7 @@ class TestMarketRecapView(TestCase):
             short_name="TEST2",
             full_name="Test Asset 2",
             asset_id=2,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
             location=LocationChoices.US,
         )
@@ -542,7 +542,7 @@ class TestMarketRecapView(TestCase):
         assert response.status_code == 200
         assert response.context.get("data_to_display") == [
             DisplayData(
-                asset_class="Stocks",
+                asset_class="Equity Index",
                 locations=[
                     _DisplayAssetbyLocation(
                         location="North America",
@@ -573,7 +573,7 @@ class TestMarketRecapView(TestCase):
             )
         ]
         assert response.context.get("left_asset_classes") == [
-            "Stocks",
+            "Equity Index",
             "Commodities",
             "Exchange Rates",
             "Crypto Exchange Rates",
@@ -614,7 +614,7 @@ class TestMarketRecapView(TestCase):
             short_name="TEST2",
             full_name="Test Asset 2",
             asset_id=2,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
             location=LocationChoices.US,
         )
@@ -635,7 +635,7 @@ class TestMarketRecapView(TestCase):
         assert response.status_code == 200
         assert response.context.get("data_to_display") == [
             DisplayData(
-                asset_class="Stocks",
+                asset_class="Equity Index",
                 locations=[
                     _DisplayAssetbyLocation(
                         location="North America",
@@ -666,7 +666,7 @@ class TestMarketRecapView(TestCase):
             )
         ]
         assert response.context.get("left_asset_classes") == [
-            "Stocks",
+            "Equity Index",
             "Commodities",
             "Exchange Rates",
             "Crypto Exchange Rates",

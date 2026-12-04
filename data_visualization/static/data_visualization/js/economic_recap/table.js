@@ -181,25 +181,25 @@ function updateRow(row, mode) {
 }
 
 const SOURCE_LABEL_BY_CODE = {
-  INSEE: "INSEE (National Institute of Statistics and Economic Studies)",
-  EUROSTAT: "Eurostat (Statistical Office of the European Union)",
-  FRED: "FRED (Federal Reserve Economic Data)",
+  INSEE: "INSEE",
+  EUROSTAT: "Eurostat",
+  FRED: "FRED",
   UNIV_MICHIGAN: "University of Michigan",
-  JP_CABINET_OFFICE: "CAO (Japan Cabinet Office)",
-  STAT_OF_JP: "e-Stat (Statistics of Japan)",
-  MLIT: "MLIT (Ministry of Land, Infrastructure, Transport and Tourism)",
-  METI: "METI (Ministry of Economy, Trade and Industry)",
-  BOJ: "BOJ (Bank of Japan)",
-  MOF: "MOF (Ministry of Finance, Japan)",
-  ECB: "ECB (European Central Bank)",
-  IMF: "IMF (International Monetary Fund)",
-  OECD: "OECD (Organisation for Economic Co-operation and Development)",
-  BEA: "BEA (Bureau of Economic Analysis)",
-  BANQUE_DE_FRANCE: "BdF (Banque de France)",
+  JP_CABINET_OFFICE: "CAO",
+  STAT_OF_JP: "e-Stat",
+  MLIT: "MLIT",
+  METI: "METI",
+  BOJ: "BOJ",
+  MOF: "MOF",
+  ECB: "ECB",
+  IMF: "IMF",
+  OECD: "OECD",
+  BEA: "BEA",
+  BANQUE_DE_FRANCE: "BdF",
   CONFERENCE_BOARD: "Conference Board",
-  ISM: "ISM (Institute for Supply Management)",
-  NAHB: "NAHB (National Association of Home Builders)",
-  CENSUS: "Census (US Census Bureau)",
+  ISM: "ISM",
+  NAHB: "NAHB",
+  CENSUS: "Census",
   TRADING_ECONOMICS: "Trading Economics",
 };
 
@@ -253,35 +253,39 @@ function doesInputSeriesMatchRecapRecord(inputSeriesName, record) {
   return false;
 }
 
-function doesDerivedNeedOwnSourceLink(inputSeriesPart) {
+function getDocsUrlFromDerivedInputSeries(inputSeriesPart) {
   /**
-   * Own derivation stays a plain label when any listed input is already a
-   * clickable Source row in this table. Link only when none of those inputs
-   * are present with a docs URL (e.g. Palma feeds that are not table lines).
+   * Docs URL of the first listed input series that already has a Source link
+   * in this table (the upstream source the row was derived from).
    */
   const inputSeriesNames = (inputSeriesPart || "")
     .split(";")
     .map((part) => part.trim())
     .filter(Boolean);
   if (inputSeriesNames.length === 0) {
-    return true;
+    return "";
   }
   const recapRecords = listEconomicRecapRecords();
-  const hasLinkedInputInTable = inputSeriesNames.some((inputSeriesName) => {
+  for (const inputSeriesName of inputSeriesNames) {
     const matchedRecord = recapRecords.find((record) =>
       doesInputSeriesMatchRecapRecord(inputSeriesName, record)
     );
-    return Boolean(
-      matchedRecord && extractSourceDocsUrl(matchedRecord.source_url)
-    );
-  });
-  return !hasLinkedInputInTable;
+    const inputDocsUrl = matchedRecord
+      ? extractSourceDocsUrl(matchedRecord.source_url)
+      : "";
+    if (inputDocsUrl) {
+      return inputDocsUrl;
+    }
+  }
+  return "";
 }
 
 function formatRecapSourceDisplay(record) {
   /**
    * Source column label + docs URL. Derived 'source_url' is
    * 'Agency[, Agency] || Input indicator[; …][ || https://…]'.
+   * Derived links open the upstream input source when that row is in the
+   * table; otherwise the trailing https in 'source_url'.
    */
   const sourceAgencyLabel =
     SOURCE_LABEL_BY_CODE[record.source] || record.source || "—";
@@ -297,12 +301,12 @@ function formatRecapSourceDisplay(record) {
       derivedSourceParts.find(
         (part) => part !== agenciesLabel && !/^https?:\/\//i.test(part)
       ) || "";
-    const docsUrl = extractSourceDocsUrl(rawSourceUrl);
-    const shouldLinkOwnDerivation =
-      Boolean(docsUrl) && doesDerivedNeedOwnSourceLink(inputSeriesPart);
+    const upstreamDocsUrl =
+      getDocsUrlFromDerivedInputSeries(inputSeriesPart) ||
+      extractSourceDocsUrl(rawSourceUrl);
     return {
-      label: `Own derivation (${agenciesLabel})`,
-      url: shouldLinkOwnDerivation ? docsUrl : "",
+      label: `Derived (${agenciesLabel})`,
+      url: upstreamDocsUrl,
     };
   }
   // Non-derived series usually store a single docs URL in source_url.

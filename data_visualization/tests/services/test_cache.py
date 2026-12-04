@@ -8,12 +8,17 @@ from pydantic import TypeAdapter
 
 from core.testing import MockRedis
 from data_visualization.services.cache import (
+    BondMarketPageCacheType,
     EconomicDisplayCacheType,
     _format_economic_display_cache_key,
+    _get_cache_version_for_bond_market_page,
+    _get_cache_version_for_economic_display,
+    bump_bond_market_page_cache,
     bump_economic_display_cache,
     bump_sector_analysis_page_cache,
-    get_cache_version_for_economic_display,
+    get_cached_bond_market_page,
     get_cached_economic_display,
+    set_cached_bond_market_page,
     set_cached_economic_display,
 )
 
@@ -92,7 +97,7 @@ class TestEconomicDisplayCache(TestCase):
         fake_redis: MockRedis = MockRedis()
         fake_redis.stored["data_visualization:economic_display:version"] = "7"
         mock_get_redis_client.return_value = fake_redis
-        version: str = get_cache_version_for_economic_display()
+        version: str = _get_cache_version_for_economic_display()
         key: str = _format_economic_display_cache_key(
             cache_type=EconomicDisplayCacheType.RECAP, fingerprint="FR,US"
         )
@@ -149,4 +154,66 @@ class TestEconomicDisplayCache(TestCase):
         assert (
             fake_redis.stored.get("data_visualization:sector_analysis_page:version")
             == "4"
+        )
+
+
+class TestBondMarketPageCache(TestCase):
+    """Tests for Bond Market page Redis helpers."""
+
+    @patch(target="core.services.cache.get_redis_client")
+    def test_set_and_get_cached_bond_market_page(
+        self, mock_get_redis_client: MagicMock
+    ) -> None:
+        """
+        GIVEN a Redis client that stores setex values
+        WHEN setting then getting a typed Bond Market payload
+        THEN the validated payload is returned
+        """
+        fake_redis: MockRedis = MockRedis()
+        mock_get_redis_client.return_value = fake_redis
+        payload: list[ChartCacheProbe] = [
+            ChartCacheProbe(category="Ownership", label="Foreign")
+        ]
+
+        set_cached_bond_market_page(
+            cache_type=BondMarketPageCacheType.OWNERSHIP,
+            fingerprint="ownership",
+            payload=payload,
+        )
+        result: list[ChartCacheProbe] | None = get_cached_bond_market_page(
+            cache_type=BondMarketPageCacheType.OWNERSHIP,
+            fingerprint="ownership",
+            adapter=_CHART_CACHE_PROBE_ADAPTER,
+        )
+
+        assert result == payload
+        assert fake_redis.stored
+
+    @patch(target="core.services.cache.get_redis_client")
+    def test_bump_bond_market_page_cache_bumps_version_and_deletes_payloads(
+        self, mock_get_redis_client: MagicMock
+    ) -> None:
+        """
+        GIVEN a cached Bond Market page payload
+        WHEN bump_bond_market_page_cache runs
+        THEN the version bumps and the payload key is deleted
+        """
+        fake_redis: MockRedis = MockRedis()
+        mock_get_redis_client.return_value = fake_redis
+        set_cached_bond_market_page(
+            cache_type=BondMarketPageCacheType.AUCTION,
+            fingerprint="US|2026-01-15",
+            payload=[ChartCacheProbe(category="Auction", label="10Y")],
+        )
+        version_before: str = _get_cache_version_for_bond_market_page()
+
+        bump_bond_market_page_cache()
+
+        assert _get_cache_version_for_bond_market_page() != version_before
+        assert (
+            fake_redis.stored.get("data_visualization:bond_market_page:version") == "1"
+        )
+        assert not any(
+            key.startswith("data_visualization:bond_market_page:auction:")
+            for key in fake_redis.stored
         )

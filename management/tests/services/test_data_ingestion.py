@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 
 from django.test import SimpleTestCase
 
+from bond_market_overview.services.bond_auctions import BondAuctionIngestionRunResult
 from core.models import OperationOutcomeChoices
 from core.services.locks import ResourceLocked
 from management.services.data_ingestion import (
@@ -23,7 +24,6 @@ from management.services.data_ingestion import (
     ingest_market_watch_date_range,
     ingest_market_watch_day,
 )
-from market_overview.services.bond_auctions import BondAuctionIngestionRunResult
 
 
 class TestIngestBondAuctionsStep(SimpleTestCase):

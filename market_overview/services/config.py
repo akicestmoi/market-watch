@@ -1,10 +1,7 @@
 """Static URLs and location lists for market price / holiday services."""
 
-import re
 from collections.abc import Mapping
 from types import MappingProxyType
-
-from dateutil.relativedelta import relativedelta
 
 from market_overview.models.common import EquityIndexChoices, LocationChoices
 
@@ -36,11 +33,11 @@ HOLIDAY_COUNTRIES: list[LocationChoices] = [
 HOLIDAY_API_URL: str = "https://date.nager.at/api/v3/publicholidays/"
 
 # ---------------------------------------------------------------------------
-# Sector analysis (single names + index weight proxies)
+# Sector analysis (index members + index weight proxies)
 # ---------------------------------------------------------------------------
-"""Catalog path and public weight-proxy URLs for SPX / CAC 40 / Nikkei 225."""
+"""Index-members path and public weight-proxy URLs for SPX / CAC 40 / Nikkei 225."""
 
-SINGLE_NAMES_JSON: str = "market_overview/data_sources/single_names.json"
+INDEX_MEMBERS_JSON: str = "market_overview/data_sources/index_members.json"
 EARNINGS_WATCHLIST_JSON: str = "market_overview/data_sources/earnings_watchlist.json"
 IVV_HOLDINGS_CSV_URL: str = (
     "https://www.ishares.com/us/products/239726/"
@@ -77,76 +74,3 @@ LOCATION_BY_EQUITY_INDEX: Mapping[EquityIndexChoices, LocationChoices] = (
         }
     )
 )
-
-# ---------------------------------------------------------------------------
-# Bond auctions (US Fiscal Data, Japan MOF, France AFT)
-# ---------------------------------------------------------------------------
-"""Official auction calendar and result source URLs for US / FR / JP."""
-
-US_TREASURY_AUCTIONS_API_URL: str = (
-    "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/"
-    "v1/accounting/od/auctions_query"
-)
-# Announced, not-yet-held auctions (Fiscal Data auctions_query lags the forward book).
-US_TREASURY_DIRECT_UPCOMING_URL: str = (
-    "https://www.treasurydirect.gov/TA_WS/securities/upcoming"
-)
-MOF_JGB_AUCTION_RESULTS_XLS_URL: str = (
-    "https://www.mof.go.jp/english/policy/jgbs/auction/past_auction_results/"
-    "Auction_Results_for_JGBs.xls"
-)
-MOF_TBILL_AUCTION_RESULTS_XLS_URL: str = (
-    "https://www.mof.go.jp/english/policy/jgbs/auction/past_auction_results/"
-    "Auction_Results_for_T-bills.xls"
-)
-MOF_AUCTION_CALENDAR_INDEX_URL: str = (
-    "https://www.mof.go.jp/english/policy/jgbs/auction/calendar/index.htm"
-)
-MOF_AUCTION_CALENDAR_MONTH_URL_TEMPLATE: str = (
-    "https://www.mof.go.jp/english/policy/jgbs/auction/calendar/{yy}{mm}e.htm"
-)
-AFT_LATEST_AUCTIONS_URL: str = "https://www.aft.gouv.fr/en/dernieres-adjudications"
-AFT_AUCTION_CALENDAR_URL: str = (
-    "https://www.aft.gouv.fr/en/auction-indicative-calendars"
-)
-# French key-figures page that links the cumulative OAT/BTAN auction-history workbook.
-AFT_OAT_KEY_FIGURES_URL: str = "https://www.aft.gouv.fr/fr/principaux-chiffres-oat"
-
-BOND_AUCTION_LOCATIONS: list[LocationChoices] = [
-    LocationChoices.US,
-    LocationChoices.FR,
-    LocationChoices.JP,
-]
-
-BOND_AUCTION_ANNOUNCED_TENOR_PATTERN: re.Pattern[str] = re.compile(
-    pattern=r"(?P<count>\d+)\s*[- ]?\s*"
-    r"(?P<unit>week|weeks|wk|w|month|months|mo|m|year|years|yr|y)\b",
-    flags=re.IGNORECASE,
-)
-
-# Usage of dict: (normalized unit, count) → relative maturity delta from
-# the auction day.
-BOND_AUCTION_MATURITY_DELTA_BY_ANNOUNCED_UNIT: dict[tuple[str, int], relativedelta] = {
-    ("W", 4): relativedelta(weeks=4),
-    ("W", 8): relativedelta(weeks=8),
-    ("W", 13): relativedelta(months=3),
-    ("W", 26): relativedelta(months=6),
-    ("W", 52): relativedelta(years=1),
-    ("M", 1): relativedelta(weeks=4),
-    ("M", 2): relativedelta(weeks=8),
-    ("M", 3): relativedelta(months=3),
-    ("M", 6): relativedelta(months=6),
-    ("M", 12): relativedelta(years=1),
-    ("Y", 1): relativedelta(years=1),
-    ("Y", 2): relativedelta(years=2),
-    ("Y", 3): relativedelta(years=3),
-    ("Y", 5): relativedelta(years=5),
-    ("Y", 7): relativedelta(years=7),
-    ("Y", 10): relativedelta(years=10),
-    ("Y", 15): relativedelta(years=15),
-    ("Y", 20): relativedelta(years=20),
-    ("Y", 30): relativedelta(years=30),
-    ("Y", 40): relativedelta(years=40),
-}
-
-BOND_AUCTION_DEFAULT_MATURITY_DELTA: relativedelta = relativedelta(years=10)

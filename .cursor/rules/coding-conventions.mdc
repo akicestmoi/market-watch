@@ -78,6 +78,32 @@ Each Django app keeps a fixed layout. Do not invent parallel folders for the sam
 | Tests                               | `<app>/tests/` mirroring services (incl. `tests/services/scrapers/`) / views / tasks          |
 | Static JSON / fixtures used by code | `<app>/data_sources/`                                                                         |
 
+### Domain `urlpatterns` order (not `data_visualization`)
+
+In every domain app’s `urls.py` (and other non-UI `urlpatterns` lists such as `core/urls.py` / `management/urls.py`), keep routes **alphabetical** and grouped by **derivation**: the bare parent path first, then its children under that prefix, also alphabetical. Do **not** apply this to `data_visualization/urls.py` (HTML page routes stay in their own UI-oriented order).
+
+```python
+# ✅ GOOD — alphabetical families; parent before children
+urlpatterns: list[URLPattern] = [
+    path(route="easy", view=…),
+    path(route="easy/thing", view=…),
+    path(route="easy/yyy", view=…),
+    path(route="simple", view=…),
+    path(route="simple/stuff", view=…),
+    path(route="simple/zzz", view=…),
+]
+
+# ❌ BAD — children before parent; families interleaved / out of alpha order
+urlpatterns: list[URLPattern] = [
+    path(route="simple/zzz", view=…),
+    path(route="easy/thing", view=…),
+    path(route="easy", view=…),
+    path(route="simple", view=…),
+]
+```
+
+When you add or rename a route, re-sort the whole `urlpatterns` list to match — do not append at the bottom out of order.
+
 ### Redis caches live in `<app>/services/cache.py`
 
 When an app stores computed payloads in Redis (display digests, article analyses, …), put those get/set/list helpers in **`<app>/services/cache.py`**. Create the module only if the app has at least one Redis-backed cache. Do not scatter Redis key builders or clients across domain service modules.
@@ -543,6 +569,37 @@ Skip the comment only when the index is a conventional loop/`enumerate` counter,
 
 A function (including its signature and docstring) must stay **at most 60 lines**. When it grows past that, extract helpers with clear names so each piece has one job. Do not keep a long function because “it is only one algorithm” — split the steps. Prefer staying well under the cap when a clean extract is obvious.
 
+### Do not add passthrough helpers
+
+Do **not** invent a private (or public) helper that only forwards into an existing function with the same job — same lookup keys, same updates, no extra branching, no shared reuse beyond one call site. Call the real function at the use site instead. Extract only when the helper adds a rule, packs a repeated multi-step block, or is used from more than one place.
+
+```python
+# ❌ BAD — thin wrapper that only calls upsert_with_logs with fixed field lists
+def _upsert_scraped_bond_holder(*, scraped_bond_holder: ScrapedBondHolder) -> None:
+    upsert_with_logs(
+        model=BondHolderModel,
+        log_model=BondHolderUpdateLogModel,
+        lookup_kwargs={...},
+        updates={...},
+        logging_on_fields=["amount"],
+        none_skip_fields=["amount"],
+    )
+
+for scraped_bond_holder in scraped_bond_holders:
+    _upsert_scraped_bond_holder(scraped_bond_holder=scraped_bond_holder)
+
+# ✅ GOOD — call the existing helper directly in the loop
+for scraped_bond_holder in scraped_bond_holders:
+    upsert_with_logs(
+        model=BondHolderModel,
+        log_model=BondHolderUpdateLogModel,
+        lookup_kwargs={...},
+        updates={...},
+        logging_on_fields=["amount"],
+        none_skip_fields=["amount"],
+    )
+```
+
 ## Module layout
 
 Python modules use this top-to-bottom order:
@@ -550,7 +607,7 @@ Python modules use this top-to-bottom order:
 1. **Module docstring**
 2. **Imports**
 3. **Module-level globals / constants** that **belong in this module** (dispatch maps, local cache sizes, **not** app-wide URLs/series maps — those go in `services/config.py`) — all of these sit here, at the top
-4. **Public-function clusters** (less complex → more complex), each shaped as:
+4. **Public-function clusters**, each shaped as:
 
 ```text
 [TypedDict / NamedTuple / enum / small class used first by public_x]
@@ -561,6 +618,15 @@ public_x
 [_helpers used only by public_y]
 public_y   # may reuse types/helpers already declared above
 ```
+
+**Public (external) function order** — apply in this priority:
+
+1. **Usage** — if public `A` calls public `B`, define `B` before `A`.
+2. **Complexity** — when there is no call edge between two publics, simpler before more complex.
+
+Complexity still bands the list: unrelated simpler publics stay above a more complex public even when another simple public is a dependency of that complex one. Example: easy `z`, easy `x` used by complex `y` → `z`, then `x`, then `y` (not `x`, `y`, then `z`).
+
+Private `_helpers` stay **above** their owning public, in **call order**, as in the cluster shape above. That helper rule is separate from public-vs-public ordering.
 
 Do **not** park all types at the top of the module. Declare each type **immediately before the first public function (or view class) that uses it**. If type `A` is referenced by type `B`, `A` comes first within that cluster. Types/helpers shared with a later public stay where they were first declared — do not redeclare them.
 

@@ -41,7 +41,7 @@ class TestMarketDataServices(TestCase):
             short_name="TEST",
             full_name="Test Asset",
             asset_id=1,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
             location=self.location,
         )
@@ -79,7 +79,7 @@ class TestMarketDataServices(TestCase):
         assert result == [
             PriceChange(
                 asset_id=1,
-                asset_class=AssetClassChoices.STOCKS,
+                asset_class=AssetClassChoices.EQUITY_INDEX,
                 short_name="TEST",
                 full_name="Test Asset",
                 maturity=None,
@@ -117,7 +117,7 @@ class TestMarketDataServices(TestCase):
         assert result == [
             PriceChange(
                 asset_id=1,
-                asset_class=AssetClassChoices.STOCKS,
+                asset_class=AssetClassChoices.EQUITY_INDEX,
                 short_name="TEST",
                 full_name="Test Asset",
                 maturity=None,
@@ -155,7 +155,7 @@ class TestMarketDataServices(TestCase):
         assert result == [
             PriceChange(
                 asset_id=1,
-                asset_class=AssetClassChoices.STOCKS,
+                asset_class=AssetClassChoices.EQUITY_INDEX,
                 short_name="TEST",
                 full_name="Test Asset",
                 maturity=None,
@@ -257,7 +257,7 @@ class TestMarketDataServices(TestCase):
         assert result == [
             PriceChange(
                 asset_id=1,
-                asset_class=AssetClassChoices.STOCKS,
+                asset_class=AssetClassChoices.EQUITY_INDEX,
                 short_name="TEST",
                 full_name="Test Asset",
                 maturity=None,
@@ -550,7 +550,7 @@ class TestMarketDataServices(TestCase):
             short_name="STOCK",
             full_name="Stock Asset",
             asset_id=100,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
             location=self.location,
         )
@@ -859,7 +859,7 @@ class TestMarketDataServices(TestCase):
             short_name="SECOND_ASSET",
             full_name="Second Asset",
             asset_id=2,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
             location=self.location,
         )
@@ -926,7 +926,7 @@ class TestMarketDataServices(TestCase):
             short_name="SECOND_ASSET",
             full_name="Second Asset",
             asset_id=2,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
             location=self.location,
         )
@@ -946,7 +946,7 @@ class TestMarketDataServices(TestCase):
             short_name="THIRD_ASSET",
             full_name="Third Asset",
             asset_id=3,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
             location=self.location,
         )
@@ -1007,7 +1007,7 @@ class TestMarketDataServices(TestCase):
             short_name="SECOND_ASSET",
             full_name="Second Asset",
             asset_id=2,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
             location=self.location,
         )
@@ -1069,7 +1069,7 @@ class TestMarketDataServices(TestCase):
             short_name="SECOND_ASSET",
             full_name="Second Asset",
             asset_id=2,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
             location=self.location,
         )

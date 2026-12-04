@@ -1,4 +1,4 @@
-"""Single-name catalog and daily subsector moves for equity-index sector analysis."""
+"""Index members and daily subsector moves for equity-index sector analysis."""
 
 from datetime import date
 
@@ -8,8 +8,8 @@ from core.models import BaseModel
 from market_overview.models.common import EquityIndexChoices
 
 
-class SingleNameModel(BaseModel):
-    """One company in an equity-index single-name catalog."""
+class IndexMemberModel(BaseModel):
+    """One equity-index constituent used by sector analysis."""
 
     company: models.CharField[str, str] = models.CharField(
         max_length=255,
@@ -33,19 +33,34 @@ class SingleNameModel(BaseModel):
         max_length=16,
         choices=EquityIndexChoices.choices,
         help_text=(
-            "Equity index this catalog entry belongs to "
-            "(S&P 500, CAC 40, or Nikkei 225)."
+            "Equity index this member belongs to (S&P 500, CAC 40, or Nikkei 225)."
+        ),
+    )
+    entry_date: models.DateField[date | None, date | None] = models.DateField(
+        null=True,
+        blank=True,
+        help_text=(
+            "First calendar day this name is active as an index member "
+            "(null means it has always been active)."
+        ),
+    )
+    exit_date: models.DateField[date | None, date | None] = models.DateField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Last calendar day this name is still active for ingest "
+            "(null means it has not exited)."
         ),
     )
 
     # django-stubs: nested Meta options are invariant vs Model.Meta; no alternate stub found.
     class Meta:  # pyright: ignore[reportIncompatibleVariableOverride]
-        """One ticker per equity index in the single-name catalog."""
+        """One ticker per equity index."""
 
         constraints: list[models.BaseConstraint] = [
             models.UniqueConstraint(
                 fields=["equity_index", "ticker"],
-                name="unique_single_name_catalog_equity_index_ticker",
+                name="unique_index_member_equity_index_ticker",
             )
         ]
 
@@ -66,11 +81,11 @@ class IndexSubsectorDailyMoveModel(BaseModel):
     )
     sector: models.CharField[str, str] = models.CharField(
         max_length=100,
-        help_text="Parent sector name from the single-names catalog.",
+        help_text="Parent sector name from the index members.",
     )
     subsector: models.CharField[str, str] = models.CharField(
         max_length=100,
-        help_text="Subsector name from the single-names catalog.",
+        help_text="Subsector name from the index members.",
     )
     weight: models.FloatField[float, float] = models.FloatField(
         help_text=(

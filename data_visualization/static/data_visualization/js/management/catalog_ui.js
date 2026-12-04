@@ -151,6 +151,26 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   });
 
+  // Render bond market endpoints
+  const bondMarketContainer = document.getElementById("bond-market-endpoints");
+  if (bondMarketContainer && ENDPOINTS.bondMarket) {
+    Object.entries(ENDPOINTS.bondMarket).forEach(([subcategory, endpoints]) => {
+      const sortedEndpoints = sortEndpointsByMethod(endpoints);
+      const subcategorySection = createSubcategorySection(subcategory);
+      bondMarketContainer.appendChild(subcategorySection.container);
+      sortedEndpoints.forEach((endpoint) => {
+        const card = createEndpointCard(endpoint, globalIndex, "bondMarket");
+        subcategorySection.grid.appendChild(card);
+        endpointMap.set(globalIndex, {
+          category: "bondMarket",
+          subcategory,
+          endpoint,
+        });
+        globalIndex++;
+      });
+    });
+  }
+
   // Render economic data endpoints
   const economicContainer = document.getElementById("economic-data-endpoints");
   Object.entries(ENDPOINTS.economicData).forEach(([subcategory, endpoints]) => {

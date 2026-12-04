@@ -80,14 +80,27 @@ body {
 
 select.chart-select,
 input[type="date"].chart-select {
-  padding: 0.25rem 0.5rem;
+  padding: 0.35rem 0.65rem;
   border-radius: 0.5rem;
   border: 1px solid #0f172a;
   background-color: #e0f2fe;
   color: #1e293b;
   font-size: 0.9rem;
+  line-height: 1.25;
+  min-height: 2.15rem;
   transition: all 0.2s ease;
   cursor: pointer;
+  box-sizing: border-box;
+  vertical-align: middle;
+}
+
+select.chart-select {
+  appearance: none;
+  padding-right: 2.25rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%231e293b' d='M1.41 0L6 4.58 10.59 0 12 1.41l-6 6-6-6z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 0.75rem;
 }
 
 select.chart-select:hover,
@@ -102,7 +115,6 @@ input[type="date"].chart-select::-webkit-calendar-picker-indicator {
 
 .comparison-select {
   font-size: 0.85rem;
-  padding: 0.2rem 0.4rem;
 }
 
 .btn-primary {
@@ -146,46 +158,37 @@ input[type="date"].chart-select::-webkit-calendar-picker-indicator {
    DROPDOWN CONTAINER LAYOUTS
    ========================================== */
 
-.dropdown-row {
+.dropdown-row,
+.yield-curve-controls,
+.spread-controls,
+.comparison-controls {
   display: flex;
-  gap: 0.5rem;
-  width: 100%;
-  align-items: center;
-  justify-content: center;
-}
-
-.dropdown-row .chart-select {
-  flex: 1;
-  min-width: 0;
-  max-width: 45%;
-  font-size: 0.85rem;
-  padding: 0.25rem 0.5rem;
-}
-
-.yield-curve-controls {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-}
-
-.spread-controls {
-  display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   width: 100%;
   max-width: 100%;
-  flex-wrap: wrap;
+  align-items: center;
   justify-content: center;
+
+  /* Equal band above/below so controls sit between the title line and the chart. */
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+  box-sizing: border-box;
 }
 
-.spread-controls .chart-select {
-  flex: 1;
+.dropdown-row .chart-select,
+.spread-controls .chart-select,
+.comparison-controls .chart-select {
+  flex: 1 1 8rem;
   min-width: 0;
   max-width: 45%;
+  font-size: 0.85rem;
 }
 
 .date-selector-container {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 0.35rem;
 }
 
@@ -194,24 +197,7 @@ input[type="date"].chart-select::-webkit-calendar-picker-indicator {
   white-space: nowrap;
   color: #475569;
   font-weight: 500;
-}
-
-.comparison-controls {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-top: 0.25rem;
-  width: 100%;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-
-.comparison-controls .chart-select {
-  flex: 1;
-  min-width: 0;
-  max-width: 45%;
-  font-size: 0.85rem;
-  padding: 0.25rem 0.5rem;
+  line-height: 1.25;
 }
 
 /* ==========================================
@@ -250,11 +236,10 @@ input[type="date"].chart-select::-webkit-calendar-picker-indicator {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  padding-bottom: 0.75rem;
-  margin-bottom: 0.5rem;
-  border-bottom: 1px solid rgba(30, 64, 175, 0.15);
+  justify-content: flex-start;
+  gap: 0;
+  flex-shrink: 0;
+  width: 100%;
 }
 
 .chart-card h2 {
@@ -262,6 +247,10 @@ input[type="date"].chart-select::-webkit-calendar-picker-indicator {
   font-size: 1.15rem;
   color: #1e40af;
   margin: 0;
+  padding-bottom: 0.55rem;
+  border-bottom: 1px solid rgba(30, 64, 175, 0.15);
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .chart-wrapper {
@@ -270,7 +259,7 @@ input[type="date"].chart-select::-webkit-calendar-picker-indicator {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding-top: 0.75rem;
+  padding-top: 0;
 }
 
 /* ==========================================

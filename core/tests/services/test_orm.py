@@ -38,7 +38,7 @@ class TestUpdateWithLogs(TestCase):
             short_name="TEST",
             full_name="Test Asset",
             asset_id=1,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
         )
         self.market_price: MarketPriceModel = MarketPriceModel.objects.create(
@@ -206,7 +206,7 @@ class TestUpsertWithLogs(TestCase):
             short_name="TEST",
             full_name="Test Asset",
             asset_id=1,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
         )
         self.market_price: MarketPriceModel = MarketPriceModel.objects.create(
@@ -351,14 +351,14 @@ class TestConvertQueryToDictionaryList(TestCase):
             short_name="TEST",
             full_name="Test Asset",
             asset_id=1,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
         )
         self.asset2: AssetModel = AssetModel.objects.create(
             short_name="TEST2",
             full_name="Test Asset 2",
             asset_id=2,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
         )
 
@@ -374,7 +374,7 @@ class TestConvertQueryToDictionaryList(TestCase):
         )
         assert result == [
             {
-                "asset_class": "STOCKS",
+                "asset_class": "EQUITY_INDEX",
                 "asset_id": 1,
                 "asset_type": "EQUITY_INDEX",
                 "full_name": "Test Asset",
@@ -385,7 +385,7 @@ class TestConvertQueryToDictionaryList(TestCase):
                 "ticker": "",
             },
             {
-                "asset_class": "STOCKS",
+                "asset_class": "EQUITY_INDEX",
                 "asset_id": 2,
                 "asset_type": "EQUITY_INDEX",
                 "full_name": "Test Asset 2",
@@ -411,7 +411,7 @@ class TestConvertQueryToDictionaryList(TestCase):
 
         assert result == [
             {
-                "asset_class": "STOCKS",
+                "asset_class": "EQUITY_INDEX",
                 "asset_id": 1,
                 "asset_type": "EQUITY_INDEX",
                 "full_name": "Test Asset",
@@ -424,7 +424,7 @@ class TestConvertQueryToDictionaryList(TestCase):
                 "last_modified": FREEZE_TIME,
             },
             {
-                "asset_class": "STOCKS",
+                "asset_class": "EQUITY_INDEX",
                 "asset_id": 2,
                 "asset_type": "EQUITY_INDEX",
                 "full_name": "Test Asset 2",
@@ -493,7 +493,7 @@ class TestConvertQueryToDictionaryList(TestCase):
         )
         assert result == [
             {
-                "asset_class": "STOCKS",
+                "asset_class": "EQUITY_INDEX",
                 "asset_id": 1,
                 "asset_type": "EQUITY_INDEX",
                 "location": None,
@@ -502,7 +502,7 @@ class TestConvertQueryToDictionaryList(TestCase):
                 "ticker": "",
             },
             {
-                "asset_class": "STOCKS",
+                "asset_class": "EQUITY_INDEX",
                 "asset_id": 2,
                 "asset_type": "EQUITY_INDEX",
                 "location": None,

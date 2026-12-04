@@ -6,18 +6,6 @@ const SECTOR_ANALYSIS_DATA = JSON.parse(
   document.getElementById("sector-analysis-data").textContent,
 );
 
-const LOCATION_LABEL_BY_CODE = {
-  US: "United States",
-  FR: "France",
-  JP: "Japan",
-};
-
-const INDEX_LABEL_BY_CODE = {
-  SPX: "S&P 500",
-  CAC40: "CAC 40",
-  NIKKEI225: "Nikkei 225",
-};
-
 // Best/worst history lines — high-contrast for the top-3 series.
 const PERFORMERS_HISTORY_PALETTE = [
   "rgb(220, 38, 38)",

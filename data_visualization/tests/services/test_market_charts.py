@@ -36,11 +36,11 @@ class TestMarketChartServices(TestCase):
         self.reference_date: date = date(year=2024, month=1, day=15)
         self.previous_curve_date: date = date(year=2024, month=1, day=10)
 
-        self.asset_stock: AssetModel = AssetModel.objects.create(
+        self.asset_equity_index: AssetModel = AssetModel.objects.create(
             short_name="DJIA",
             full_name="Dow Jones Industrial Average",
             asset_id=1,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
             location=LocationChoices.US,
         )
@@ -69,7 +69,7 @@ class TestMarketChartServices(TestCase):
         """
         result: MarketChartsDropdownValues = get_market_charts_dropdown_values()
         assert result == MarketChartsDropdownValues(
-            stocks=[
+            equity_index=[
                 AssetNames(
                     short_name="DJIA",
                     full_name="Dow Jones Industrial Average",
@@ -111,18 +111,18 @@ class TestMarketChartServices(TestCase):
             reference_date=self.reference_date,
             previous_curve_date=self.previous_curve_date,
             yield_curve_location=str(LocationChoices.US.label),
-            stock_name="DJIA",
+            equity_index_name="DJIA",
             fx_name="EURUSD",
             crypto_name="BTC",
             commodity_name="Gold",
             main_rate="UST10Y",
             spread_rate=None,
-            stock_chart_duration=ChartDuration.ONE_MONTH,
+            equity_index_chart_duration=ChartDuration.ONE_MONTH,
             fx_chart_duration=ChartDuration.ONE_MONTH,
             crypto_chart_duration=ChartDuration.ONE_MONTH,
             commodity_chart_duration=ChartDuration.ONE_MONTH,
             spread_rates_chart_duration=ChartDuration.ONE_MONTH,
-            stock_name_compare="",
+            equity_index_name_compare="",
             fx_name_compare="",
             crypto_name_compare="",
             commodity_name_compare="",
@@ -132,7 +132,7 @@ class TestMarketChartServices(TestCase):
             dropdown_values=dropdown_values, front_data=front_data
         )
         assert result == MarketChartsLabels(
-            stocks="Dow Jones Industrial Average",
+            equity_index="Dow Jones Industrial Average",
             fx="Euro US Dollar",
             crypto=None,
             commodity=None,
@@ -140,7 +140,7 @@ class TestMarketChartServices(TestCase):
             main_rate="UST10Y",
             main_rate_full_name="US Treasury 10 Year",
             spread_rate=None,
-            stock_name_compare=None,
+            equity_index_name_compare=None,
             fx_name_compare=None,
             crypto_name_compare=None,
             commodity_name_compare=None,
@@ -159,18 +159,18 @@ class TestMarketChartServices(TestCase):
             reference_date=self.reference_date,
             previous_curve_date=self.previous_curve_date,
             yield_curve_location=str(LocationChoices.US.label),
-            stock_name="DJIA",
+            equity_index_name="DJIA",
             fx_name="EURUSD",
             crypto_name="BTC",
             commodity_name="Gold",
             main_rate="UST10Y",
             spread_rate=None,
-            stock_chart_duration=ChartDuration.ONE_MONTH,
+            equity_index_chart_duration=ChartDuration.ONE_MONTH,
             fx_chart_duration=ChartDuration.ONE_MONTH,
             crypto_chart_duration=ChartDuration.ONE_MONTH,
             commodity_chart_duration=ChartDuration.ONE_MONTH,
             spread_rates_chart_duration=ChartDuration.ONE_MONTH,
-            stock_name_compare="DJIA",
+            equity_index_name_compare="DJIA",
             fx_name_compare="EURUSD",
             crypto_name_compare="",
             commodity_name_compare="",
@@ -180,7 +180,7 @@ class TestMarketChartServices(TestCase):
             dropdown_values=dropdown_values, front_data=front_data
         )
         assert result == MarketChartsLabels(
-            stocks="Dow Jones Industrial Average",
+            equity_index="Dow Jones Industrial Average",
             fx="Euro US Dollar",
             crypto=None,
             commodity=None,
@@ -188,7 +188,7 @@ class TestMarketChartServices(TestCase):
             main_rate="UST10Y",
             main_rate_full_name="US Treasury 10 Year",
             spread_rate=None,
-            stock_name_compare="Dow Jones Industrial Average",
+            equity_index_name_compare="Dow Jones Industrial Average",
             fx_name_compare="Euro US Dollar",
             crypto_name_compare=None,
             commodity_name_compare=None,
@@ -207,18 +207,18 @@ class TestMarketChartServices(TestCase):
             reference_date=self.reference_date,
             previous_curve_date=self.previous_curve_date,
             yield_curve_location=str(LocationChoices.US.label),
-            stock_name="WRONG",
+            equity_index_name="WRONG",
             fx_name="WRONG",
             crypto_name="",
             commodity_name="",
             main_rate="UST10Y",
             spread_rate=None,
-            stock_chart_duration=ChartDuration.ONE_MONTH,
+            equity_index_chart_duration=ChartDuration.ONE_MONTH,
             fx_chart_duration=ChartDuration.ONE_MONTH,
             crypto_chart_duration=ChartDuration.ONE_MONTH,
             commodity_chart_duration=ChartDuration.ONE_MONTH,
             spread_rates_chart_duration=ChartDuration.ONE_MONTH,
-            stock_name_compare="",
+            equity_index_name_compare="",
             fx_name_compare="",
             crypto_name_compare="",
             commodity_name_compare="",
@@ -228,7 +228,7 @@ class TestMarketChartServices(TestCase):
             dropdown_values=dropdown_values, front_data=front_data
         )
         assert result == MarketChartsLabels(
-            stocks=None,
+            equity_index=None,
             fx=None,
             crypto=None,
             commodity=None,
@@ -236,7 +236,7 @@ class TestMarketChartServices(TestCase):
             main_rate="UST10Y",
             main_rate_full_name="US Treasury 10 Year",
             spread_rate=None,
-            stock_name_compare=None,
+            equity_index_name_compare=None,
             fx_name_compare=None,
             crypto_name_compare=None,
             commodity_name_compare=None,
@@ -265,18 +265,18 @@ class TestMarketChartServices(TestCase):
             reference_date=self.reference_date,
             previous_curve_date=self.previous_curve_date,
             yield_curve_location=str(LocationChoices.US.label),
-            stock_name="DJIA",
+            equity_index_name="DJIA",
             fx_name="EURUSD",
             crypto_name="BTC",
             commodity_name="Gold",
             main_rate="UST10Y",
             spread_rate=None,
-            stock_chart_duration=ChartDuration.ONE_MONTH,
+            equity_index_chart_duration=ChartDuration.ONE_MONTH,
             fx_chart_duration=ChartDuration.ONE_MONTH,
             crypto_chart_duration=ChartDuration.ONE_MONTH,
             commodity_chart_duration=ChartDuration.ONE_MONTH,
             spread_rates_chart_duration=ChartDuration.ONE_MONTH,
-            stock_name_compare="",
+            equity_index_name_compare="",
             fx_name_compare="",
             crypto_name_compare="",
             commodity_name_compare="",
@@ -288,7 +288,7 @@ class TestMarketChartServices(TestCase):
             front_data=front_data,
         )
         assert result == MarketChartsData(
-            stock_prices=[
+            equity_index_prices=[
                 HistoricalPrice(
                     price_date=self.reference_date - timedelta(days=1),
                     price=100.0,
@@ -298,7 +298,7 @@ class TestMarketChartServices(TestCase):
                     price=105.0,
                 ),
             ],
-            stock_prices_compare=[],
+            equity_index_prices_compare=[],
             fx_prices=[
                 HistoricalPrice(
                     price_date=self.reference_date - timedelta(days=1),
@@ -395,18 +395,18 @@ class TestMarketChartServices(TestCase):
             reference_date=self.reference_date,
             previous_curve_date=self.previous_curve_date,
             yield_curve_location=str(LocationChoices.US.label),
-            stock_name="DJIA",
+            equity_index_name="DJIA",
             fx_name="EURUSD",
             crypto_name="BTC",
             commodity_name="Gold",
             main_rate="UST10Y",
             spread_rate="UST2Y",
-            stock_chart_duration=ChartDuration.ONE_MONTH,
+            equity_index_chart_duration=ChartDuration.ONE_MONTH,
             fx_chart_duration=ChartDuration.ONE_MONTH,
             crypto_chart_duration=ChartDuration.ONE_MONTH,
             commodity_chart_duration=ChartDuration.ONE_MONTH,
             spread_rates_chart_duration=ChartDuration.ONE_MONTH,
-            stock_name_compare="",
+            equity_index_name_compare="",
             fx_name_compare="",
             crypto_name_compare="",
             commodity_name_compare="",
@@ -418,8 +418,8 @@ class TestMarketChartServices(TestCase):
             front_data=front_data,
         )
         assert result == MarketChartsData(
-            stock_prices=[],
-            stock_prices_compare=[],
+            equity_index_prices=[],
+            equity_index_prices_compare=[],
             fx_prices=[],
             fx_prices_compare=[],
             crypto_prices=[],

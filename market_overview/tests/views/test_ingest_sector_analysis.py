@@ -135,21 +135,21 @@ class TestIngestSectorAnalysisView(APITestCase):
         target="market_overview.views.sector_analysis."
         "ingest_all_equity_index_subsector_daily_moves_for_date_range"
     )
-    def test_ingest_sector_analysis_empty_catalog_returns_400(
+    def test_ingest_sector_analysis_empty_index_members_returns_400(
         self,
         mock_ingest_all_range: MagicMock,
         mock_try_acquire: MagicMock,
         mock_release: MagicMock,
     ) -> None:
         """
-        GIVEN an empty single-name catalog
+        GIVEN an empty index-members table
         WHEN POST /markets/sector-analysis/ingest is called
-        THEN a 400 response points at generate-base-catalog
+        THEN a 400 response points at generate-base-index-members
         """
         mock_try_acquire.return_value = LOCK_ACQUIRED
         mock_ingest_all_range.side_effect = ValueError(
-            "Single-name catalog is empty. "
-            "POST /markets/sector-analysis/generate-base-catalog first."
+            "Index members table is empty. "
+            "POST /markets/sector-analysis/generate-base-index-members first."
         )
 
         response: Response = self.client.post(
@@ -159,7 +159,39 @@ class TestIngestSectorAnalysisView(APITestCase):
         )
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
-        assert "generate-base-catalog" in str(response.json())
+        assert "generate-base-index-members" in str(response.json())
+        mock_release.assert_called_once()
+
+    @patch(target="market_overview.views.sector_analysis.release_redis_lock")
+    @patch(target="market_overview.views.sector_analysis.try_acquire_redis_lock")
+    @patch(
+        target="market_overview.views.sector_analysis."
+        "ingest_all_equity_index_subsector_daily_moves_for_date_range"
+    )
+    def test_ingest_sector_analysis_empty_results_returns_400(
+        self,
+        mock_ingest_all_range: MagicMock,
+        mock_try_acquire: MagicMock,
+        mock_release: MagicMock,
+    ) -> None:
+        """
+        GIVEN ingest returns no day results
+        WHEN POST /markets/sector-analysis/ingest is called
+        THEN a 400 response explains that no usable data was found
+        """
+        mock_try_acquire.return_value = LOCK_ACQUIRED
+        mock_ingest_all_range.return_value = []
+
+        response: Response = self.client.post(
+            path=self.base_url,
+            data={"date": "2026-11-18"},
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert "No trading days with usable sector-analysis data" in str(
+            response.json()
+        )
         mock_release.assert_called_once()
 
     def test_ingest_sector_analysis_missing_date(self) -> None:
@@ -308,21 +340,19 @@ class TestIngestHistoricalSectorAnalysisView(APITestCase):
         }
 
 
-class TestGenerateBaseSingleNameCatalogView(APITestCase):
-    """Test cases for GenerateBaseSingleNameCatalogView."""
+class TestGenerateBaseIndexMembersView(APITestCase):
+    """Test cases for GenerateBaseIndexMembersView."""
 
     def setUp(self) -> None:
         """Set up test fixtures."""
-        self.base_url: str = "/markets/sector-analysis/generate-base-catalog"
+        self.base_url: str = "/markets/sector-analysis/generate-base-index-members"
 
-    @patch(
-        target="market_overview.views.sector_analysis.seed_single_name_catalog_from_json"
-    )
-    def test_generate_base_catalog_success(self, mock_seed: MagicMock) -> None:
+    @patch(target="market_overview.views.sector_analysis.seed_index_members_from_json")
+    def test_generate_base_index_members_success(self, mock_seed: MagicMock) -> None:
         """
-        GIVEN a valid single_names.json seed
-        WHEN POST /markets/sector-analysis/generate-base-catalog is called
-        THEN the catalog entry count is returned
+        GIVEN a valid index_members.json seed
+        WHEN POST /markets/sector-analysis/generate-base-index-members is called
+        THEN the index-member count is returned
         """
         mock_seed.return_value = 42
 
@@ -332,25 +362,25 @@ class TestGenerateBaseSingleNameCatalogView(APITestCase):
 
         assert response.status_code == status.HTTP_200_OK
         assert response.json() == {
-            "message": "Single-name catalog successfully generated.",
-            "catalog_entries": 42,
+            "message": "Index members successfully generated.",
+            "index_members": 42,
         }
         mock_seed.assert_called_once_with()
 
-    @patch(
-        target="market_overview.views.sector_analysis.seed_single_name_catalog_from_json"
-    )
-    def test_generate_base_catalog_invalid_json(self, mock_seed: MagicMock) -> None:
+    @patch(target="market_overview.views.sector_analysis.seed_index_members_from_json")
+    def test_generate_base_index_members_invalid_json(
+        self, mock_seed: MagicMock
+    ) -> None:
         """
-        GIVEN invalid single_names.json
-        WHEN POST /markets/sector-analysis/generate-base-catalog is called
+        GIVEN invalid index_members.json
+        WHEN POST /markets/sector-analysis/generate-base-index-members is called
         THEN a 400 response is returned
         """
-        mock_seed.side_effect = ValueError("Invalid single_names.json: bad payload")
+        mock_seed.side_effect = ValueError("Invalid index_members.json: bad payload")
 
         response: Response = self.client.post(
             path=self.base_url, data={}, format="json"
         )
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
-        assert "Invalid single_names.json" in str(response.json())
+        assert "Invalid index_members.json" in str(response.json())

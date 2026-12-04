@@ -1,10 +1,10 @@
 [
   {
     "id": 1,
-    "asset_class": "STOCKS",
+    "asset_class": "EQUITY_INDEX",
     "location": "US",
     "short_name": "DJIA",
-    "full_name": "Dow Jones Industrial Average",
+    "full_name": "DJIA 30",
     "maturity": null,
     "asset_type": "EQUITY_INDEX",
     "ticker": "^DJI",
@@ -12,7 +12,7 @@
   },
   {
     "id": 2,
-    "asset_class": "STOCKS",
+    "asset_class": "EQUITY_INDEX",
     "location": "US",
     "short_name": "SP500",
     "full_name": "S&P 500",
@@ -23,7 +23,7 @@
   },
   {
     "id": 78,
-    "asset_class": "STOCKS",
+    "asset_class": "EQUITY_INDEX",
     "location": "US",
     "short_name": "NASDAQ100",
     "full_name": "Nasdaq 100",
@@ -34,7 +34,7 @@
   },
   {
     "id": 3,
-    "asset_class": "STOCKS",
+    "asset_class": "EQUITY_INDEX",
     "location": "EU",
     "short_name": "EUROSTOX50",
     "full_name": "Euro Stoxx 50",
@@ -45,7 +45,7 @@
   },
   {
     "id": 4,
-    "asset_class": "STOCKS",
+    "asset_class": "EQUITY_INDEX",
     "location": "DE",
     "short_name": "DAX",
     "full_name": "DAX",
@@ -56,7 +56,7 @@
   },
   {
     "id": 5,
-    "asset_class": "STOCKS",
+    "asset_class": "EQUITY_INDEX",
     "location": "FR",
     "short_name": "CAC40",
     "full_name": "CAC 40",
@@ -67,7 +67,7 @@
   },
   {
     "id": 6,
-    "asset_class": "STOCKS",
+    "asset_class": "EQUITY_INDEX",
     "location": "JP",
     "short_name": "NIKKEI225",
     "full_name": "Nikkei 225",
@@ -411,7 +411,7 @@
     "asset_class": "RATES",
     "location": "JP",
     "short_name": "MUTAN",
-    "full_name": "Japanese Uncollateralized Overnight Rate",
+    "full_name": "Uncollateralized Overnight Rate",
     "maturity": 0,
     "asset_type": "INTERBANK_RATE",
     "ticker": "MUTAN",

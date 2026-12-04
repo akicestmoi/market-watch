@@ -28,7 +28,7 @@ class TestPriceUpdateLogsViews(APITestCase):
             short_name="TEST",
             full_name="Test Asset",
             asset_id=1,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
         )
         self.price_date: date = date(year=2024, month=1, day=15)

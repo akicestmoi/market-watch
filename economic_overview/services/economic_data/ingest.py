@@ -7,9 +7,13 @@ from typing import NamedTuple, Protocol, TypedDict
 from django.db.models import QuerySet
 from django.utils import timezone
 
+from core.services.cache import (
+    VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME,
+    VersionedRedisCacheName,
+    bump_versioned_redis_cache,
+)
 from core.services.concurrency import map_concurrently
 from core.services.orm import upsert_with_logs
-from data_visualization.services.cache import bump_economic_display_cache
 from economic_overview.models.common import (
     EconomicDataLocationChoices,
     EconomicDataSourceChoices,
@@ -365,7 +369,11 @@ def ingest_economic_data(
         )
         if not is_success:
             economic_data_not_updated.append(indicator.full_name)
-    bump_economic_display_cache()
+    bump_versioned_redis_cache(
+        namespace=VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME[
+            VersionedRedisCacheName.ECONOMIC_DISPLAY
+        ]
+    )
     return economic_data_not_updated
 
 
@@ -476,7 +484,11 @@ def ingest_specific_economic_data(
                     period=request.period,
                 )
             )
-    bump_economic_display_cache()
+    bump_versioned_redis_cache(
+        namespace=VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME[
+            VersionedRedisCacheName.ECONOMIC_DISPLAY
+        ]
+    )
     return economic_data_not_updated
 
 
@@ -614,5 +626,9 @@ def ingest_historical_economic_data(
                 period=window_label,
             )
         )
-    bump_economic_display_cache()
+    bump_versioned_redis_cache(
+        namespace=VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME[
+            VersionedRedisCacheName.ECONOMIC_DISPLAY
+        ]
+    )
     return economic_data_not_updated

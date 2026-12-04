@@ -146,7 +146,7 @@ def _build_market_recap_page_context(
         previous_market_prices=previous_market_prices,
     )
     left_asset_classes: list[str] = [
-        str(AssetClassChoices.STOCKS.label),
+        str(AssetClassChoices.EQUITY_INDEX.label),
         str(AssetClassChoices.COMMODITIES.label),
         str(AssetClassChoices.FX.label),
         str(AssetClassChoices.CRYPTO.label),

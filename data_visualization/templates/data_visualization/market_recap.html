@@ -7,7 +7,7 @@
     <meta charset="UTF-8">
     <title>Market Data for {{ reference_date|default:default_reference_date }}</title>
     <link href="{% static 'data_visualization/css/navbar.css' %}" rel="stylesheet">
-    <link href="{% static 'data_visualization/css/market_recap.css' %}" rel="stylesheet">
+    <link href="{% static 'data_visualization/css/market_recap.css' %}?v=20261204as" rel="stylesheet">
     <link href="{% static 'data_visualization/css/error_modal.css' %}" rel="stylesheet">
 </head>
 
@@ -100,7 +100,7 @@
     <!-- Columns -->
     <div class="columns">
         <!-- LEFT COLUMN -->
-        <div class="w-1/2 space-y-6">
+        <div class="market-recap-column">
             {% for asset_class_data in data_to_display %}
             {% if asset_class_data.asset_class in left_asset_classes %}
             {% include "data_visualization/_asset_class_card.html" with asset_classes=data_to_display %}
@@ -109,7 +109,7 @@
         </div>
 
         <!-- RIGHT COLUMN -->
-        <div class="w-1/2 space-y-6">
+        <div class="market-recap-column">
             {% for asset_class_data in data_to_display %}
             {% if asset_class_data.asset_class in right_asset_classes %}
             {% include "data_visualization/_asset_class_card.html" with asset_classes=data_to_display %}

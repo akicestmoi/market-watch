@@ -1,21 +1,29 @@
-"""Load the single-name catalog and ingest daily subsector weight / return moves."""
+"""Load the index members and ingest daily subsector weight / return moves."""
 
 import json
 import logging
+import os
+import tempfile
 from collections import defaultdict
 from datetime import date
-from typing import NamedTuple, Protocol, TypedDict
+from pathlib import Path
+from typing import NamedTuple, NotRequired, Protocol, TypedDict
 
+from dateutil.relativedelta import relativedelta
 from django.db.models import QuerySet
 from pydantic import TypeAdapter, ValidationError
 
-from data_visualization.services.cache import bump_sector_analysis_page_cache
+from core.services.cache import (
+    VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME,
+    VersionedRedisCacheName,
+    bump_versioned_redis_cache,
+)
 from market_overview.models.common import EquityIndexChoices, LocationChoices
 from market_overview.models.sector_analysis import (
+    IndexMemberModel,
     IndexSubsectorDailyMoveModel,
-    SingleNameModel,
 )
-from market_overview.services.config import EQUITY_INDEX_BY_LOCATION, SINGLE_NAMES_JSON
+from market_overview.services.config import EQUITY_INDEX_BY_LOCATION, INDEX_MEMBERS_JSON
 from market_overview.services.scrapers.sector_weights.cac import (
     get_cac_weights_from_whichindex,
 )
@@ -63,75 +71,277 @@ def get_lock_key_for_sector_analysis_ingestion(
     )
 
 
-class SingleNameCatalogEntry(TypedDict):
-    """One catalog entry from the single-name sector-analysis catalog."""
+class IndexMember(TypedDict):
+    """One equity-index constituent used by sector analysis."""
 
     company: str
     ticker: str
     sector: str
     subsector: str
     equity_index: EquityIndexChoices
+    entry_date: NotRequired[date | None]
+    exit_date: NotRequired[date | None]
 
 
-_SINGLE_NAME_CATALOG_JSON_ADAPTER: TypeAdapter[list[SingleNameCatalogEntry]] = (
-    TypeAdapter[list[SingleNameCatalogEntry]](type=list[SingleNameCatalogEntry])
-)
+class IndexMembersCleanupResult(TypedDict):
+    """Summary of the monthly exited index-member cleanup."""
+
+    deleted_tickers: list[str]
+    regenerated_members: int
 
 
-def seed_single_name_catalog_from_json() -> int:
-    """Upsert every entry from 'single_names.json' into the Postgres catalog.
+_INDEX_MEMBERS_JSON_ADAPTER: TypeAdapter[list[IndexMember]] = TypeAdapter[
+    list[IndexMember]
+](type=list[IndexMember])
 
-    Returns how many catalog entries were written. After the first seed, edit
+
+def _get_index_member_from_model(
+    *,
+    index_member_row: IndexMemberModel,
+) -> IndexMember:
+    """Build one TypedDict index member from a Postgres row."""
+    return IndexMember(
+        company=index_member_row.company,
+        ticker=index_member_row.ticker,
+        sector=index_member_row.sector,
+        subsector=index_member_row.subsector,
+        equity_index=EquityIndexChoices(value=index_member_row.equity_index),
+        entry_date=index_member_row.entry_date,
+        exit_date=index_member_row.exit_date,
+    )
+
+
+def does_index_member_apply_on_date(
+    *,
+    index_member: IndexMember,
+    as_of: date,
+) -> bool:
+    """True when the name is active on 'as_of' (entered, still in on exit day)."""
+    entry_date: date | None = index_member.get("entry_date")
+    exit_date: date | None = index_member.get("exit_date")
+    if entry_date is not None and as_of < entry_date:
+        return False
+    if exit_date is not None and as_of > exit_date:
+        return False
+    return True
+
+
+def list_active_index_members(
+    *,
+    index_members: list[IndexMember],
+    as_of: date,
+) -> list[IndexMember]:
+    """Keep index members that apply on 'as_of'."""
+    return [
+        index_member
+        for index_member in index_members
+        if does_index_member_apply_on_date(
+            index_member=index_member,
+            as_of=as_of,
+        )
+    ]
+
+
+def seed_index_members_from_json() -> int:
+    """Upsert every entry from 'index_members.json' into Postgres.
+
+    Returns how many index members were written. Does not delete exited or
+    removed names — monthly cleanup owns deletions. After the first seed, edit
     the database (or re-run this seed) rather than reading the JSON at ingest.
     """
-    with open(SINGLE_NAMES_JSON) as catalog_file:
+    with open(INDEX_MEMBERS_JSON) as index_members_file:
         try:
-            catalog_entries: list[SingleNameCatalogEntry] = (
-                _SINGLE_NAME_CATALOG_JSON_ADAPTER.validate_python(
-                    json.load(fp=catalog_file),
+            index_members: list[IndexMember] = (
+                _INDEX_MEMBERS_JSON_ADAPTER.validate_python(
+                    json.load(fp=index_members_file),
                 )
             )
         except ValidationError as exc:
-            raise ValueError(f"Invalid single_names.json: {exc}") from exc
+            raise ValueError(f"Invalid index_members.json: {exc}") from exc
 
-    for catalog_entry in catalog_entries:
-        SingleNameModel.objects.update_or_create(
-            equity_index=catalog_entry["equity_index"],
-            ticker=catalog_entry["ticker"],
+    for index_member in index_members:
+        IndexMemberModel.objects.update_or_create(
+            equity_index=index_member["equity_index"],
+            ticker=index_member["ticker"],
             defaults={
-                "company": catalog_entry["company"],
-                "sector": catalog_entry["sector"],
-                "subsector": catalog_entry["subsector"],
+                "company": index_member["company"],
+                "sector": index_member["sector"],
+                "subsector": index_member["subsector"],
+                "entry_date": index_member.get("entry_date"),
+                "exit_date": index_member.get("exit_date"),
             },
         )
-    return len(catalog_entries)
+    return len(index_members)
 
 
-def list_single_name_catalog_entries(
+def write_index_members_json(
+    *,
+    index_members: list[IndexMember],
+) -> None:
+    """Rewrite 'index_members.json' from index members in the given order.
+
+    Writes via a same-directory temp file and 'os.replace' so a failed write
+    does not leave a truncated JSON file.
+    """
+    payload: list[dict[str, str | None]] = []
+    for index_member in index_members:
+        entry_date: date | None = index_member.get("entry_date")
+        exit_date: date | None = index_member.get("exit_date")
+        payload.append(
+            {
+                "company": index_member["company"],
+                "ticker": index_member["ticker"],
+                "sector": index_member["sector"],
+                "subsector": index_member["subsector"],
+                "equity_index": index_member["equity_index"].value,
+                "entry_date": (None if entry_date is None else entry_date.isoformat()),
+                "exit_date": None if exit_date is None else exit_date.isoformat(),
+            }
+        )
+    json_path: Path = Path(INDEX_MEMBERS_JSON)
+    with tempfile.NamedTemporaryFile(
+        mode="w",
+        encoding="utf-8",
+        dir=json_path.parent,
+        prefix=f".{json_path.name}.",
+        suffix=".tmp",
+        delete=False,
+    ) as temp_file:
+        json.dump(obj=payload, fp=temp_file, indent=2)
+        temp_file.write("\n")
+        temp_path: str = temp_file.name
+    os.replace(src=temp_path, dst=json_path)
+
+
+def _get_ordered_index_member_index(
+    *,
+    ordered_entries: list[IndexMember],
+    equity_index: EquityIndexChoices,
+    ticker: str,
+) -> int:
+    """Return the index of the matching entry, or raise if it is missing."""
+    for index, index_member in enumerate(ordered_entries):
+        if (
+            index_member["ticker"] == ticker
+            and index_member["equity_index"] == equity_index
+        ):
+            return index
+    raise ValueError(
+        f"Exited index member {ticker!r} for equity index "
+        f"{equity_index.value!r} is missing from ordered entries."
+    )
+
+
+def _swap_exited_index_members_with_entrants(
+    *,
+    ordered_entries: list[IndexMember],
+    exited_entries: list[IndexMember],
+) -> None:
+    """Swap each exited name with a same-day entrant in 'ordered_entries'."""
+    paired_entrant_tickers: set[str] = set()
+    for exited_entry in exited_entries:
+        exited_exit_date: date | None = exited_entry.get("exit_date")
+        if exited_exit_date is None:
+            continue
+        exited_index: int = _get_ordered_index_member_index(
+            ordered_entries=ordered_entries,
+            equity_index=exited_entry["equity_index"],
+            ticker=exited_entry["ticker"],
+        )
+        entrant_index: int | None = None
+        for candidate_index, candidate_entry in enumerate(ordered_entries):
+            if candidate_entry["ticker"] in paired_entrant_tickers:
+                continue
+            if candidate_entry["equity_index"] != exited_entry["equity_index"]:
+                continue
+            if candidate_entry.get("entry_date") != exited_exit_date:
+                continue
+            if candidate_entry.get("exit_date") is not None:
+                continue
+            entrant_index = candidate_index
+            paired_entrant_tickers.add(candidate_entry["ticker"])
+            break
+        if entrant_index is not None:
+            (
+                ordered_entries[exited_index],
+                ordered_entries[entrant_index],
+            ) = (
+                ordered_entries[entrant_index],
+                ordered_entries[exited_index],
+            )
+
+
+def cleanup_exited_index_members(*, as_of: date) -> IndexMembersCleanupResult:
+    """Delete names whose exit is older than one month, then regenerate JSON.
+
+    Pairs each deleted exit with an unused entrant on the same equity index and
+    exit/entry calendar day, swaps their places in the regenerated JSON order,
+    then deletes the exited Postgres rows.
+    """
+    cutoff_date: date = as_of - relativedelta(months=1)
+    ordered_entries: list[IndexMember] = [
+        _get_index_member_from_model(index_member_row=index_member_row)
+        for index_member_row in IndexMemberModel.objects.order_by("id")
+    ]
+    exited_entries: list[IndexMember] = []
+    for index_member in ordered_entries:
+        exit_date: date | None = index_member.get("exit_date")
+        if exit_date is not None and exit_date < cutoff_date:
+            exited_entries.append(index_member)
+    _swap_exited_index_members_with_entrants(
+        ordered_entries=ordered_entries,
+        exited_entries=exited_entries,
+    )
+    deleted_tickers: list[str] = [
+        index_member["ticker"] for index_member in exited_entries
+    ]
+    # Usage of tuple: each key is (equity_index, ticker) for one exited member.
+    deleted_member_keys: set[tuple[EquityIndexChoices, str]] = {
+        (index_member["equity_index"], index_member["ticker"])
+        for index_member in exited_entries
+    }
+    remaining_entries: list[IndexMember] = [
+        index_member
+        for index_member in ordered_entries
+        if (
+            index_member["equity_index"],
+            index_member["ticker"],
+        )
+        not in deleted_member_keys
+    ]
+    # Write JSON before deleting rows so a failed rewrite leaves Postgres intact.
+    write_index_members_json(index_members=remaining_entries)
+    IndexMemberModel.objects.filter(
+        exit_date__isnull=False,
+        exit_date__lt=cutoff_date,
+    ).delete()
+    return IndexMembersCleanupResult(
+        deleted_tickers=deleted_tickers,
+        regenerated_members=len(remaining_entries),
+    )
+
+
+def list_index_members(
     equity_index: EquityIndexChoices | None = None,
-) -> list[SingleNameCatalogEntry]:
-    """Load single-name catalog entries from Postgres, optionally one equity index."""
-    catalog_query: QuerySet[SingleNameModel] = SingleNameModel.objects.all().order_by(
-        "equity_index", "sector", "subsector", "company"
+) -> list[IndexMember]:
+    """Load index members entries from Postgres, optionally one equity index."""
+    index_members_query: QuerySet[IndexMemberModel] = (
+        IndexMemberModel.objects.all().order_by(
+            "equity_index", "sector", "subsector", "company"
+        )
     )
     if equity_index is not None:
-        catalog_query = catalog_query.filter(equity_index=equity_index)
-    catalog_entries: list[SingleNameCatalogEntry] = [
-        SingleNameCatalogEntry(
-            company=catalog_row.company,
-            ticker=catalog_row.ticker,
-            sector=catalog_row.sector,
-            subsector=catalog_row.subsector,
-            equity_index=EquityIndexChoices(value=catalog_row.equity_index),
-        )
-        for catalog_row in catalog_query
+        index_members_query = index_members_query.filter(equity_index=equity_index)
+    index_members: list[IndexMember] = [
+        _get_index_member_from_model(index_member_row=index_member_row)
+        for index_member_row in index_members_query
     ]
-    if not catalog_entries:
+    if not index_members:
         raise ValueError(
-            "Single-name catalog is empty. "
-            "POST /markets/sector-analysis/generate-base-catalog first."
+            "Index members table is empty. "
+            "POST /markets/sector-analysis/generate-base-index-members first."
         )
-    return catalog_entries
+    return index_members
 
 
 class SubsectorTopMover(TypedDict):
@@ -190,19 +400,19 @@ class SectorAnalysisIngestionResult(TypedDict):
 
 
 def _list_single_name_day_inputs(
-    catalog_entries: list[SingleNameCatalogEntry],
+    index_members: list[IndexMember],
     # Usage of dict: keys are index constituent ticker symbols; values are weights.
     weights_by_ticker: dict[str, float],
     # Usage of dict: keys are ticker symbols; values are daily return percentages.
     daily_returns_by_ticker: dict[str, float],
 ) -> _SingleNameDayJoinResult:
-    """Join catalog entries with weights and returns, and report missing tickers."""
+    """Join index members with weights and returns, and report missing tickers."""
     # Usage of dict: ticker keys in the weight and day-return maps passed in.
     day_inputs: list[_SingleNameDayInput] = []
     names_missing_weight: list[str] = []
     names_missing_return: list[str] = []
-    for catalog_entry in catalog_entries:
-        ticker: str = catalog_entry["ticker"]
+    for index_member in index_members:
+        ticker: str = index_member["ticker"]
         weight: float | None = weights_by_ticker.get(ticker)
         if weight is None:
             names_missing_weight.append(ticker)
@@ -213,10 +423,10 @@ def _list_single_name_day_inputs(
             continue
         day_inputs.append(
             _SingleNameDayInput(
-                company=catalog_entry["company"],
+                company=index_member["company"],
                 ticker=ticker,
-                sector=catalog_entry["sector"],
-                subsector=catalog_entry["subsector"],
+                sector=index_member["sector"],
+                subsector=index_member["subsector"],
                 weight=weight,
                 daily_return=daily_return,
             )
@@ -327,7 +537,7 @@ def _save_subsector_day_aggregates(
 def _ingest_equity_index_subsector_daily_moves_from_inputs(
     equity_index: EquityIndexChoices,
     target_date: date,
-    catalog_entries: list[SingleNameCatalogEntry],
+    index_members: list[IndexMember],
     # Usage of dict: keys are index constituent ticker symbols; values are weights.
     weights_by_ticker: dict[str, float],
     # Usage of dict: keys are ticker symbols; values are daily return percentages.
@@ -338,7 +548,7 @@ def _ingest_equity_index_subsector_daily_moves_from_inputs(
     returns.
     """
     join_result: _SingleNameDayJoinResult = _list_single_name_day_inputs(
-        catalog_entries=catalog_entries,
+        index_members=index_members,
         weights_by_ticker=weights_by_ticker,
         daily_returns_by_ticker=daily_returns_by_ticker,
     )
@@ -390,23 +600,24 @@ def ingest_equity_index_subsector_daily_moves_for_date_range(
     """
     Ingest subsector day moves for one equity index across a date window.
 
-    Weights are scraped once for the whole window. Days with no usable Yahoo
-    returns are skipped.
+    Membership is filtered per trading day via entry/exit dates. Weight proxies
+    (IVV / WhichIndex / Nikkei CSV) only expose current holdings, so weights are
+    scraped once and reused for every day in the window — historical backfills
+    across membership changes use as-of-today weights, not day-of weights. Days
+    with no usable Yahoo returns are skipped.
     """
     if end_date < start_date:
         raise ValueError(
             "end_date must be greater than or equal to start_date "
             f"(got {start_date.isoformat()} .. {end_date.isoformat()})."
         )
-    catalog_entries: list[SingleNameCatalogEntry] = list_single_name_catalog_entries(
-        equity_index=equity_index
-    )
-    if not catalog_entries:
-        raise ValueError(f"No single-name catalog entries for {equity_index.value}.")
+    index_members: list[IndexMember] = list_index_members(equity_index=equity_index)
+    if not index_members:
+        raise ValueError(f"No index members for {equity_index.value}.")
     weight_scraper: _WeightScraper = WEIGHT_SCRAP_MAP[equity_index]
     # Usage of dict: keys are index constituent ticker symbols; values are weights.
     weights_by_ticker: dict[str, float] = weight_scraper()
-    tickers: list[str] = [catalog_entry["ticker"] for catalog_entry in catalog_entries]
+    tickers: list[str] = [index_member["ticker"] for index_member in index_members]
     # Usage of dict: keys are price dates; values are per-ticker return maps.
     returns_by_date: dict[date, dict[str, float]] = (
         get_yahoo_finance_daily_returns_for_date_range(
@@ -417,18 +628,26 @@ def ingest_equity_index_subsector_daily_moves_for_date_range(
     )
     results: list[SectorAnalysisIngestionResult] = []
     for trading_date in sorted(returns_by_date):
+        active_index_members: list[IndexMember] = list_active_index_members(
+            index_members=index_members,
+            as_of=trading_date,
+        )
         result: SectorAnalysisIngestionResult | None = (
             _ingest_equity_index_subsector_daily_moves_from_inputs(
                 equity_index=equity_index,
                 target_date=trading_date,
-                catalog_entries=catalog_entries,
+                index_members=active_index_members,
                 weights_by_ticker=weights_by_ticker,
                 daily_returns_by_ticker=returns_by_date[trading_date],
             )
         )
         if result is not None:
             results.append(result)
-    bump_sector_analysis_page_cache()
+    bump_versioned_redis_cache(
+        namespace=VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME[
+            VersionedRedisCacheName.SECTOR_ANALYSIS_PAGE
+        ]
+    )
     return results
 
 

@@ -394,6 +394,19 @@ function resolveDisplayedPeriodStart(period, customStartIso) {
   return startDate || "";
 }
 
+function createLabeledControl(labelText, controlNode) {
+  // Use a div — not <label> — so nested checkbox labels / buttons in the
+  // sectors multiselect keep working.
+  const wrap = document.createElement("div");
+  wrap.className = "sector-analysis-control-field";
+  const label = document.createElement("span");
+  label.className = "sector-analysis-control-label";
+  label.textContent = labelText;
+  wrap.appendChild(label);
+  wrap.appendChild(controlNode);
+  return wrap;
+}
+
 function createPeriodControls(activePeriod, customStart, onChange, options = {}) {
   const alwaysShowDate = Boolean(options.alwaysShowDate);
   const controls = document.createElement("div");
@@ -401,7 +414,7 @@ function createPeriodControls(activePeriod, customStart, onChange, options = {})
 
   const select = document.createElement("select");
   select.className = "sector-analysis-chart-select";
-  select.setAttribute("aria-label", "Window");
+  select.setAttribute("aria-label", "Chart Period");
   PERFORMERS_PERIOD_OPTIONS.forEach((option) => {
     const optionNode = document.createElement("option");
     optionNode.value = option.value;
@@ -451,6 +464,10 @@ function createPeriodControls(activePeriod, customStart, onChange, options = {})
 
   controls.appendChild(select);
   controls.appendChild(dateInput);
-  return { controls, select, dateInput };
+  return {
+    controls: createLabeledControl("Chart Period", controls),
+    select,
+    dateInput,
+  };
 }
 

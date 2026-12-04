@@ -25,11 +25,11 @@ class TestMarketChartsView(TestCase):
         self.base_url: str = "/market-charts/"
         self.reference_date: date = date(year=2025, month=12, day=15)
         self.previous_curve_date: date = date(year=2025, month=12, day=12)
-        self.asset_stock: AssetModel = AssetModel.objects.create(
-            short_name="DJIA",
-            full_name="Dow Jones Industrial Average",
+        self.asset_equity_index: AssetModel = AssetModel.objects.create(
+            short_name="SP500",
+            full_name="S&P 500",
             asset_id=1,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
             location=LocationChoices.US,
         )
@@ -101,9 +101,7 @@ class TestMarketChartsView(TestCase):
         assert dropdown_values_str is not None
         dropdown_values = json.loads(s=dropdown_values_str)
         assert dropdown_values == {
-            "stocks": [
-                {"short_name": "DJIA", "full_name": "Dow Jones Industrial Average"}
-            ],
+            "equity_index": [{"short_name": "SP500", "full_name": "S&P 500"}],
             "fx": [{"short_name": "EURUSD", "full_name": "Euro US Dollar"}],
             "crypto": [{"short_name": "BTC", "full_name": "Bitcoin"}],
             "commodity": [{"short_name": "Gold", "full_name": "Gold"}],
@@ -123,18 +121,18 @@ class TestMarketChartsView(TestCase):
             "reference_date": self.reference_date.isoformat(),
             "previous_curve_date": self.previous_curve_date.isoformat(),
             "yield_curve_location": "United States",
-            "stock_name": "DJIA",
+            "equity_index_name": "SP500",
             "fx_name": "EURUSD",
             "crypto_name": "BTC",
             "commodity_name": "Gold",
             "main_rate": "UST10Y",
             "spread_rate": None,
-            "stock_chart_duration": "1M",
+            "equity_index_chart_duration": "1M",
             "fx_chart_duration": "1M",
             "crypto_chart_duration": "1M",
             "commodity_chart_duration": "1M",
             "spread_rates_chart_duration": "1M",
-            "stock_name_compare": None,
+            "equity_index_name_compare": None,
             "fx_name_compare": None,
             "crypto_name_compare": None,
             "commodity_name_compare": None,
@@ -143,7 +141,7 @@ class TestMarketChartsView(TestCase):
         assert labels_str is not None
         labels = json.loads(s=labels_str)
         assert labels == {
-            "stocks": "Dow Jones Industrial Average",
+            "equity_index": "S&P 500",
             "fx": "Euro US Dollar",
             "crypto": "Bitcoin",
             "commodity": "Gold",
@@ -151,7 +149,7 @@ class TestMarketChartsView(TestCase):
             "main_rate": "UST10Y",
             "main_rate_full_name": "US Treasury 10 Year",
             "spread_rate": None,
-            "stock_name_compare": None,
+            "equity_index_name_compare": None,
             "fx_name_compare": None,
             "crypto_name_compare": None,
             "commodity_name_compare": None,
@@ -160,8 +158,8 @@ class TestMarketChartsView(TestCase):
         assert market_data_str is not None
         market_data = json.loads(s=market_data_str)
         assert market_data == {
-            "stock_prices": [],
-            "stock_prices_compare": [],
+            "equity_index_prices": [],
+            "equity_index_prices_compare": [],
             "fx_prices": [],
             "fx_prices_compare": [],
             "crypto_prices": [],

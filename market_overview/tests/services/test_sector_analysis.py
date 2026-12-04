@@ -1,4 +1,4 @@
-"""Tests for sector-analysis catalog aggregation and ingestion."""
+"""Tests for sector-analysis index-member aggregation and ingestion."""
 
 from datetime import date
 from unittest.mock import MagicMock, Mock, mock_open, patch
@@ -7,20 +7,23 @@ from django.test import TestCase
 
 from market_overview.models.common import EquityIndexChoices
 from market_overview.models.sector_analysis import (
+    IndexMemberModel,
     IndexSubsectorDailyMoveModel,
-    SingleNameModel,
 )
 from market_overview.services.sector_analysis import (
+    IndexMember,
     SectorAnalysisIngestionResult,
-    SingleNameCatalogEntry,
     SubsectorTopMover,
     _aggregate_subsector_day_moves,
+    _get_ordered_index_member_index,
     _SingleNameDayInput,
     _SubsectorDayAggregate,
+    cleanup_exited_index_members,
     ingest_equity_index_subsector_daily_moves,
     ingest_equity_index_subsector_daily_moves_for_date_range,
-    list_single_name_catalog_entries,
-    seed_single_name_catalog_from_json,
+    list_active_index_members,
+    list_index_members,
+    seed_index_members_from_json,
 )
 
 
@@ -136,36 +139,34 @@ class TestIngestEquityIndexSubsectorDailyMoves(TestCase):
         target="market_overview.services.sector_analysis.WEIGHT_SCRAP_MAP",
         new_callable=dict,
     )
-    @patch(
-        target="market_overview.services.sector_analysis.list_single_name_catalog_entries"
-    )
+    @patch(target="market_overview.services.sector_analysis.list_index_members")
     def test_ingest_equity_index_subsector_daily_moves(
         self,
-        mock_list_catalog: MagicMock,
+        mock_list_index_members: MagicMock,
         mock_weight_scrap_map: MagicMock,
         mock_returns: MagicMock,
     ) -> None:
         """
-        GIVEN catalog names with weights and Yahoo returns
+        GIVEN index members with weights and Yahoo returns
         WHEN ingest_equity_index_subsector_daily_moves runs for SPX
         THEN subsector moves and top movers are upserted
         """
-        mock_list_catalog.return_value = [
-            SingleNameCatalogEntry(
+        mock_list_index_members.return_value = [
+            IndexMember(
                 company="Apple",
                 ticker="AAPL",
                 sector="Information Technology",
                 subsector="Technology Hardware",
                 equity_index=EquityIndexChoices.SPX,
             ),
-            SingleNameCatalogEntry(
+            IndexMember(
                 company="Missing Weight Co",
                 ticker="MISS",
                 sector="Financials",
                 subsector="Banks",
                 equity_index=EquityIndexChoices.SPX,
             ),
-            SingleNameCatalogEntry(
+            IndexMember(
                 company="Missing Return Co",
                 ticker="NR",
                 sector="Energy",
@@ -235,12 +236,10 @@ class TestIngestEquityIndexSubsectorDailyMoves(TestCase):
         target="market_overview.services.sector_analysis.WEIGHT_SCRAP_MAP",
         new_callable=dict,
     )
-    @patch(
-        target="market_overview.services.sector_analysis.list_single_name_catalog_entries"
-    )
+    @patch(target="market_overview.services.sector_analysis.list_index_members")
     def test_ingest_equity_index_subsector_daily_moves_for_date_range(
         self,
-        mock_list_catalog: MagicMock,
+        mock_list_index_members: MagicMock,
         mock_weight_scrap_map: MagicMock,
         mock_returns: MagicMock,
     ) -> None:
@@ -249,8 +248,8 @@ class TestIngestEquityIndexSubsectorDailyMoves(TestCase):
         WHEN ingest_equity_index_subsector_daily_moves_for_date_range runs
         THEN one subsector move is upserted per day
         """
-        mock_list_catalog.return_value = [
-            SingleNameCatalogEntry(
+        mock_list_index_members.return_value = [
+            IndexMember(
                 company="Apple",
                 ticker="AAPL",
                 sector="Information Technology",
@@ -293,21 +292,21 @@ class TestIngestEquityIndexSubsectorDailyMoves(TestCase):
         assert IndexSubsectorDailyMoveModel.objects.count() == 2
 
 
-class TestSingleNameCatalog(TestCase):
-    """Test cases for the Postgres single-name catalog."""
+class TestIndexMembers(TestCase):
+    """Test cases for the Postgres index members."""
 
     @patch(
         target="market_overview.services.sector_analysis.open",
         new_callable=mock_open,
     )
     @patch(target="market_overview.services.sector_analysis.json.load")
-    def test_seed_single_name_catalog_from_json(
+    def test_seed_index_members_from_json(
         self, mock_json_load: MagicMock, _mock_open: MagicMock
     ) -> None:
         """
-        GIVEN a valid single_names.json payload
-        WHEN seed_single_name_catalog_from_json runs
-        THEN catalog rows are upserted and the entry count is returned
+        GIVEN a valid index_members.json payload with entry/exit dates
+        WHEN seed_index_members_from_json runs
+        THEN index-member rows are upserted including dates and the count is returned
         """
         mock_json_load.return_value = [
             {
@@ -318,6 +317,15 @@ class TestSingleNameCatalog(TestCase):
                 "equity_index": "SPX",
             },
             {
+                "company": "SharkNinja",
+                "ticker": "SN",
+                "sector": "Consumer Discretionary",
+                "subsector": "Household Appliances",
+                "equity_index": "SPX",
+                "entry_date": "2026-12-02",
+                "exit_date": None,
+            },
+            {
                 "company": "Accor SA",
                 "ticker": "AC.PA",
                 "sector": "Consumer Discretionary",
@@ -326,44 +334,63 @@ class TestSingleNameCatalog(TestCase):
             },
         ]
 
-        catalog_entry_count: int = seed_single_name_catalog_from_json()
+        index_member_count: int = seed_index_members_from_json()
 
-        assert catalog_entry_count == 2
+        assert index_member_count == 3
         assert list(
-            SingleNameModel.objects.order_by("equity_index", "ticker").values(
-                "company", "ticker", "sector", "subsector", "equity_index"
+            IndexMemberModel.objects.order_by("equity_index", "ticker").values(
+                "company",
+                "ticker",
+                "sector",
+                "subsector",
+                "equity_index",
+                "entry_date",
+                "exit_date",
             )
         ) == [
-            SingleNameCatalogEntry(
-                company="Accor SA",
-                ticker="AC.PA",
-                sector="Consumer Discretionary",
-                subsector="Hotels",
-                equity_index=EquityIndexChoices.CAC40,
-            ),
-            SingleNameCatalogEntry(
-                company="Apple",
-                ticker="AAPL",
-                sector="Information Technology",
-                subsector="Technology Hardware",
-                equity_index=EquityIndexChoices.SPX,
-            ),
+            {
+                "company": "Accor SA",
+                "ticker": "AC.PA",
+                "sector": "Consumer Discretionary",
+                "subsector": "Hotels",
+                "equity_index": EquityIndexChoices.CAC40,
+                "entry_date": None,
+                "exit_date": None,
+            },
+            {
+                "company": "Apple",
+                "ticker": "AAPL",
+                "sector": "Information Technology",
+                "subsector": "Technology Hardware",
+                "equity_index": EquityIndexChoices.SPX,
+                "entry_date": None,
+                "exit_date": None,
+            },
+            {
+                "company": "SharkNinja",
+                "ticker": "SN",
+                "sector": "Consumer Discretionary",
+                "subsector": "Household Appliances",
+                "equity_index": EquityIndexChoices.SPX,
+                "entry_date": date(year=2026, month=12, day=2),
+                "exit_date": None,
+            },
         ]
 
-    def test_list_single_name_catalog_entries_from_database(self) -> None:
+    def test_list_index_members_from_database(self) -> None:
         """
-        GIVEN catalog rows stored in Postgres
-        WHEN list_single_name_catalog_entries is filtered to SPX
+        GIVEN index-member rows stored in Postgres
+        WHEN list_index_members is filtered to SPX
         THEN only that equity index is returned
         """
-        SingleNameModel.objects.create(
+        IndexMemberModel.objects.create(
             company="Apple",
             ticker="AAPL",
             sector="Information Technology",
             subsector="Technology Hardware",
             equity_index=EquityIndexChoices.SPX,
         )
-        SingleNameModel.objects.create(
+        IndexMemberModel.objects.create(
             company="Accor SA",
             ticker="AC.PA",
             sector="Consumer Discretionary",
@@ -371,26 +398,219 @@ class TestSingleNameCatalog(TestCase):
             equity_index=EquityIndexChoices.CAC40,
         )
 
-        catalog_entries: list[SingleNameCatalogEntry] = (
-            list_single_name_catalog_entries(equity_index=EquityIndexChoices.SPX)
+        index_members: list[IndexMember] = list_index_members(
+            equity_index=EquityIndexChoices.SPX
         )
 
-        assert catalog_entries == [
-            SingleNameCatalogEntry(
+        assert index_members == [
+            IndexMember(
                 company="Apple",
                 ticker="AAPL",
                 sector="Information Technology",
                 subsector="Technology Hardware",
                 equity_index=EquityIndexChoices.SPX,
+                entry_date=None,
+                exit_date=None,
             )
         ]
 
-    def test_list_single_name_catalog_entries_empty_raises(self) -> None:
+    def test_list_active_index_members_honors_entry_and_exit(
+        self,
+    ) -> None:
         """
-        GIVEN an empty single-name catalog table
-        WHEN list_single_name_catalog_entries is called
-        THEN a ValueError asks to seed the catalog first
+        GIVEN index members with entry and exit dates
+        WHEN list_active_index_members is filtered to a day
+        THEN only names active that day are kept (exit day still includes the leaver)
+        """
+        index_members: list[IndexMember] = [
+            IndexMember(
+                company="AES Corporation",
+                ticker="AES",
+                sector="Utilities",
+                subsector="Independent Power Producers & Energy Traders",
+                equity_index=EquityIndexChoices.SPX,
+                entry_date=None,
+                exit_date=date(year=2026, month=12, day=2),
+            ),
+            IndexMember(
+                company="SharkNinja",
+                ticker="SN",
+                sector="Consumer Discretionary",
+                subsector="Household Appliances",
+                equity_index=EquityIndexChoices.SPX,
+                entry_date=date(year=2026, month=12, day=2),
+                exit_date=None,
+            ),
+        ]
+        assert list_active_index_members(
+            index_members=index_members,
+            as_of=date(year=2026, month=12, day=1),
+        ) == [index_members[0]]
+        # Exit day keeps AES; SN also starts that day, so both apply.
+        assert list_active_index_members(
+            index_members=index_members,
+            as_of=date(year=2026, month=12, day=2),
+        ) == [index_members[0], index_members[1]]
+        assert list_active_index_members(
+            index_members=index_members,
+            as_of=date(year=2026, month=12, day=3),
+        ) == [index_members[1]]
+
+    def test_get_ordered_index_member_index_missing_raises(self) -> None:
+        """
+        GIVEN ordered entries that do not include the requested ticker
+        WHEN _get_ordered_index_member_index looks it up
+        THEN a ValueError names the missing ticker and equity index
+        """
+        ordered_entries: list[IndexMember] = [
+            IndexMember(
+                company="SharkNinja",
+                ticker="SN",
+                sector="Consumer Discretionary",
+                subsector="Household Appliances",
+                equity_index=EquityIndexChoices.SPX,
+                entry_date=date(year=2026, month=12, day=2),
+                exit_date=None,
+            ),
+        ]
+        with self.assertRaises(expected_exception=ValueError) as raised:
+            _get_ordered_index_member_index(
+                ordered_entries=ordered_entries,
+                equity_index=EquityIndexChoices.SPX,
+                ticker="AES",
+            )
+        assert str(object=raised.exception) == (
+            "Exited index member 'AES' for equity index 'SPX' is missing "
+            "from ordered entries."
+        )
+
+    @patch(target=("market_overview.services.sector_analysis.write_index_members_json"))
+    def test_cleanup_exited_index_members_swaps_and_deletes(
+        self,
+        mock_write_json: MagicMock,
+    ) -> None:
+        """
+        GIVEN an exited name older than one month and a same-day entrant
+        WHEN cleanup_exited_index_members runs
+        THEN the exited ticker is deleted and JSON is regenerated with the swap
+        """
+        IndexMemberModel.objects.create(
+            company="AES Corporation",
+            ticker="AES",
+            sector="Utilities",
+            subsector="Independent Power Producers & Energy Traders",
+            equity_index=EquityIndexChoices.SPX,
+            exit_date=date(year=2026, month=11, day=1),
+        )
+        IndexMemberModel.objects.create(
+            company="SharkNinja",
+            ticker="SN",
+            sector="Consumer Discretionary",
+            subsector="Household Appliances",
+            equity_index=EquityIndexChoices.SPX,
+            entry_date=date(year=2026, month=11, day=1),
+        )
+        IndexMemberModel.objects.create(
+            company="Apple",
+            ticker="AAPL",
+            sector="Information Technology",
+            subsector="Technology Hardware",
+            equity_index=EquityIndexChoices.SPX,
+        )
+
+        cleanup_result = cleanup_exited_index_members(
+            as_of=date(year=2026, month=12, day=15)
+        )
+
+        assert cleanup_result["deleted_tickers"] == ["AES"]
+        assert cleanup_result["regenerated_members"] == 2
+        assert IndexMemberModel.objects.filter(ticker="AES").exists() is False
+        assert IndexMemberModel.objects.filter(ticker="SN").exists() is True
+        regenerated_members: list[IndexMember] = mock_write_json.call_args.kwargs[
+            "index_members"
+        ]
+        assert [entry["ticker"] for entry in regenerated_members] == ["SN", "AAPL"]
+
+    @patch(target=("market_overview.services.sector_analysis.write_index_members_json"))
+    def test_cleanup_exited_index_members_write_failure_keeps_rows(
+        self,
+        mock_write_json: MagicMock,
+    ) -> None:
+        """
+        GIVEN cleanup would delete an exited name
+        WHEN JSON rewrite fails before the delete
+        THEN the Postgres row is left intact
+        """
+        IndexMemberModel.objects.create(
+            company="AES Corporation",
+            ticker="AES",
+            sector="Utilities",
+            subsector="Independent Power Producers & Energy Traders",
+            equity_index=EquityIndexChoices.SPX,
+            exit_date=date(year=2026, month=11, day=1),
+        )
+        mock_write_json.side_effect = OSError("disk full")
+
+        with self.assertRaises(expected_exception=OSError):
+            cleanup_exited_index_members(as_of=date(year=2026, month=12, day=15))
+
+        assert IndexMemberModel.objects.filter(ticker="AES").exists() is True
+
+    @patch(target=("market_overview.services.sector_analysis.write_index_members_json"))
+    def test_cleanup_exited_index_members_filters_by_equity_index_and_ticker(
+        self,
+        mock_write_json: MagicMock,
+    ) -> None:
+        """
+        GIVEN the same ticker on two equity indexes, one exited
+        WHEN cleanup_exited_index_members runs
+        THEN only the exited (equity_index, ticker) pair is dropped from JSON
+        """
+        IndexMemberModel.objects.create(
+            company="AES Corporation",
+            ticker="AES",
+            sector="Utilities",
+            subsector="Independent Power Producers & Energy Traders",
+            equity_index=EquityIndexChoices.SPX,
+            exit_date=date(year=2026, month=11, day=1),
+        )
+        IndexMemberModel.objects.create(
+            company="AES Corporation",
+            ticker="AES",
+            sector="Utilities",
+            subsector="Independent Power Producers & Energy Traders",
+            equity_index=EquityIndexChoices.CAC40,
+        )
+
+        cleanup_exited_index_members(as_of=date(year=2026, month=12, day=15))
+
+        regenerated_members: list[IndexMember] = mock_write_json.call_args.kwargs[
+            "index_members"
+        ]
+        assert [
+            (entry["equity_index"], entry["ticker"]) for entry in regenerated_members
+        ] == [(EquityIndexChoices.CAC40, "AES")]
+        assert (
+            IndexMemberModel.objects.filter(
+                equity_index=EquityIndexChoices.SPX,
+                ticker="AES",
+            ).exists()
+            is False
+        )
+        assert (
+            IndexMemberModel.objects.filter(
+                equity_index=EquityIndexChoices.CAC40,
+                ticker="AES",
+            ).exists()
+            is True
+        )
+
+    def test_list_index_members_empty_raises(self) -> None:
+        """
+        GIVEN an empty index members table
+        WHEN list_index_members is called
+        THEN a ValueError asks to seed index members first
         """
         with self.assertRaises(expected_exception=ValueError) as raised:
-            list_single_name_catalog_entries()
-        assert "generate-base-catalog" in str(raised.exception)
+            list_index_members()
+        assert "generate-base-index-members" in str(raised.exception)

@@ -6,8 +6,8 @@
     <meta charset="UTF-8">
     <title>Sector Analysis — {{ reference_date }}</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <link href="{% static 'data_visualization/css/navbar.css' %}" rel="stylesheet">
-    <link href="{% static 'data_visualization/css/sector_analysis.css' %}" rel="stylesheet">
+    <link href="{% static 'data_visualization/css/navbar.css' %}?v=20261203d" rel="stylesheet">
+    <link href="{% static 'data_visualization/css/sector_analysis.css' %}?v=20261204t" rel="stylesheet">
 </head>
 
 <body>
@@ -39,13 +39,13 @@
     <script>
         window.defaultReferenceDate = "{{ default_reference_date }}";
     </script>
-    <script src="{% static 'data_visualization/js/sector_analysis/context.js' %}"></script>
-    <script src="{% static 'data_visualization/js/sector_analysis/pie_callouts.js' %}"></script>
-    <script src="{% static 'data_visualization/js/sector_analysis/returns.js' %}"></script>
-    <script src="{% static 'data_visualization/js/sector_analysis/chart_render.js' %}"></script>
-    <script src="{% static 'data_visualization/js/sector_analysis/chart_cards.js' %}"></script>
-    <script src="{% static 'data_visualization/js/sector_analysis/earnings.js' %}"></script>
-    <script src="{% static 'data_visualization/js/sector_analysis/page.js' %}"></script>
+    <script src="{% static 'data_visualization/js/sector_analysis/context.js' %}?v=20261204s"></script>
+    <script src="{% static 'data_visualization/js/sector_analysis/pie_callouts.js' %}?v=20261203d"></script>
+    <script src="{% static 'data_visualization/js/sector_analysis/returns.js' %}?v=20261203d"></script>
+    <script src="{% static 'data_visualization/js/sector_analysis/chart_render.js' %}?v=20261203d"></script>
+    <script src="{% static 'data_visualization/js/sector_analysis/chart_cards.js' %}?v=20261204s"></script>
+    <script src="{% static 'data_visualization/js/sector_analysis/earnings.js' %}?v=20261203d"></script>
+    <script src="{% static 'data_visualization/js/sector_analysis/page.js' %}?v=20261204s"></script>
 </body>
 
 </html>

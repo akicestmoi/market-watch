@@ -1,11 +1,10 @@
 """Parse economic-recap region, as-of, and comparison toolbar filters."""
 
-from calendar import monthrange
 from datetime import date
 from enum import StrEnum
 from typing import NamedTuple
 
-from core.services.calendar import get_market_watch_as_of_date
+from core.services.calendar import get_market_watch_as_of_date, get_month_end_date
 from data_visualization.services.config import (
     ECONOMIC_RECAP_AS_OF_YEAR_START,
     ECONOMIC_RECAP_LOCATIONS,
@@ -140,11 +139,6 @@ def build_economic_recap_as_of_query_string(
         if comparison is not default_comparison:
             query_parts.append(f"comparison={comparison.value}")
     return "&".join(query_parts)
-
-
-def _get_month_end_date(year: int, month: int) -> date:
-    """Return the last calendar day of 'year'-'month'."""
-    return date(year=year, month=month, day=monthrange(year=year, month=month)[1])
 
 
 def _list_period_dates_from_recap_data(
@@ -299,5 +293,5 @@ def parse_economic_recap_as_of(
         year=year,
         quarter=as_of_end_month.quarter,
         month=as_of_end_month.month,
-        end_date=_get_month_end_date(year=year, month=as_of_end_month.end_month),
+        end_date=get_month_end_date(year=year, month=as_of_end_month.end_month),
     )

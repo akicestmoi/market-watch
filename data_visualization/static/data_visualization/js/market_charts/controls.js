@@ -8,7 +8,7 @@ populateDropdown(
   dropdownValues.locations,
   selectedValues.yield_curve_location
 );
-populateDropdown("stockSelect", dropdownValues.stocks, selectedValues.stock_name);
+populateDropdown("equityIndexSelect", dropdownValues.equity_index, selectedValues.equity_index_name);
 populateDropdown("fxSelect", dropdownValues.fx, selectedValues.fx_name);
 populateDropdown(
   "commoditySelect",
@@ -27,10 +27,10 @@ populateComparisonDropdown(
 
 // Comparison dropdowns
 populateComparisonDropdown(
-  "stockCompareSelect",
-  dropdownValues.stocks,
-  selectedValues.stock_name_compare,
-  selectedValues.stock_name
+  "equityIndexCompareSelect",
+  dropdownValues.equity_index,
+  selectedValues.equity_index_name_compare,
+  selectedValues.equity_index_name
 );
 populateComparisonDropdown(
   "fxCompareSelect",
@@ -72,7 +72,7 @@ if (yieldCurveLocationSelect) {
     window.location.search = params.toString();
   });
 }
-handleDropdownChange("stockSelect", "stock_name");
+handleDropdownChange("equityIndexSelect", "equity_index_name");
 handleDropdownChange("fxSelect", "fx_name");
 handleDropdownChange("commoditySelect", "commodity_name");
 handleDropdownChange("cryptoSelect", "crypto_name");
@@ -95,20 +95,20 @@ if (spreadRateSelect) {
 }
 
 // Comparison dropdown handlers
-handleDropdownChange("stockCompareSelect", "stock_name_compare");
+handleDropdownChange("equityIndexCompareSelect", "equity_index_name_compare");
 handleDropdownChange("fxCompareSelect", "fx_name_compare");
 handleDropdownChange("commodityCompareSelect", "commodity_name_compare");
 handleDropdownChange("cryptoCompareSelect", "crypto_name_compare");
 
 // Remove button handlers
-handleRemoveComparison("stockRemoveBtn", "stock_name_compare");
+handleRemoveComparison("equityIndexRemoveBtn", "equity_index_name_compare");
 handleRemoveComparison("fxRemoveBtn", "fx_name_compare");
 handleRemoveComparison("commodityRemoveBtn", "commodity_name_compare");
 handleRemoveComparison("cryptoRemoveBtn", "crypto_name_compare");
 handleRemoveComparison("spreadRemoveBtn", "spread_rate");
 
 // Toggle remove button visibility
-toggleRemoveButton("stockRemoveBtn", selectedValues.stock_name_compare);
+toggleRemoveButton("equityIndexRemoveBtn", selectedValues.equity_index_name_compare);
 // For spread_rate, check if it's not null/undefined/empty string
 const hasSpreadRate = selectedValues.spread_rate && selectedValues.spread_rate !== "";
 toggleRemoveButton("spreadRemoveBtn", hasSpreadRate);
@@ -121,14 +121,14 @@ toggleRemoveButton("cryptoRemoveBtn", selectedValues.crypto_name_compare);
 // ==========================================
 
 createLineChart(
-  "stockChart",
-  marketData.stock_prices,
-  `Stocks: ${labels.stocks}`,
-  labels.stocks,
-  "stockHeader",
+  "equityIndexChart",
+  marketData.equity_index_prices,
+  `Equity Index: ${labels.equity_index}`,
+  labels.equity_index,
+  "equityIndexHeader",
   "rgb(75, 192, 192)",
-  marketData.stock_prices_compare,
-  labels.stock_name_compare,
+  marketData.equity_index_prices_compare,
+  labels.equity_index_name_compare,
   "rgb(75, 192, 192)"
 );
 
@@ -325,7 +325,7 @@ function initializeRegionButtons() {
 // Region values mapping - defines default values for each region
 const REGION_VALUES = {
   "US": {
-    "stock_name": "DJIA",
+    "equity_index_name": "SP500",
     "fx_name": "EURUSD",
     "crypto_name": "BTC",
     "commodity_name": "Gold",
@@ -334,7 +334,7 @@ const REGION_VALUES = {
     "yield_curve_location": "United States"
   },
   "FR": {
-    "stock_name": "CAC40",
+    "equity_index_name": "CAC40",
     "fx_name": "EURUSD",
     "crypto_name": "BTC",
     "commodity_name": "Gold",
@@ -343,7 +343,7 @@ const REGION_VALUES = {
     "yield_curve_location": "France"
   },
   "JP": {
-    "stock_name": "NIKKEI225",
+    "equity_index_name": "NIKKEI225",
     "fx_name": "USDJPY",
     "crypto_name": "BTC",
     "commodity_name": "Gold",
@@ -395,7 +395,7 @@ function updateRegion(region) {
 function initializeCustomFieldHandlers() {
   // Map of dropdown IDs to their corresponding URL parameter names
   const dropdownMappings = {
-    "stockSelect": "stock_name",
+    "equityIndexSelect": "equity_index_name",
     "fxSelect": "fx_name",
     "cryptoSelect": "crypto_name",
     "commoditySelect": "commodity_name",

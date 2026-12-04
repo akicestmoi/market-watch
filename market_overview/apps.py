@@ -10,7 +10,6 @@ _MODEL_MODULES: list[str] = [
     "market_overview.models.holidays",
     "market_overview.models.sector_analysis",
     "market_overview.models.earnings",
-    "market_overview.models.bond_auctions",
 ]
 
 

@@ -38,9 +38,9 @@ def test_daily_recap_schema_requires_zone_summaries() -> None:
     out: DailyRecapOutput = DailyRecapOutput(
         title="23 October 2026: Oil-led risk-off as energy costs weigh on equities",
         main_summary="Worldwide risk-off led by oil.",
-        us_summary="- Stocks: S&P 500 (-1.4%).\n- Uncertainties: None.",
+        us_summary="- Equity Indexes: S&P 500 (-1.4%).\n- Uncertainties: None.",
         eur_summary="- Rates: Bunds bid.\n- Uncertainties: DE–FR spread unclear.",
-        jp_summary="- Stocks: Nikkei soft.\n- Uncertainties: None.",
+        jp_summary="- Equity Indexes: Nikkei soft.\n- Uncertainties: None.",
         additional_summary="- Commodities: Brent (-2.1%).\n- Uncertainties: None.",
     )
     assert out.main_summary.startswith("Worldwide")

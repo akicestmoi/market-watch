@@ -3,7 +3,7 @@ function renderEmptyPage(root, pageData) {
   const emptyCard = document.createElement("article");
   emptyCard.className = "sector-analysis-card sector-analysis-empty-card";
   const heading = document.createElement("h2");
-  heading.textContent = getPageSubtitle(pageData);
+  heading.textContent = "Sector move";
   const empty = document.createElement("p");
   empty.className = "sector-analysis-empty";
   empty.textContent =

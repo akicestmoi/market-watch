@@ -274,7 +274,10 @@ function createLineChartCard(title, canvasId, sectorNames, defaultSelectedNames)
     },
   );
   cardParts.header.appendChild(
-    createHeaderControlsRow(multiselect, periodControls.controls),
+    createHeaderControlsRow(
+      createLabeledControl("Sectors", multiselect),
+      periodControls.controls,
+    ),
   );
   return { ...cardParts, multiselect, periodControls };
 }
@@ -304,7 +307,7 @@ function createPerformersHistoryCard() {
   );
   const modeSelect = document.createElement("select");
   modeSelect.className = "sector-analysis-chart-select";
-  modeSelect.setAttribute("aria-label", "Best or worst performers");
+  modeSelect.setAttribute("aria-label", "Mode");
   [
     { value: "best", label: "Best" },
     { value: "worst", label: "Worst" },
@@ -328,18 +331,12 @@ function createPerformersHistoryCard() {
     },
   );
   cardParts.header.appendChild(
-    createHeaderControlsRow(modeSelect, periodControls.controls),
+    createHeaderControlsRow(
+      createLabeledControl("Mode", modeSelect),
+      periodControls.controls,
+    ),
   );
   return { ...cardParts, modeSelect, periodControls };
-}
-
-function getPageSubtitle(pageData) {
-  const locationLabel =
-    LOCATION_LABEL_BY_CODE[pageData.location] || pageData.location;
-  const indexLabel =
-    INDEX_LABEL_BY_CODE[pageData.equity_index] || pageData.equity_index;
-  const asOfLabel = pageData.as_of ? `As of ${pageData.as_of}` : "No data yet";
-  return `${locationLabel} · ${indexLabel} · ${asOfLabel}`;
 }
 
 const EARNINGS_CURRENCY_BY_LOCATION = {

@@ -6,6 +6,13 @@ from enum import StrEnum
 from types import MappingProxyType
 from typing import TypedDict
 
+from bond_market_overview.models.bond_auctions import BondAuctionTenorBucketChoices
+from bond_market_overview.models.bond_holders import (
+    BondHolderInstrumentTypeChoices,
+    BondHolderMetricChoices,
+    BondHolderTypeChoices,
+)
+from bond_market_overview.services.bond_auctions import BondAuctionResultMetricChoices
 from economic_overview.models.common import (
     EconomicDataLocationChoices,
     IndicatorBaseUnitChoices,
@@ -15,9 +22,7 @@ from economic_overview.models.economic_indicators import (
     EconomicDataSubcategoryChoices,
     IndicatorDisplayModeChoices,
 )
-from market_overview.models.bond_auctions import BondAuctionTenorBucketChoices
 from market_overview.models.common import LocationChoices
-from market_overview.services.bond_auctions import BondAuctionResultMetricChoices
 
 # ---------------------------------------------------------------------------
 # Economic events
@@ -886,4 +891,92 @@ BOND_AUCTION_PAGE_REGIONS: frozenset[str] = frozenset(
         LocationChoices.FR,
         LocationChoices.JP,
     }
+)
+
+# ---------------------------------------------------------------------------
+# Bond ownership charts
+# ---------------------------------------------------------------------------
+
+BOND_OWNERSHIP_LOCATION_LABEL_BY_LOCATION: dict[LocationChoices, str] = {
+    LocationChoices.US: "United States",
+    LocationChoices.FR: "France",
+    LocationChoices.JP: "Japan",
+}
+# Shared Instrument dropdown for the three pies. The United States only
+# publishes all securities; France and Japan also publish bills and bonds.
+BOND_OWNERSHIP_SHARED_INSTRUMENTS: list[BondHolderInstrumentTypeChoices] = [
+    BondHolderInstrumentTypeChoices.ALL,
+    BondHolderInstrumentTypeChoices.BILL,
+    BondHolderInstrumentTypeChoices.BOND,
+]
+BOND_OWNERSHIP_INSTRUMENTS_BY_LOCATION: dict[
+    LocationChoices, list[BondHolderInstrumentTypeChoices]
+] = {
+    LocationChoices.US: [BondHolderInstrumentTypeChoices.ALL],
+    LocationChoices.FR: list(BOND_OWNERSHIP_SHARED_INSTRUMENTS),
+    LocationChoices.JP: list(BOND_OWNERSHIP_SHARED_INSTRUMENTS),
+}
+# Dropdown order. Foreign is the default owner type on the comparison charts.
+BOND_OWNERSHIP_METRIC_LABEL_BY_METRIC: dict[BondHolderMetricChoices, str] = {
+    BondHolderMetricChoices.FOREIGN: "Foreign",
+    BondHolderMetricChoices.DOMESTIC_CENTRAL_BANK: "Domestic central bank",
+    BondHolderMetricChoices.DOMESTIC_BANKS: "Domestic banks",
+    BondHolderMetricChoices.INSURANCE_AND_PENSIONS: "Insurance and pension funds",
+}
+# Usage of tuple: composite key of ownership metric and country.
+BOND_OWNERSHIP_HOLDER_TYPES_BY_METRIC_AND_LOCATION: dict[
+    tuple[BondHolderMetricChoices, LocationChoices],
+    list[BondHolderTypeChoices],
+] = {
+    (BondHolderMetricChoices.FOREIGN, LocationChoices.US): [
+        BondHolderTypeChoices.US_REST_OF_WORLD,
+    ],
+    (BondHolderMetricChoices.FOREIGN, LocationChoices.FR): [
+        BondHolderTypeChoices.FR_NON_RESIDENTS,
+    ],
+    (BondHolderMetricChoices.FOREIGN, LocationChoices.JP): [
+        BondHolderTypeChoices.JP_OVERSEAS,
+    ],
+    (BondHolderMetricChoices.DOMESTIC_CENTRAL_BANK, LocationChoices.US): [
+        BondHolderTypeChoices.US_FEDERAL_RESERVE,
+    ],
+    (BondHolderMetricChoices.DOMESTIC_CENTRAL_BANK, LocationChoices.FR): [
+        BondHolderTypeChoices.FR_BANQUE_DE_FRANCE,
+    ],
+    (BondHolderMetricChoices.DOMESTIC_CENTRAL_BANK, LocationChoices.JP): [
+        BondHolderTypeChoices.JP_BANK_OF_JAPAN,
+    ],
+    (BondHolderMetricChoices.DOMESTIC_BANKS, LocationChoices.US): [
+        BondHolderTypeChoices.US_CHARTERED_BANKS,
+        BondHolderTypeChoices.US_CREDIT_UNIONS,
+        BondHolderTypeChoices.US_BANKS_IN_AFFILIATED_AREAS,
+    ],
+    (BondHolderMetricChoices.DOMESTIC_BANKS, LocationChoices.FR): [
+        BondHolderTypeChoices.FR_DOMESTIC_BANKS,
+    ],
+    (BondHolderMetricChoices.DOMESTIC_BANKS, LocationChoices.JP): [
+        BondHolderTypeChoices.JP_BANKS,
+    ],
+    (BondHolderMetricChoices.INSURANCE_AND_PENSIONS, LocationChoices.US): [
+        BondHolderTypeChoices.US_LIFE_INSURERS,
+        BondHolderTypeChoices.US_PROPERTY_CASUALTY_INSURERS,
+        BondHolderTypeChoices.US_PRIVATE_PENSION_FUNDS,
+        BondHolderTypeChoices.US_FEDERAL_GOVERNMENT_PENSIONS,
+        BondHolderTypeChoices.US_STATE_AND_LOCAL_PENSIONS,
+    ],
+    (BondHolderMetricChoices.INSURANCE_AND_PENSIONS, LocationChoices.FR): [
+        BondHolderTypeChoices.FR_INSURANCE,
+        BondHolderTypeChoices.FR_PENSION_FUNDS,
+    ],
+    (BondHolderMetricChoices.INSURANCE_AND_PENSIONS, LocationChoices.JP): [
+        BondHolderTypeChoices.JP_INSURANCE,
+        BondHolderTypeChoices.JP_PRIVATE_PENSION_FUNDS,
+        BondHolderTypeChoices.JP_SOCIAL_SECURITY_FUNDS,
+    ],
+}
+BOND_OWNERSHIP_METHODOLOGICAL_NOTE: str = (
+    "French domestic central bank is Banque de France only. Other Eurosystem "
+    "holdings of French government debt, including the ECB and the other national "
+    "central banks, are recorded as non-residents in Banque de France statistics, "
+    "so they appear under Foreign rather than Domestic central bank."
 )

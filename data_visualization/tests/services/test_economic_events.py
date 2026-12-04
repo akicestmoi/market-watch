@@ -7,6 +7,11 @@ from django.test import TestCase
 from django.utils import timezone as django_timezone
 from freezegun import freeze_time
 
+from bond_market_overview.models.bond_auctions import (
+    BondAuctionModel,
+    BondAuctionStatusChoices,
+    BondAuctionTenorBucketChoices,
+)
 from data_visualization.services.config import (
     ECONOMIC_EVENTS_CACHED_WEEKS,
     ECONOMIC_EVENTS_PAST_WEEKS,
@@ -49,11 +54,6 @@ from economic_overview.models.economic_indicators import (
     EconomicPublicationFrequencyChoices,
 )
 from economic_overview.models.publication import PublicationScheduleModel
-from market_overview.models.bond_auctions import (
-    BondAuctionModel,
-    BondAuctionStatusChoices,
-    BondAuctionTenorBucketChoices,
-)
 from market_overview.models.common import EquityIndexChoices, LocationChoices
 from market_overview.models.earnings import EarningsWatchlistModel
 from market_overview.models.holidays import HolidayModel

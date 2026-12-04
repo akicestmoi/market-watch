@@ -11,6 +11,22 @@ from rest_framework.fields import (
 from core.open_api.serializers import APISerializer
 
 
+class VersionedCacheBumpResultSerializer(APISerializer):
+    """One version-stamped Redis cache after an operator bump."""
+
+    name: CharField = serializers.CharField()
+    version: CharField = serializers.CharField()
+
+
+class BumpAllCachesResponseSerializer(APISerializer):
+    """Response after bumping every registered version-stamped Redis cache."""
+
+    message: CharField = serializers.CharField()
+    caches: ListField = serializers.ListField(
+        child=VersionedCacheBumpResultSerializer()
+    )
+
+
 class DayIngestStepResultSerializer(APISerializer):
     """One step inside a Market Watch day ingest run."""
 

@@ -174,6 +174,9 @@ body {
 
 .sector-analysis-empty-card {
     grid-column: 1 / -1;
+
+    /* Match the gap used above the chart grid when data is present. */
+    margin-top: 1.5rem;
 }
 
 .sector-analysis-earnings-card {
@@ -187,7 +190,7 @@ body {
 }
 
 .sector-analysis-earnings-note {
-    margin: 0 0 0.85rem;
+    margin: 0.4rem 0 0.85rem;
     color: #475569;
     font-size: 0.85rem;
     font-weight: 500;
@@ -291,12 +294,9 @@ body {
     position: relative;
     display: flex;
     flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    padding-bottom: 0.75rem;
-    margin-bottom: 0.5rem;
-    border-bottom: 1px solid rgba(30, 64, 175, 0.15);
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 0;
     flex-shrink: 0;
     width: 100%;
 }
@@ -304,10 +304,29 @@ body {
 .sector-analysis-header-controls {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
+    align-items: flex-end;
+    justify-content: flex-end;
     gap: 0.5rem;
     width: 100%;
+
+    /* Tighter equal band between the title line and the chart. */
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+    box-sizing: border-box;
+}
+
+.sector-analysis-control-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    margin: 0;
+    min-width: 0;
+}
+
+.sector-analysis-control-label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #475569;
 }
 
 .sector-analysis-period-controls {
@@ -355,15 +374,23 @@ input[type="date"].sector-analysis-chart-select::-webkit-calendar-picker-indicat
     font-size: 1.15rem;
     color: #1e40af;
     margin: 0;
+    padding-bottom: 0.55rem;
+    border-bottom: 1px solid rgba(30, 64, 175, 0.15);
+    width: 100%;
+    box-sizing: border-box;
 }
 
-.sector-analysis-earnings-card h2 {
+.sector-analysis-earnings-card h2,
+.sector-analysis-empty-card h2 {
     text-align: left;
+    padding-bottom: 0;
+    border-bottom: none;
 }
 
 .sector-analysis-empty {
-    margin: 0;
+    margin: 0.5rem 0 0;
     color: #6b7280;
+    font-size: 0.9rem;
     font-style: italic;
 }
 
@@ -375,7 +402,7 @@ input[type="date"].sector-analysis-chart-select::-webkit-calendar-picker-indicat
     display: flex;
     align-items: center;
     justify-content: center;
-    padding-top: 0.75rem;
+    padding-top: 0;
 }
 
 .sector-analysis-chart-wrap canvas {
@@ -385,13 +412,15 @@ input[type="date"].sector-analysis-chart-select::-webkit-calendar-picker-indicat
     height: 100% !important;
 }
 
-/* Match economic_charts multiselect controls. */
+/* Match economic_charts multiselect controls.
+   Do not set flex-basis here: inside .sector-analysis-control-field (column flex)
+   a flex-basis would become height and crush the chart. */
 .sector-analysis-header-controls .multiselect-dropdown-wrapper {
     position: relative;
-    flex: 1 1 12rem;
+    flex: none;
+    width: 18rem;
     min-width: 10rem;
     max-width: 18rem;
-    width: auto;
 }
 
 .multiselect-dropdown-wrapper {

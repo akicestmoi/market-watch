@@ -1,4 +1,4 @@
-"""Celery tasks for market prices, sector, earnings, bonds, holidays, and cleanup."""
+"""Celery tasks for market prices, sector, earnings, holidays, and cleanup."""
 
 import logging
 from datetime import date, timedelta
@@ -13,14 +13,6 @@ from core.services.calendar import (
 )
 from core.services.locks import release_redis_lock, try_acquire_redis_lock
 from management.services.celery_tasks.decorators import scheduled_task
-from market_overview.services.bond_auctions import (
-    BondAuctionIngestionRunResult,
-    get_lock_key_for_bond_auction_calendar_ingestion,
-    get_lock_key_for_bond_auction_results_ingestion,
-    get_lookback_start_for_bond_auction_results,
-    get_window_end_for_bond_auction_calendar,
-    ingest_bond_auctions,
-)
 from market_overview.services.config import HOLIDAY_COUNTRIES
 from market_overview.services.earnings_watchlist.watchlist_companies_listings import (
     get_lock_key_for_earnings_watchlist_ingestion,
@@ -43,6 +35,7 @@ from market_overview.services.price_ingestion import (
 )
 from market_overview.services.sector_analysis import (
     SectorAnalysisIngestionResult,
+    cleanup_exited_index_members,
     get_lock_key_for_sector_analysis_ingestion,
     ingest_all_equity_index_subsector_daily_moves,
 )
@@ -143,6 +136,14 @@ def scheduled_sector_analysis_ingestion(
         results: list[SectorAnalysisIngestionResult] = (
             ingest_all_equity_index_subsector_daily_moves(target_date=price_date)
         )
+        if not results:
+            return _CeleryTaskResult(
+                status=OperationOutcomeChoices.SKIPPED.value,
+                message=(
+                    f"No usable sector-analysis data for {price_date.isoformat()}"
+                ),
+                date=price_date.isoformat(),
+            )
         asset_not_updated: list[str] = [
             ticker
             for sector_result in results
@@ -216,54 +217,6 @@ def scheduled_earnings_watchlist_ingestion(
 
 
 @scheduled_task()
-def scheduled_bond_auction_results_ingestion(
-    as_of_lag: int = 1,
-) -> _CeleryTaskResult:
-    """Pull recent auction results ending at T-1 (or T-2) plus a lag lookback.
-
-    Runs every morning at 08:00 (with the calendar ingest), and again at 14:00 for
-    T-1. MOF / Fiscal Data often lag auction day, so the window reaches back
-    several weeks from the chosen as-of date.
-    """
-    as_of: date = get_market_watch_ingest_as_of_date(as_of_lag=as_of_lag)
-    lock_key: str = get_lock_key_for_bond_auction_results_ingestion(as_of=as_of)
-    lock: redis.lock.Lock | None = try_acquire_redis_lock(key=lock_key)
-    if lock is None:
-        logger.warning(
-            "Skipping bond auction results ingestion for %s: already in progress.",
-            as_of.isoformat(),
-        )
-        return _CeleryTaskResult(
-            status=OperationOutcomeChoices.SKIPPED.value,
-            message=(
-                "Bond auction results ingestion already in progress for "
-                f"{as_of.isoformat()}."
-            ),
-            date=as_of.isoformat(),
-        )
-    try:
-        logger.info("Ingesting bond auction results as of %s", as_of.isoformat())
-        start_date: date = get_lookback_start_for_bond_auction_results(as_of=as_of)
-        run_result: BondAuctionIngestionRunResult = ingest_bond_auctions(
-            start_date=start_date,
-            end_date=as_of,
-        )
-        return _CeleryTaskResult(
-            status=OperationOutcomeChoices.SUCCESS.value,
-            message=(
-                "Bond auction results ingested successfully "
-                f"({len(run_result['results'])} locations)."
-            ),
-            date=as_of.isoformat(),
-        )
-    except Exception as exc:
-        logger.error("Error in bond auction results ingestion task: %s", exc)
-        raise
-    finally:
-        release_redis_lock(lock=lock, key=lock_key)
-
-
-@scheduled_task()
 def scheduled_price_update_logs_cleanup() -> _CeleryTaskResult:
     """Delete price update logs older than the prior calendar month.
 
@@ -284,53 +237,35 @@ def scheduled_price_update_logs_cleanup() -> _CeleryTaskResult:
             date=logs_date.isoformat(),
         )
     except Exception as e:
-        logger.error(msg=f"Error in price update logs cleanup task: {str(e)}")
+        logger.error(msg=f"Error in price update logs cleanup task: {e!s}")
         raise
 
 
 @scheduled_task()
-def scheduled_bond_auction_calendar_ingestion() -> _CeleryTaskResult:
-    """Refresh upcoming US / FR / JP auction calendars and announcements.
+def scheduled_index_members_cleanup() -> _CeleryTaskResult:
+    """Drop index members exited more than one month ago and regenerate JSON.
 
-    Runs every morning at 08:00 with the rest of the day-ingest set.
+    Runs on calendar day 1 at 08:30. Uses Paris calendar today as the cleanup
+    as-of (same running-date basis as the other monthly cleanups).
     """
     today: date = get_local_today()
-    start_date: date = today
-    end_date: date = get_window_end_for_bond_auction_calendar(as_of=today)
-    lock_key: str = get_lock_key_for_bond_auction_calendar_ingestion()
-    lock: redis.lock.Lock | None = try_acquire_redis_lock(key=lock_key)
-    if lock is None:
-        logger.warning(
-            msg="Skipping bond auction calendar ingestion: already in progress."
-        )
-        return _CeleryTaskResult(
-            status=OperationOutcomeChoices.SKIPPED.value,
-            message="Bond auction calendar ingestion already in progress.",
-            date=today.isoformat(),
-        )
     try:
-        logger.info(
-            "Ingesting bond auction calendars from %s to %s",
-            start_date,
-            end_date,
-        )
-        run_result: BondAuctionIngestionRunResult = ingest_bond_auctions(
-            start_date=start_date,
-            end_date=end_date,
-        )
+        cleanup_result = cleanup_exited_index_members(as_of=today)
+        deleted_tickers: list[str] = cleanup_result["deleted_tickers"]
         return _CeleryTaskResult(
             status=OperationOutcomeChoices.SUCCESS.value,
             message=(
-                "Bond auction calendars ingested successfully "
-                f"({len(run_result['results'])} locations)."
+                "Index members cleanup finished. "
+                f"Deleted {len(deleted_tickers)} exited "
+                f"name(s); regenerated "
+                f"{cleanup_result['regenerated_members']} entries."
             ),
             date=today.isoformat(),
+            asset_not_updated=deleted_tickers,
         )
-    except Exception as error:
-        logger.error("Error in bond auction calendar ingestion task: %s", error)
+    except Exception as exc:
+        logger.error("Error in index members cleanup task: %s", str(exc))
         raise
-    finally:
-        release_redis_lock(lock=lock, key=lock_key)
 
 
 @scheduled_task()
@@ -351,5 +286,5 @@ def scheduled_holidays_ingestion() -> _CeleryTaskResult:
             message="Holidays successfully ingested.",
         )
     except Exception as e:
-        logger.error(msg=f"Error in holidays ingestion task: {str(e)}")
+        logger.error(msg=f"Error in holidays ingestion task: {e!s}")
         raise

@@ -22,7 +22,7 @@ class TestDatabaseManagementServices(TestCase):
             short_name="TEST",
             full_name="Test Asset",
             asset_id=1,
-            asset_class="STOCKS",
+            asset_class="EQUITY_INDEX",
             asset_type="EQUITY_INDEX",
         )
         MarketPriceModel.objects.create(

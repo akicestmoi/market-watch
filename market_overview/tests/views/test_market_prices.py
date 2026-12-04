@@ -41,7 +41,7 @@ class TestMarketPricesIngestionViews(APITestCase):
             short_name="TEST",
             full_name="Test Asset",
             asset_id=1,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
         )
         self.start_date: date = get_local_today() - timedelta(days=30)
@@ -111,7 +111,7 @@ class TestMarketPricesIngestionViews(APITestCase):
             short_name="ASSET_WITHOUT_PRICE",
             full_name="Asset without price",
             asset_id=2,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
         )
 
@@ -375,7 +375,7 @@ class TestMarketPricesIngestionViews(APITestCase):
             short_name="TEST2",
             full_name="Test Asset 2",
             asset_id=2,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
         )
 
@@ -615,7 +615,7 @@ class TestMarketPricesViews(APITestCase):
             short_name="TEST",
             full_name="Test Asset",
             asset_id=1,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
         )
         self.price_date: date = date(year=2025, month=11, day=14)
@@ -654,7 +654,7 @@ class TestMarketPricesViews(APITestCase):
             "date": self.price_date.isoformat(),
             "price": 100.0,
             "asset": {
-                "asset_class": "STOCKS",
+                "asset_class": "EQUITY_INDEX",
                 "asset_id": 1,
                 "asset_type": "EQUITY_INDEX",
                 "full_name": "Test Asset",
@@ -740,7 +740,7 @@ class TestMarketPricesViews(APITestCase):
                 "date": self.price_date.isoformat(),
                 "price": 100.0,
                 "asset": {
-                    "asset_class": "STOCKS",
+                    "asset_class": "EQUITY_INDEX",
                     "asset_id": 1,
                     "asset_type": "EQUITY_INDEX",
                     "full_name": "Test Asset",
@@ -797,7 +797,7 @@ class TestMarketPricesViews(APITestCase):
             short_name="TEST2",
             full_name="Test Asset 2",
             asset_id=2,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
         )
         MarketPriceModel.objects.create(
@@ -827,7 +827,7 @@ class TestMarketPricesViews(APITestCase):
                 "date": self.price_date.isoformat(),
                 "price": 100.0,
                 "asset": {
-                    "asset_class": "STOCKS",
+                    "asset_class": "EQUITY_INDEX",
                     "asset_id": 1,
                     "asset_type": "EQUITY_INDEX",
                     "full_name": "Test Asset",
@@ -844,7 +844,7 @@ class TestMarketPricesViews(APITestCase):
                 "date": self.price_date.isoformat(),
                 "price": 200.0,
                 "asset": {
-                    "asset_class": "STOCKS",
+                    "asset_class": "EQUITY_INDEX",
                     "asset_id": 2,
                     "asset_type": "EQUITY_INDEX",
                     "full_name": "Test Asset 2",
@@ -1171,7 +1171,7 @@ class TestMarketPricesViews(APITestCase):
                 "date": self.price_date.isoformat(),
                 "price": 150.0,
                 "asset": {
-                    "asset_class": "STOCKS",
+                    "asset_class": "EQUITY_INDEX",
                     "asset_id": 1,
                     "asset_type": "EQUITY_INDEX",
                     "full_name": "Test Asset",
@@ -1360,7 +1360,7 @@ class TestMarketPricesViews(APITestCase):
             short_name="TEST2",
             full_name="Test Asset 2",
             asset_id=2,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
         )
         MarketPriceModel.objects.create(
@@ -1490,14 +1490,14 @@ class TestDeleteMarketPricesView(APITestCase):
             short_name="TEST1",
             full_name="Test Asset 1",
             asset_id=1,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
         )
         self.asset2: AssetModel = AssetModel.objects.create(
             short_name="TEST2",
             full_name="Test Asset 2",
             asset_id=2,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
         )
         self.date1: date = date(year=2025, month=1, day=15)
@@ -1610,14 +1610,14 @@ class TestMarkAsHolidayView(APITestCase):
             short_name="TEST1",
             full_name="Test Asset 1",
             asset_id=1,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
         )
         self.asset2: AssetModel = AssetModel.objects.create(
             short_name="TEST2",
             full_name="Test Asset 2",
             asset_id=2,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
         )
         self.date1: date = date(year=2025, month=1, day=15)

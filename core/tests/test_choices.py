@@ -28,7 +28,10 @@ class TestChoiceLabelHelpers(SimpleTestCase):
             EconomicDataLocationChoices.from_label(label="France")
             == EconomicDataLocationChoices.FR
         )
-        assert AssetClassChoices.from_label(label="Stocks") == AssetClassChoices.STOCKS
+        assert (
+            AssetClassChoices.from_label(label="Equity Index")
+            == AssetClassChoices.EQUITY_INDEX
+        )
         assert (
             AssetClassChoices.from_label(label="Interest Rates")
             == AssetClassChoices.RATES

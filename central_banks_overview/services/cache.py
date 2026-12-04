@@ -2,7 +2,6 @@
 
 import hashlib
 from datetime import date, datetime
-from typing import LiteralString
 
 from pydantic import TypeAdapter
 
@@ -12,40 +11,39 @@ from central_banks_overview.services.probability_inference.common import (
 )
 from core.services.cache import (
     CACHE_TTL_SECONDS,
-    RedisCacheLogLabel,
-    bump_redis_cache_version,
-    delete_redis_keys_with_prefix,
+    VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME,
+    VersionedRedisCacheName,
+    VersionedRedisCacheNamespace,
+    bump_versioned_redis_cache,
     get_cached_json,
     get_redis_cache_version,
     set_cached_json,
 )
 
-_KEY_PREFIX: LiteralString = "central_banks_overview:probability_matrix"
-_VERSION_KEY: LiteralString = f"{_KEY_PREFIX}:version"
+_NAMESPACE: VersionedRedisCacheNamespace = VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME[
+    VersionedRedisCacheName.PROBABILITY_MATRIX
+]
 _TTL_SECONDS: int = CACHE_TTL_SECONDS
-_LOG_LABEL: RedisCacheLogLabel = RedisCacheLogLabel.PROBABILITY_MATRIX
 _PROBABILITY_MATRIX_ADAPTER: TypeAdapter[CentralBankProbabilityMatrix] = TypeAdapter[
     CentralBankProbabilityMatrix
 ](type=CentralBankProbabilityMatrix)
 
 
-def get_cache_version_for_probability_matrix() -> str:
+def _get_cache_version_for_probability_matrix() -> str:
     """Return the Redis version stamp for probability-matrix payloads.
 
     STIR / key-rate / meeting ingest bumps this stamp so matrices miss stale
     entries without recomputing fingerprints on every read.
     """
-    return get_redis_cache_version(version_key=_VERSION_KEY, log_label=_LOG_LABEL)
+    return get_redis_cache_version(
+        version_key=_NAMESPACE.version_key,
+        log_label=_NAMESPACE.log_label,
+    )
 
 
 def bump_probability_matrix_cache() -> None:
     """Bump the probability-matrix version and delete cached payload keys."""
-    bump_redis_cache_version(version_key=_VERSION_KEY, log_label=_LOG_LABEL)
-    delete_redis_keys_with_prefix(
-        key_prefix=_KEY_PREFIX,
-        keep_keys=frozenset({_VERSION_KEY}),
-        log_label=_LOG_LABEL,
-    )
+    bump_versioned_redis_cache(namespace=_NAMESPACE)
 
 
 def build_probability_matrix_cache_fingerprint(
@@ -88,8 +86,8 @@ def _format_probability_matrix_cache_key(fingerprint: str) -> str:
     fingerprint_digest: str = hashlib.sha256(
         data=fingerprint.encode(encoding="utf-8")
     ).hexdigest()[:32]
-    version: str = get_cache_version_for_probability_matrix()
-    return f"{_KEY_PREFIX}:{version}:{fingerprint_digest}"
+    version: str = _get_cache_version_for_probability_matrix()
+    return f"{_NAMESPACE.key_prefix}:{version}:{fingerprint_digest}"
 
 
 def get_cached_probability_matrix(
@@ -99,7 +97,7 @@ def get_cached_probability_matrix(
     return get_cached_json(
         key=_format_probability_matrix_cache_key(fingerprint=fingerprint),
         adapter=_PROBABILITY_MATRIX_ADAPTER,
-        log_label=_LOG_LABEL,
+        log_label=_NAMESPACE.log_label,
     )
 
 
@@ -112,5 +110,5 @@ def set_cached_probability_matrix(
         key=_format_probability_matrix_cache_key(fingerprint=fingerprint),
         payload=payload,
         ttl_seconds=_TTL_SECONDS,
-        log_label=_LOG_LABEL,
+        log_label=_NAMESPACE.log_label,
     )

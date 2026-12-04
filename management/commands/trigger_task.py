@@ -5,6 +5,11 @@ from typing import Protocol
 
 from django.core.management.base import BaseCommand, CommandError
 
+from bond_market_overview.tasks import (
+    scheduled_bond_auction_calendar_ingestion,
+    scheduled_bond_auction_results_ingestion,
+    scheduled_bond_holders_ingest,
+)
 from central_banks_overview.tasks import (
     scheduled_stir_futures_price_update_logs_cleanup,
     scheduled_stir_prices_ingestion,
@@ -20,10 +25,9 @@ from economic_overview.tasks import (
 )
 from management.tasks import scheduled_task_run_history_cleanup
 from market_overview.tasks import (
-    scheduled_bond_auction_calendar_ingestion,
-    scheduled_bond_auction_results_ingestion,
     scheduled_earnings_watchlist_ingestion,
     scheduled_holidays_ingestion,
+    scheduled_index_members_cleanup,
     scheduled_market_prices_ingestion,
     scheduled_price_update_logs_cleanup,
     scheduled_sector_analysis_ingestion,
@@ -57,6 +61,7 @@ TASK_MAP: dict[str, _CeleryTask] = {  # pyright: ignore[reportAssignmentType]
     "scheduled_bond_auction_results_ingestion": (
         scheduled_bond_auction_results_ingestion
     ),
+    "scheduled_bond_holders_ingest": scheduled_bond_holders_ingest,
     "scheduled_economic_data_and_schedule_update": (
         scheduled_economic_data_and_schedule_update
     ),
@@ -80,6 +85,7 @@ TASK_MAP: dict[str, _CeleryTask] = {  # pyright: ignore[reportAssignmentType]
     "scheduled_economic_data_update_logs_cleanup": (
         scheduled_economic_data_update_logs_cleanup
     ),
+    "scheduled_index_members_cleanup": scheduled_index_members_cleanup,
     "scheduled_holidays_ingestion": scheduled_holidays_ingestion,
     "scheduled_task_run_history_cleanup": scheduled_task_run_history_cleanup,
 }

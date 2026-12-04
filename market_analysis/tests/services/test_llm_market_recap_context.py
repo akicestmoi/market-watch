@@ -5,6 +5,12 @@ from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
 
+from bond_market_overview.models.bond_auctions import (
+    BondAuctionBondTypeChoices,
+    BondAuctionModel,
+    BondAuctionStatusChoices,
+    BondAuctionTenorBucketChoices,
+)
 from central_banks_overview.models import (
     CentralBankChoices,
     CentralBankDataModel,
@@ -73,12 +79,6 @@ from market_analysis.services.llm_market_recap.upcoming_calendar_context import 
     UpcomingCalendarContext,
     UpcomingEventContextEntry,
     build_upcoming_calendar_context,
-)
-from market_overview.models.bond_auctions import (
-    BondAuctionBondTypeChoices,
-    BondAuctionModel,
-    BondAuctionStatusChoices,
-    BondAuctionTenorBucketChoices,
 )
 from market_overview.models.common import EquityIndexChoices, LocationChoices
 from market_overview.models.earnings import EarningsWatchlistModel
@@ -1176,7 +1176,7 @@ class TestMarketTechnicalContext(TestCase):
             short_name="SPX",
             full_name="S&P 500",
             asset_id=9101,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
             ticker="^GSPC",
             source=PriceSourceChoices.YAHOO,
@@ -1221,7 +1221,7 @@ class TestMarketTechnicalContext(TestCase):
             short_name="CAC",
             full_name="CAC 40",
             asset_id=9102,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
             ticker="^FCHI",
             source=PriceSourceChoices.YAHOO,
@@ -1250,7 +1250,7 @@ class TestMarketContext(TestCase):
             short_name="SPX",
             full_name="S&P 500",
             asset_id=9201,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
             ticker="^GSPC",
             source=PriceSourceChoices.YAHOO,
@@ -1267,7 +1267,7 @@ class TestMarketContext(TestCase):
             MarketContextEntry(
                 short_name="SPX",
                 ticker="^GSPC",
-                asset_class=AssetClassChoices.STOCKS,
+                asset_class=AssetClassChoices.EQUITY_INDEX,
                 date="2026-03-10",
                 price=104.0,
                 source=PriceSourceChoices.YAHOO,
@@ -1306,7 +1306,7 @@ class TestMarketContext(TestCase):
             short_name="CAC",
             full_name="CAC 40",
             asset_id=9202,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
             ticker="^FCHI",
             source=PriceSourceChoices.YAHOO,
@@ -1323,7 +1323,7 @@ class TestMarketContext(TestCase):
             MarketContextEntry(
                 short_name="CAC",
                 ticker="^FCHI",
-                asset_class=AssetClassChoices.STOCKS,
+                asset_class=AssetClassChoices.EQUITY_INDEX,
                 date="2026-03-10",
                 price=101.0,
                 source=PriceSourceChoices.YAHOO,

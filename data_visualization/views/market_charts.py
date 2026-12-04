@@ -33,18 +33,18 @@ def _get_market_charts_default_values() -> dict[str, str | None]:
         "reference_date": as_of.isoformat(),
         "previous_curve_date": get_previous_business_day(as_of=as_of).isoformat(),
         "yield_curve_location": str(LocationChoices.US.label),
-        "stock_name": "DJIA",
+        "equity_index_name": "SP500",
         "fx_name": "EURUSD",
         "crypto_name": "BTC",
         "commodity_name": "Gold",
         "main_rate": "UST10Y",
         "spread_rate": None,
-        "stock_chart_duration": ChartDuration.ONE_MONTH.value,
+        "equity_index_chart_duration": ChartDuration.ONE_MONTH.value,
         "fx_chart_duration": ChartDuration.ONE_MONTH.value,
         "crypto_chart_duration": ChartDuration.ONE_MONTH.value,
         "commodity_chart_duration": ChartDuration.ONE_MONTH.value,
         "spread_rates_chart_duration": ChartDuration.ONE_MONTH.value,
-        "stock_name_compare": None,
+        "equity_index_name_compare": None,
         "fx_name_compare": None,
         "crypto_name_compare": None,
         "commodity_name_compare": None,
@@ -158,8 +158,8 @@ def _get_market_charts_front_data(
         yield_curve_location=_get_required_market_charts_string(
             raw_front_data=raw_front_data, key="yield_curve_location"
         ),
-        stock_name=_get_required_market_charts_string(
-            raw_front_data=raw_front_data, key="stock_name"
+        equity_index_name=_get_required_market_charts_string(
+            raw_front_data=raw_front_data, key="equity_index_name"
         ),
         fx_name=_get_required_market_charts_string(
             raw_front_data=raw_front_data, key="fx_name"
@@ -174,8 +174,8 @@ def _get_market_charts_front_data(
             raw_front_data=raw_front_data, key="main_rate"
         ),
         spread_rate=spread_rate if spread_rate else None,
-        stock_chart_duration=_get_market_charts_duration(
-            raw_front_data=raw_front_data, duration_key="stock_chart_duration"
+        equity_index_chart_duration=_get_market_charts_duration(
+            raw_front_data=raw_front_data, duration_key="equity_index_chart_duration"
         ),
         fx_chart_duration=_get_market_charts_duration(
             raw_front_data=raw_front_data, duration_key="fx_chart_duration"
@@ -189,8 +189,8 @@ def _get_market_charts_front_data(
         spread_rates_chart_duration=_get_market_charts_duration(
             raw_front_data=raw_front_data, duration_key="spread_rates_chart_duration"
         ),
-        stock_name_compare=_get_required_market_charts_string(
-            raw_front_data=raw_front_data, key="stock_name_compare"
+        equity_index_name_compare=_get_required_market_charts_string(
+            raw_front_data=raw_front_data, key="equity_index_name_compare"
         ),
         fx_name_compare=_get_required_market_charts_string(
             raw_front_data=raw_front_data, key="fx_name_compare"

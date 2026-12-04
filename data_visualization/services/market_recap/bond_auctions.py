@@ -2,22 +2,22 @@
 
 from datetime import date
 
+from bond_market_overview.models.bond_auctions import (
+    BondAuctionModel,
+    BondAuctionStatusChoices,
+    BondAuctionTenorBucketChoices,
+)
+from bond_market_overview.services.bond_auctions import (
+    BondAuctionRecord,
+    get_previous_completed_bond_auction_for_tenor,
+    list_bond_auction_models_for_date_window,
+)
 from data_visualization.services.market_recap.common import (
     DayEvent,
     DayEventFormattedChange,
     format_day_event_change,
 )
-from market_overview.models.bond_auctions import (
-    BondAuctionModel,
-    BondAuctionStatusChoices,
-    BondAuctionTenorBucketChoices,
-)
 from market_overview.models.common import LocationChoices
-from market_overview.services.bond_auctions import (
-    BondAuctionRecord,
-    get_previous_completed_bond_auction_for_tenor,
-    list_bond_auction_models_for_date_window,
-)
 
 
 def _format_bond_auction_bid_to_cover(bid_to_cover: float | None) -> str:

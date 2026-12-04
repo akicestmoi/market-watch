@@ -28,7 +28,7 @@ const ENDPOINTS = {
         name: "Ingest Sector Analysis",
         description:
           "Scrape single-name closes and index weights, then store sector / subsector day moves for one trading day (SPX, CAC 40, Nikkei 225).",
-        help: "Set Date for the trading day. Equity Index can be left empty to ingest all three indexes. Seed the single-name catalog from Sector Analysis endpoints first if it is empty.",
+        help: "Set Date for the trading day. Equity Index can be left empty to ingest all three indexes. Seed index members from Sector Analysis endpoints first if they are empty.",
         method: "POST",
         path: "/markets/sector-analysis/ingest",
         body: [
@@ -48,7 +48,7 @@ const ENDPOINTS = {
           "Scrape official US / FR / JP auction calendars and results for one auction day, then upsert stored auctions.",
         help: "Set Date for the auction day (Market Watch as-of by default). Location can be left empty to ingest all three countries.",
         method: "POST",
-        path: "/markets/bond-auctions/ingest",
+        path: "/bond-markets/bond-auctions/ingest",
         body: [
           { name: "date", type: "date", required: true },
           {
@@ -121,6 +121,18 @@ const ENDPOINTS = {
     ],
   },
   management: {
+    Cache: [
+      {
+        name: "Bump All Caches",
+        description:
+          "Invalidate every version-stamped Redis cache (economic display, sector analysis, bond market, earnings watchlist, probability matrix).",
+        help: "Increments each cache version and deletes payload keys. Use after manual DB fixes or when pages look stale. Ingest already bumps the matching cache per write.",
+        method: "POST",
+        path: "/management/cache/bump",
+        body: null,
+        query: null,
+      },
+    ],
     Ingest: [
       {
         name: "Ingest All Data",
@@ -352,63 +364,6 @@ const ENDPOINTS = {
         query: [{ name: "date", type: "date", required: true }],
       },
     ],
-    "Bond Auctions": [
-      {
-        name: "Get Bond Auctions",
-        description:
-          "Return stored US / FR / JP bond auctions. Filter by location and an optional inclusive auction-date window.",
-        method: "GET",
-        path: "/markets/bond-auctions",
-        body: null,
-        query: [
-          {
-            name: "location",
-            type: "select",
-            options: ["US", "FR", "JP"],
-            required: false,
-          },
-          { name: "start_date", type: "date", required: false },
-          { name: "end_date", type: "date", required: false },
-        ],
-      },
-      {
-        name: "Ingest Bond Auctions",
-        description:
-          "Scrape official US / FR / JP auction calendars and results for one auction day, then upsert stored auctions.",
-        help: "Set Date for the auction day (Market Watch as-of by default). Location can be left empty to ingest all three countries.",
-        method: "POST",
-        path: "/markets/bond-auctions/ingest",
-        body: [
-          { name: "date", type: "date", required: true },
-          {
-            name: "location",
-            type: "select",
-            options: ["US", "FR", "JP"],
-            required: false,
-          },
-        ],
-        query: null,
-      },
-      {
-        name: "Ingest Historical Bond Auctions",
-        description:
-          "Scrape official US / FR / JP auction calendars and results over an inclusive auction-date window, then upsert stored auctions.",
-        help: "Set Start Date and End Date for the inclusive window. Location can be left empty to ingest all three countries.",
-        method: "POST",
-        path: "/markets/bond-auctions/ingest-historical",
-        body: [
-          { name: "start_date", type: "date", required: true },
-          { name: "end_date", type: "date", required: true },
-          {
-            name: "location",
-            type: "select",
-            options: ["US", "FR", "JP"],
-            required: false,
-          },
-        ],
-        query: null,
-      },
-    ],
     "Sector Analysis": [
       {
         name: "Get Sector Analysis",
@@ -428,11 +383,11 @@ const ENDPOINTS = {
         ],
       },
       {
-        name: "Generate Base Single-Name Catalog",
+        name: "Generate Base Index Members",
         description:
-          "Seed the Postgres single-name catalog from single_names.json (run once, then own the catalog in the DB).",
+          "Seed the Postgres index members from index_members.json (run once, then own the members in the DB).",
         method: "POST",
-        path: "/markets/sector-analysis/generate-base-catalog",
+        path: "/markets/sector-analysis/generate-base-index-members",
         body: null,
         query: null,
       },
@@ -440,7 +395,7 @@ const ENDPOINTS = {
         name: "Ingest Sector Analysis",
         description:
           "Scrape single-name closes and index weights, then store sector / subsector day moves for one trading day (SPX, CAC 40, Nikkei 225).",
-        help: "Set Date for the trading day. Equity Index can be left empty to ingest all three indexes. Requires the single-name catalog to be seeded first.",
+        help: "Set Date for the trading day. Equity Index can be left empty to ingest all three indexes. Requires the index members to be seeded first.",
         method: "POST",
         path: "/markets/sector-analysis/ingest",
         body: [
@@ -458,7 +413,7 @@ const ENDPOINTS = {
         name: "Ingest Historical Sector Analysis",
         description:
           "Scrape single-name closes and index weights, then store sector / subsector day moves for every trading day in the window (SPX, CAC 40, Nikkei 225).",
-        help: "Set Start Date and End Date for the inclusive window. Equity Index can be left empty to ingest all three indexes. Requires the single-name catalog to be seeded first.",
+        help: "Set Start Date and End Date for the inclusive window. Equity Index can be left empty to ingest all three indexes. Requires the index members to be seeded first.",
         method: "POST",
         path: "/markets/sector-analysis/ingest-historical",
         body: [
@@ -519,6 +474,128 @@ const ENDPOINTS = {
             name: "equity_index",
             type: "select",
             options: ["SPX", "CAC40", "NIKKEI225"],
+            required: false,
+          },
+        ],
+        query: null,
+      },
+    ],
+  },
+  bondMarket: {
+    "Bond Auctions": [
+      {
+        name: "Get Bond Auctions",
+        description:
+          "Return stored US / FR / JP bond auctions. Filter by location and an optional inclusive auction-date window.",
+        method: "GET",
+        path: "/bond-markets/bond-auctions",
+        body: null,
+        query: [
+          {
+            name: "location",
+            type: "select",
+            options: ["US", "FR", "JP"],
+            required: false,
+          },
+          { name: "start_date", type: "date", required: false },
+          { name: "end_date", type: "date", required: false },
+        ],
+      },
+      {
+        name: "Ingest Bond Auctions",
+        description:
+          "Scrape official US / FR / JP auction calendars and results for one auction day, then upsert stored auctions.",
+        help: "Set Date for the auction day (Market Watch as-of by default). Location can be left empty to ingest all three countries.",
+        method: "POST",
+        path: "/bond-markets/bond-auctions/ingest",
+        body: [
+          { name: "date", type: "date", required: true },
+          {
+            name: "location",
+            type: "select",
+            options: ["US", "FR", "JP"],
+            required: false,
+          },
+        ],
+        query: null,
+      },
+      {
+        name: "Ingest Historical Bond Auctions",
+        description:
+          "Scrape official US / FR / JP auction calendars and results over an inclusive auction-date window, then upsert stored auctions.",
+        help: "Set Start Date and End Date for the inclusive window. Location can be left empty to ingest all three countries.",
+        method: "POST",
+        path: "/bond-markets/bond-auctions/ingest-historical",
+        body: [
+          { name: "start_date", type: "date", required: true },
+          { name: "end_date", type: "date", required: true },
+          {
+            name: "location",
+            type: "select",
+            options: ["US", "FR", "JP"],
+            required: false,
+          },
+        ],
+        query: null,
+      },
+    ],
+    "Bond Holders": [
+      {
+        name: "Get Bond Holders",
+        description:
+          "Return stored sovereign-debt holder amounts. Filter by location, instrument type, and an optional inclusive reference-date window.",
+        method: "GET",
+        path: "/bond-markets/bond-holders",
+        body: null,
+        query: [
+          {
+            name: "location",
+            type: "select",
+            options: ["US", "FR", "JP"],
+            required: false,
+          },
+          {
+            name: "instrument_type",
+            type: "select",
+            options: ["ALL", "BILL", "BOND"],
+            required: false,
+          },
+          { name: "start_date", type: "date", required: false },
+          { name: "end_date", type: "date", required: false },
+        ],
+      },
+      {
+        name: "Ingest Bond Holders",
+        description:
+          "Scrape official holder stocks for the quarter that contains the given date, then upsert them.",
+        help: "Set Date inside the quarter to refresh. Location can be left empty to ingest all three countries.",
+        method: "POST",
+        path: "/bond-markets/bond-holders/ingest",
+        body: [
+          { name: "date", type: "date", required: true },
+          {
+            name: "location",
+            type: "select",
+            options: ["US", "FR", "JP"],
+            required: false,
+          },
+        ],
+        query: null,
+      },
+      {
+        name: "Ingest Historical Bond Holders",
+        description:
+          "Scrape official holder stocks whose quarter-end falls in the inclusive window, then upsert them. Start Date 2000-01-01 backfills from 2000-Q1.",
+        help: "Set Start Date and End Date. Location can be left empty to ingest all three countries.",
+        method: "POST",
+        path: "/bond-markets/bond-holders/ingest-historical",
+        body: [
+          { name: "start_date", type: "date", required: true },
+          { name: "end_date", type: "date", required: true },
+          {
+            name: "location",
+            type: "select",
+            options: ["US", "FR", "JP"],
             required: false,
           },
         ],

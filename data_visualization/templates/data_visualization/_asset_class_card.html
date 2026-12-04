@@ -11,16 +11,23 @@
         {% endif %}
 
         {% if asset_class_data.asset_class == "Interest Rates" %}
-        <table>
+        <table class="interest-rates-table">
+            <colgroup>
+                <col class="col-country">
+                <col class="col-asset">
+                <col class="col-name">
+                <col class="col-yield">
+                <col class="col-previous">
+                <col class="col-change">
+            </colgroup>
             <thead>
                 <tr>
                     <th>Country</th>
                     <th>Asset</th>
                     <th>Name</th>
-                    <th>Maturity</th>
                     <th>Yield (%)</th>
-                    <th>Previous Yield (%)</th>
-                    <th>Yield Change (bps)</th>
+                    <th>Previous (%)</th>
+                    <th>Change (bps)</th>
                 </tr>
             </thead>
             <tbody>
@@ -29,7 +36,6 @@
                     <td>{{ asset.country }}</td>
                     <td>{{ asset.asset }}</td>
                     <td>{{ asset.name }}</td>
-                    <td>{{ asset.maturity|default:"-" }}</td>
                     <td>{{ asset.price|floatformat:4 }}</td>
                     <td>{{ asset.previous_price|floatformat:4 }}</td>
                     <td class="{% if asset.price_change > 5 %}table-change-positive
@@ -44,7 +50,16 @@
             </tbody>
         </table>
         {% else %}
-        <table>
+        <table class="asset-prices-table">
+            <colgroup>
+                <col class="col-country">
+                <col class="col-asset">
+                <col class="col-name">
+                <col class="col-price">
+                <col class="col-previous">
+                <col class="col-change">
+                <col class="col-change-pct">
+            </colgroup>
             <thead>
                 <tr>
                     <th>Country</th>

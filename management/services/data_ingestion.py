@@ -4,6 +4,13 @@ import logging
 from datetime import date, timedelta
 from typing import NamedTuple, Protocol, TypedDict
 
+from bond_market_overview.services.bond_auctions import (
+    BondAuctionIngestionResult,
+    BondAuctionIngestionRunResult,
+    get_lock_key_for_bond_auction_results_ingestion,
+    get_lookback_start_for_bond_auction_results,
+    ingest_bond_auctions,
+)
 from central_banks_overview.services.scrapers.common import StirFutures
 from central_banks_overview.services.stir_prices_ingestion import (
     extract_all_stir_futures_prices,
@@ -22,13 +29,6 @@ from economic_overview.services.economic_data.ingest import (
 from management.services.celery_tasks.config import DayIngestStepName
 from management.services.celery_tasks.scheduled_tasks import (
     record_day_ingest_scheduled_task_runs_and_queue_dependents,
-)
-from market_overview.services.bond_auctions import (
-    BondAuctionIngestionResult,
-    BondAuctionIngestionRunResult,
-    get_lock_key_for_bond_auction_results_ingestion,
-    get_lookback_start_for_bond_auction_results,
-    ingest_bond_auctions,
 )
 from market_overview.services.earnings_watchlist.watchlist_companies_listings import (
     get_lock_key_for_earnings_watchlist_ingestion,

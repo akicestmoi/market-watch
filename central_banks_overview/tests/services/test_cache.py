@@ -13,9 +13,9 @@ from central_banks_overview.models import (
 )
 from central_banks_overview.services.cache import (
     _format_probability_matrix_cache_key,
+    _get_cache_version_for_probability_matrix,
     build_probability_matrix_cache_fingerprint,
     bump_probability_matrix_cache,
-    get_cache_version_for_probability_matrix,
     get_cached_probability_matrix,
     set_cached_probability_matrix,
 )
@@ -84,7 +84,7 @@ class TestProbabilityMatrixCache(TestCase):
         key: str = _format_probability_matrix_cache_key(
             fingerprint="ECB|2025-12-15|probe"
         )
-        version: str = get_cache_version_for_probability_matrix()
+        version: str = _get_cache_version_for_probability_matrix()
         assert version == "7"
         assert version in key
         assert key.startswith("central_banks_overview:probability_matrix:")

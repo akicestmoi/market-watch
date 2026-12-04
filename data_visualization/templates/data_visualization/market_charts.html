@@ -10,9 +10,9 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
     <!-- CSS -->
-    <link href="{% static 'data_visualization/css/navbar.css' %}" rel="stylesheet">
-    <link href="{% static 'data_visualization/css/market_charts.css' %}" rel="stylesheet">
-    <link href="{% static 'data_visualization/css/error_modal.css' %}" rel="stylesheet">
+    <link href="{% static 'data_visualization/css/navbar.css' %}?v=20261203e" rel="stylesheet">
+    <link href="{% static 'data_visualization/css/market_charts.css' %}?v=20261203g" rel="stylesheet">
+    <link href="{% static 'data_visualization/css/error_modal.css' %}?v=20261203e" rel="stylesheet">
 </head>
 
 <body>
@@ -38,20 +38,20 @@
 
     <!-- Chart Grid -->
     <div class="chart-grid">
-        <!-- STOCKS -->
+        <!-- EQUITY INDEX -->
         <div class="chart-card">
             <div class="chart-header">
-                <h2 id="stockHeader">Stocks</h2>
+                <h2 id="equityIndexHeader">Equity Index</h2>
                 <div class="dropdown-row">
-                    <select id="stockSelect" class="chart-select"></select>
-                    <select id="stockCompareSelect" class="chart-select comparison-select">
+                    <select id="equityIndexSelect" class="chart-select"></select>
+                    <select id="equityIndexCompareSelect" class="chart-select comparison-select">
                         <option value="">-- Compare Prices --</option>
                     </select>
-                    <button id="stockRemoveBtn" class="remove-btn hidden">×</button>
+                    <button id="equityIndexRemoveBtn" class="remove-btn hidden">×</button>
                 </div>
             </div>
-            <div class="chart-wrapper"><canvas id="stockChart"></canvas></div>
-            <div class="duration-buttons" data-chart-type="stock">
+            <div class="chart-wrapper"><canvas id="equityIndexChart"></canvas></div>
+            <div class="duration-buttons" data-chart-type="equity_index">
                 <button class="duration-btn active" data-duration="1W">1W</button>
                 <button class="duration-btn" data-duration="1M">1M</button>
                 <button class="duration-btn" data-duration="YTD">YTD</button>
@@ -170,10 +170,10 @@
         window.errorMessages = {{ error_messages|safe }};
     </script>
     {% endif %}
-    <script src="{% static 'data_visualization/js/market_charts/context.js' %}"></script>
-    <script src="{% static 'data_visualization/js/market_charts/dropdowns.js' %}"></script>
-    <script src="{% static 'data_visualization/js/market_charts/charts.js' %}"></script>
-    <script src="{% static 'data_visualization/js/market_charts/controls.js' %}"></script>
+    <script src="{% static 'data_visualization/js/market_charts/context.js' %}?v=20261203f"></script>
+    <script src="{% static 'data_visualization/js/market_charts/dropdowns.js' %}?v=20261203f"></script>
+    <script src="{% static 'data_visualization/js/market_charts/charts.js' %}?v=20261203f"></script>
+    <script src="{% static 'data_visualization/js/market_charts/controls.js' %}?v=20261203f"></script>
 
 </body>
 

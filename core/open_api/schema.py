@@ -39,6 +39,7 @@ class ApiTags(StrEnum):
     MARKET_ANALYSIS = "Market Analysis"
     SECTOR_ANALYSIS = "Sector Analysis"
     BOND_AUCTIONS = "Bond Auctions"
+    BOND_HOLDERS = "Bond Holders"
     MANAGEMENT = "Management"
 
 

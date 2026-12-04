@@ -1,5 +1,6 @@
 """Shared timezone, display-clock, and business-day helpers."""
 
+from calendar import monthrange
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -97,6 +98,11 @@ def get_first_business_day_of_month(as_of: date) -> date:
     """Return the first Mon–Fri calendar day of the month containing 'as_of'."""
     first_of_month: date = as_of.replace(day=1)
     return (first_of_month + BDay(n=0)).date()
+
+
+def get_month_end_date(*, year: int, month: int) -> date:
+    """Return the last calendar day of 'year'-'month'."""
+    return date(year=year, month=month, day=monthrange(year=year, month=month)[1])
 
 
 def get_market_watch_as_of_date() -> date:

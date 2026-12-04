@@ -5,17 +5,17 @@ from enum import StrEnum
 from statistics import fmean
 from typing import TypedDict
 
+from bond_market_overview.models.bond_auctions import (
+    BondAuctionModel,
+    BondAuctionStatusChoices,
+)
+from bond_market_overview.services.bond_auctions import BondAuctionResultMetricChoices
+from bond_market_overview.services.config import BOND_AUCTION_LOCATIONS
 from market_analysis.services.config import (
     AUCTION_STRENGTH_DEVIATION_RATIO,
     AUCTION_STRENGTH_LOOKBACK_COUNT,
 )
-from market_overview.models.bond_auctions import (
-    BondAuctionModel,
-    BondAuctionStatusChoices,
-)
 from market_overview.models.common import LocationChoices
-from market_overview.services.bond_auctions import BondAuctionResultMetricChoices
-from market_overview.services.config import BOND_AUCTION_LOCATIONS
 
 
 class AuctionDemandAssessment(StrEnum):

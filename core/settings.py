@@ -51,6 +51,7 @@ INSTALLED_APPS: list[str] = [
     "core.apps.CoreConfig",
     "management.apps.ManagementConfig",
     "market_overview.apps.MarketOverviewConfig",
+    "bond_market_overview.apps.BondMarketOverviewConfig",
     "data_visualization.apps.DataVisualizationConfig",
     "economic_overview.apps.EconomicOverviewConfig",
     "central_banks_overview.apps.CentralBanksOverviewConfig",

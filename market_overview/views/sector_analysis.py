@@ -28,7 +28,7 @@ from market_overview.open_api.request_serializers import (
     IngestSectorAnalysisSerializer,
 )
 from market_overview.open_api.response_serializers import (
-    GenerateBaseSingleNameCatalogResponseSerializer,
+    GenerateBaseIndexMembersResponseSerializer,
     GetSectorAnalysisResponseSerializer,
     IngestSectorAnalysisResponseSerializer,
 )
@@ -39,39 +39,39 @@ from market_overview.services.sector_analysis import (
     ingest_all_equity_index_subsector_daily_moves_for_date_range,
     ingest_equity_index_subsector_daily_moves_for_date_range,
     list_subsector_daily_moves_for_location_on_date,
-    seed_single_name_catalog_from_json,
+    seed_index_members_from_json,
 )
 
 
-class GenerateBaseSingleNameCatalogView(BaseAPIView):
-    """Seed the Postgres single-name catalog from 'single_names.json'."""
+class GenerateBaseIndexMembersView(BaseAPIView):
+    """Seed the Postgres index members from 'index_members.json'."""
 
     @open_api(
         tags=[ApiTags.SECTOR_ANALYSIS],
-        summary="Generate base single-name catalog",
+        summary="Generate base index members",
         description=(
-            "Upsert every entry from 'single_names.json' into the Postgres "
-            "single-name catalog used by sector-analysis ingest."
+            "Upsert every entry from 'index_members.json' into the Postgres "
+            "index members used by sector-analysis ingest."
         ),
         response=OkOpenApiResponse(
-            response_serializer=GenerateBaseSingleNameCatalogResponseSerializer
+            response_serializer=GenerateBaseIndexMembersResponseSerializer
         ),
         error_responses=[
-            BadRequestOpenApiResponse(message="Invalid single_names.json"),
+            BadRequestOpenApiResponse(message="Invalid index_members.json"),
         ],
     )
     def post(self, _request: Request) -> Response:
-        """Seed the single-name catalog from the JSON file."""
+        """Seed the index members from the JSON file."""
         try:
-            catalog_entry_count: int = seed_single_name_catalog_from_json()
+            index_member_count: int = seed_index_members_from_json()
         except ValueError as exc:
             raise ValidationError(detail=str(exc)) from exc
         return Response(
             data=get_serializer_payload(
-                serializer=GenerateBaseSingleNameCatalogResponseSerializer(
+                serializer=GenerateBaseIndexMembersResponseSerializer(
                     instance={
-                        "message": "Single-name catalog successfully generated.",
-                        "catalog_entries": catalog_entry_count,
+                        "message": "Index members successfully generated.",
+                        "index_members": index_member_count,
                     }
                 )
             ),
@@ -147,6 +147,13 @@ def _post_sector_analysis_ingest(
             if start_date == end_date
             else f"{start_date.isoformat()} .. {end_date.isoformat()}"
         )
+        if not results:
+            raise ValidationError(
+                detail=(
+                    "No trading days with usable sector-analysis data for "
+                    f"{window_label}."
+                )
+            )
         return Response(
             data=get_serializer_payload(
                 serializer=IngestSectorAnalysisResponseSerializer(
@@ -182,8 +189,8 @@ class IngestSectorAnalysisView(BaseAPIView):
         description=(
             "Scrape single-name closes and index-weight proxies, aggregate to "
             "subsector weight / return / contribution, and store one trading day. "
-            "Requires the single-name catalog "
-            "(POST /markets/sector-analysis/generate-base-catalog)."
+            "Requires the index members "
+            "(POST /markets/sector-analysis/generate-base-index-members)."
         ),
         request_serializer=IngestSectorAnalysisSerializer,
         response=CreatedOpenApiResponse(
@@ -192,7 +199,8 @@ class IngestSectorAnalysisView(BaseAPIView):
         error_responses=[
             BadRequestOpenApiResponse(
                 message="date is required | equity_index is not a valid choice | "
-                "Single-name catalog is empty"
+                "Index members table is empty | "
+                "No trading days with usable sector-analysis data"
             ),
             ConflictOpenApiResponse(
                 message="Sector analysis ingestion already in progress for this date."
@@ -218,8 +226,8 @@ class IngestHistoricalSectorAnalysisView(BaseAPIView):
         description=(
             "Scrape single-name closes and index-weight proxies, aggregate to "
             "subsector weight / return / contribution, and store every trading "
-            "day in [start_date, end_date] inclusive. Requires the single-name "
-            "catalog (POST /markets/sector-analysis/generate-base-catalog)."
+            "day in [start_date, end_date] inclusive. Requires the index members "
+            "(POST /markets/sector-analysis/generate-base-index-members)."
         ),
         request_serializer=IngestHistoricalSectorAnalysisSerializer,
         response=CreatedOpenApiResponse(
@@ -229,7 +237,8 @@ class IngestHistoricalSectorAnalysisView(BaseAPIView):
             BadRequestOpenApiResponse(
                 message="start_date is required | end_date is required | "
                 "end_date must be greater than or equal to start_date. | "
-                "equity_index is not a valid choice | Single-name catalog is empty"
+                "equity_index is not a valid choice | Index members table is empty | "
+                "No trading days with usable sector-analysis data"
             ),
             ConflictOpenApiResponse(
                 message="Sector analysis ingestion already in progress for this date window."

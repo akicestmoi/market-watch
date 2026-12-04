@@ -14,6 +14,7 @@ from core.services.calendar import (
     get_local_today,
     get_market_watch_as_of_date,
     get_market_watch_ingest_as_of_date,
+    get_month_end_date,
     get_previous_business_day,
     get_source_timezone,
     is_weekly_recap_calendar_unlocked,
@@ -245,4 +246,17 @@ class TestIsoWeekCalendar(TestCase):
         assert (
             format_iso_week_label(week_friday=date(year=2025, month=12, day=12))
             == "08 Dec 2025 - 12 Dec 2025"
+        )
+
+    def test_get_month_end_date(self) -> None:
+        """
+        GIVEN February in a leap year and a 31-day month
+        WHEN get_month_end_date is called
+        THEN the last calendar day of that month is returned
+        """
+        assert get_month_end_date(year=2024, month=2) == date(
+            year=2024, month=2, day=29
+        )
+        assert get_month_end_date(year=2025, month=3) == date(
+            year=2025, month=3, day=31
         )

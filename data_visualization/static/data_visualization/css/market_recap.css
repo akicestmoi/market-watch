@@ -650,10 +650,17 @@ body {
     box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
 }
 
-/* Grid */
+/* Grid — equal halves so the right edge aligns with Daily Market Recap. */
 .columns {
     display: flex;
     gap: 1.5rem;
+    align-items: flex-start;
+    width: 100%;
+}
+
+.market-recap-column {
+    flex: 1 1 0;
+    min-width: 0;
 }
 
 /* Asset Class Card */
@@ -666,6 +673,10 @@ body {
     margin-bottom: 1rem;
 }
 
+.asset-class-card h2 {
+    margin: 0 0 0.65rem;
+}
+
 /* Location Group Card */
 .location-card {
     background-color: white;
@@ -674,6 +685,10 @@ body {
     box-shadow: inset 0 1px 2px rgba(0,0,0,0.05);
     padding: 1rem;
     margin-bottom: 1rem;
+}
+
+.location-card h3 {
+    margin: 0 0 0.65rem;
 }
 
 /* Table styling */
@@ -691,6 +706,42 @@ table th, table td {
 table thead {
     background-color: #bfdbfe;
 }
+
+/*
+ * Shared widths within each side (measured from 2026-12-02 content).
+ * Table stays 100% of the card (no horizontal scroll). Slightly tighter type
+ * so longest labels still fit on one line without ellipsis.
+ */
+.asset-prices-table,
+.interest-rates-table {
+    table-layout: fixed;
+    width: 100%;
+}
+
+.asset-prices-table th,
+.asset-prices-table td,
+.interest-rates-table th,
+.interest-rates-table td {
+    white-space: nowrap;
+    overflow: visible;
+}
+
+/* Left: Equity Indexes / FX / Crypto / Commodities / Others (same cols everywhere). */
+.asset-prices-table col.col-country { width: 10.2%; }
+.asset-prices-table col.col-asset { width: 16.1%; }
+.asset-prices-table col.col-name { width: 27.1%; }
+.asset-prices-table col.col-price { width: 11.5%; }
+.asset-prices-table col.col-previous { width: 11.5%; }
+.asset-prices-table col.col-change { width: 9.9%; }
+.asset-prices-table col.col-change-pct { width: 13.7%; }
+
+/* Right: Interest Rates regions (same cols everywhere; no maturity column). */
+.interest-rates-table col.col-country { width: 9.9%; }
+.interest-rates-table col.col-asset { width: 15.3%; }
+.interest-rates-table col.col-name { width: 34.9%; }
+.interest-rates-table col.col-yield { width: 10.6%; }
+.interest-rates-table col.col-previous { width: 14.3%; }
+.interest-rates-table col.col-change { width: 15%; }
 
 .table-change-slightly-positive {
     background-color: #dcfce7;

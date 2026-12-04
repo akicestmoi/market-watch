@@ -4,7 +4,7 @@ from collections.abc import Sequence
 
 from django.urls import URLPattern, URLResolver, path
 
-from data_visualization.views.bond_auction import bond_auction_view
+from data_visualization.views.bond_market import bond_market_view
 from data_visualization.views.central_banks_recap import central_banks_recap_view
 from data_visualization.views.economic_charts import economic_charts_view
 from data_visualization.views.economic_events import economic_events_view
@@ -18,7 +18,7 @@ urlpatterns: Sequence[URLPattern | URLResolver] = [
     path(route="market-recap/", view=market_recap_view, name="market-recap"),
     path(route="sector-analysis/", view=sector_analysis_view, name="sector-analysis"),
     path(route="market-charts/", view=market_charts_view, name="market-charts"),
-    path(route="bond-auction/", view=bond_auction_view, name="bond-auction"),
+    path(route="bond-market/", view=bond_market_view, name="bond-market"),
     path(route="economic-events/", view=economic_events_view, name="economic-events"),
     path(route="economic-recap/", view=economic_recap_view, name="economic-recap-view"),
     path(

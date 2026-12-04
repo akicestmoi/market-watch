@@ -177,10 +177,10 @@ class TestListScheduledTaskRunsForRunDate(TestCase):
             if group["schedule_group"]
             == ScheduledTaskScheduleGroupChoices.MONTHLY_CLEANUP_AND_UPDATE.value
         )
-        # Seeded JSON currently has 22 daily / 1 weekly / 8 monthly slots.
-        assert len(daily["rows"]) == 22
+        # Seeded JSON currently has 21 daily / 1 weekly / 10 monthly slots.
+        assert len(daily["rows"]) == 21
         assert len(weekly["rows"]) == 1
-        assert len(monthly["rows"]) == 8
+        assert len(monthly["rows"]) == 10
         # Scheduled-task id order: Market prices (T-1) is first.
         assert daily["rows"][0] == ScheduledTaskRunRow(
             event_id=1,

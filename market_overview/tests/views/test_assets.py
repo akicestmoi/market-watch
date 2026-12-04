@@ -31,7 +31,7 @@ class TestAssetsViews(APITestCase):
             short_name="TEST",
             full_name="Test Asset",
             asset_id=1,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
         )
 
@@ -51,7 +51,7 @@ class TestAssetsViews(APITestCase):
                 "id": 2,
                 "short_name": "NEW_TEST",
                 "full_name": "Test Asset",
-                "asset_class": "STOCKS",
+                "asset_class": "EQUITY_INDEX",
                 "location": None,
                 "maturity": None,
                 "asset_type": "EQUITY_INDEX",
@@ -84,7 +84,7 @@ class TestAssetsViews(APITestCase):
                 "id": 2,
                 "short_name": "TEST",
                 "full_name": "Updated Asset",
-                "asset_class": "STOCKS",
+                "asset_class": "EQUITY_INDEX",
                 "location": None,
                 "maturity": None,
                 "asset_type": "EQUITY_INDEX",
@@ -142,7 +142,7 @@ class TestAssetsViews(APITestCase):
                 "id": 1,
                 "short_name": "TEST",
                 "full_name": "Updated Asset",
-                "asset_class": "STOCKS",
+                "asset_class": "EQUITY_INDEX",
                 "location": None,
                 "maturity": None,
                 "asset_type": "EQUITY_INDEX",
@@ -153,7 +153,7 @@ class TestAssetsViews(APITestCase):
                 "id": 2,
                 "short_name": "TEST",
                 "full_name": "Duplicated Asset",
-                "asset_class": "STOCKS",
+                "asset_class": "EQUITY_INDEX",
                 "location": None,
                 "maturity": None,
                 "asset_type": "EQUITY_INDEX",
@@ -315,14 +315,14 @@ class TestAssetsViews(APITestCase):
             short_name="TEST3",
             full_name="Test Asset 3",
             asset_id=3,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
         )
         AssetModel.objects.create(
             short_name="TEST2",
             full_name="Test Asset 2",
             asset_id=2,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
         )
 
@@ -352,7 +352,7 @@ class TestAssetsViews(APITestCase):
 
         assert response.status_code == status.HTTP_200_OK
         assert response.json() == {
-            "asset_class": "STOCKS",
+            "asset_class": "EQUITY_INDEX",
             "asset_id": 1,
             "asset_type": "EQUITY_INDEX",
             "full_name": "Test Asset",

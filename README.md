@@ -207,8 +207,8 @@ All Beat crontab times are **Europe/Paris**. Morning and afternoon day-ingest en
 - **Market prices** (T-1 + T-2) — `market_overview.tasks.scheduled_market_prices_ingestion`; on success queues market analysis for that price date
 - **STIR futures prices** (T-1 + T-2) — `central_banks_overview.tasks.scheduled_stir_prices_ingestion`
 - **Economic data + schedule** — due indicators only (newest period); `economic_overview.tasks.scheduled_economic_data_and_schedule_update`
-- **Bond auction calendar** — upcoming US / FR / JP announcements; `market_overview.tasks.scheduled_bond_auction_calendar_ingestion`
-- **Bond auction results** (T-1 + T-2, with lookback window) — `market_overview.tasks.scheduled_bond_auction_results_ingestion`
+- **Bond auction calendar** — upcoming US / FR / JP announcements; `bond_market_overview.tasks.scheduled_bond_auction_calendar_ingestion`
+- **Bond auction results** (T-1, with a 45-business-day lookback) — `bond_market_overview.tasks.scheduled_bond_auction_results_ingestion`
 - **Sector analysis** (T-1 + T-2) — SPX / CAC / Nikkei sector moves; `market_overview.tasks.scheduled_sector_analysis_ingestion`
 - **Earnings watchlist** (T-1 + T-2) — Yahoo update, weights, and T+1 roll; `market_overview.tasks.scheduled_earnings_watchlist_ingestion`
 - **CB meetings + STIR cleanup** — meeting dates and old futures cleanup; `central_banks_overview.tasks.scheduled_update_cb_info_and_stir_futures_prices_cleanup_after_meetings`
@@ -336,12 +336,13 @@ Project-owned Django apps (see `INSTALLED_APPS` in `core/settings.py`). URL moun
 | Core | `core` | *(project root)* | Project kernel: settings, Celery, shared utilities, OpenAPI |
 | Management | `management` | `/management/` | Cross-domain day / historical ingest APIs; DB export/import commands |
 | Market Overview | `market_overview` | `/markets/` | Asset catalog, daily closes, holidays, price audit logs |
+| Bond Market Overview | `bond_market_overview` | `/bond-markets/` | US / FR / JP sovereign bond auctions |
 | Economic Overview | `economic_overview` | `/economics/` | Macro indicators, economic data, publication calendars |
 | Central Banks | `central_banks_overview` | `/central-banks/` | CB meetings, STIR futures, implied rate-path probabilities |
 | Data Visualization | `data_visualization` | `/` (site root pages) | Operator UI: HTML recaps, charts, management console page |
 | Market Analysis | `market_analysis` | `/analysis/` | LLM T-1 news recap + interactive chat over verified data |
 
-**Dependency sketch:** `core` ← all · `market_overview` → viz + some CB scrapers + analysis trigger · `economic_overview` / `central_banks_overview` → viz · `data_visualization` → UI only · `market_analysis` → LLM recaps after market price ingestion.
+**Dependency sketch:** `core` ← all · `market_overview` → viz + some CB scrapers + analysis trigger · `bond_market_overview` keeps `LocationChoices` from `market_overview` and feeds viz + analysis · `economic_overview` / `central_banks_overview` → viz · `data_visualization` → UI only · `market_analysis` → LLM recaps after market price ingestion.
 
 ### Core (`core`)
 
@@ -373,11 +374,20 @@ Catalogs equities, rates, FX, crypto, and commodities; ingests daily prices from
 
 - **Models:** `AssetModel` (metadata, ticker, source, location, class); `MarketPriceModel` (per-asset daily price, unique on asset+date); `PriceUpdateLogModel`; `HolidayModel`.
 - **Services:** `price_ingestion` — orchestrate and ingest closes via `market_overview/services/scrapers/` (Yahoo, US Treasury, NY Fed, Webstat, Bundesbank, BoJ, BB, GlobalRates); `market_data` — queries, missing prices, bulk/CSV updates, log cleanup; `holidays` — public holidays via Nager.Date API for supported countries.
-- **Data sources:** `data_sources/market_data.json` (seed assets), `data_sources/single_names.json`.
-- **Bond auctions:** US / FR / JP calendars and results (`BondAuctionModel`); country conventions in [`docs/BOND_AUCTION_CONVENTIONS.md`](docs/BOND_AUCTION_CONVENTIONS.md).
-- **HTTP (`/markets/`):** `asset/*` (generate base data, names, details); `prices/*` (ingest, batch ingest, list, missing prices, bulk/CSV update, logs, mark-as-holiday); `holidays/*`; `bond-auctions` (+ ingest).
-- **Tasks:** `scheduled_market_prices_ingestion` (T-1/T-2; then queues market analysis); `scheduled_sector_analysis_ingestion`; `scheduled_earnings_watchlist_ingestion`; `scheduled_bond_auction_calendar_ingestion`; `scheduled_bond_auction_results_ingestion`; `scheduled_price_update_logs_cleanup`; `scheduled_holidays_ingestion`.
+- **Data sources:** `data_sources/market_data.json` (seed assets), `data_sources/index_members.json`.
+- **HTTP (`/markets/`):** `asset/*` (generate base data, names, details); `prices/*` (ingest, batch ingest, list, missing prices, bulk/CSV update, logs, mark-as-holiday); `holidays/*`.
+- **Tasks:** `scheduled_market_prices_ingestion` (T-1/T-2; then queues market analysis); `scheduled_sector_analysis_ingestion`; `scheduled_earnings_watchlist_ingestion`; `scheduled_price_update_logs_cleanup`; `scheduled_holidays_ingestion`.
 - **Relations:** Feeds visualization recaps/charts; rate scrapers reused by central banks; successful ingestion triggers `market_analysis`.
+
+### Bond Market Overview (`bond_market_overview`)
+
+**Purpose:** sovereign bond auctions for the United States, France, and Japan.
+
+Stores announced and completed auctions (`BondAuctionModel`) and scrapes official calendars and results. Country field mapping lives in [`docs/BOND_AUCTION_CONVENTIONS.md`](docs/BOND_AUCTION_CONVENTIONS.md). Location codes stay on `market_overview.models.common.LocationChoices`.
+
+- **HTTP (`/bond-markets/`):** `bond-auctions` (list); `bond-auctions/ingest`; `bond-auctions/ingest-historical`.
+- **Tasks:** `scheduled_bond_auction_calendar_ingestion`; `scheduled_bond_auction_results_ingestion` (T-1 with a 45-business-day lookback).
+- **Relations:** Feeds the Bond Auction page, economic events, and market-recap auction context. Reuses `LocationChoices` from `market_overview`.
 
 ### Economic Overview (`economic_overview`)
 

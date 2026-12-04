@@ -4,7 +4,7 @@ from datetime import UTC, date, datetime
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from freezegun import freeze_time
 
 from core.models import OperationOutcomeChoices
@@ -283,14 +283,14 @@ class TestMaybeQueueDependentScheduledTasks(TestCase):
         mock_send_task: MagicMock,
     ) -> None:
         """
-        GIVEN analysis depends_on every morning T-2 ingest id
-        WHEN the last T-2 dependency finishes
+        GIVEN analysis depends_on morning T-2 ingest ids plus bond results T-1
+        WHEN the last of those dependencies finishes
         THEN T-2 analysis is queued with event_id 12
         """
         mock_redis: MagicMock = MagicMock()
         mock_redis.set.return_value = True
         mock_get_redis.return_value = mock_redis
-        dependency_ids: list[int] = [2, 4, 7, 9, 11]
+        dependency_ids: list[int] = [2, 4, 6, 9, 11]
         for dependency_id in dependency_ids:
             self._finish_dependency(
                 event_id=dependency_id,
@@ -342,11 +342,15 @@ class TestDelayedJobHelpers(TestCase):
         failure_job.refresh_from_db()
         assert failure_job.status == DelayedJobStatusChoices.FAILED
 
+    @override_settings(
+        CELERY_TASK_ALWAYS_EAGER=True,
+        CELERY_TASK_EAGER_PROPAGATES=True,
+    )
     def test_delayed_task_decorator_persists_job(self) -> None:
         """
         GIVEN a '@delayed_task' function
-        WHEN apply_async is used
-        THEN a DelayedJob is created
+        WHEN apply_async runs eagerly (no shared broker publish)
+        THEN a DelayedJob is created and marked success
         """
 
         @delayed_task
@@ -357,7 +361,7 @@ class TestDelayedJobHelpers(TestCase):
         request_id = getattr(async_result, "delayed_job_request_id")
         job: DelayedJob = DelayedJob.objects.get(request_id=request_id)
         assert job.task_name == fixture_delayed.name
-        assert job.status == DelayedJobStatusChoices.PENDING
+        assert job.status == DelayedJobStatusChoices.SUCCESS
 
 
 class TestScheduledTaskRunHistoryCleanup(TestCase):

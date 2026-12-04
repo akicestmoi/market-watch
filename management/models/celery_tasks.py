@@ -40,6 +40,7 @@ class ScheduledTaskTagChoices(models.TextChoices):
     ECONOMIC_DATA = "economic_data", _(message="Economic data")
     STIR = "stir", _(message="STIR")
     BOND_AUCTIONS = "bond_auctions", _(message="Bond auctions")
+    BOND_HOLDERS = "bond_holders", _(message="Bond holders")
     SECTOR_ANALYSIS = "sector_analysis", _(message="Sector analysis")
     EARNINGS = "earnings", _(message="Earnings")
     HOLIDAYS = "holidays", _(message="Holidays")
@@ -60,6 +61,7 @@ class ScheduledTaskTagChoices(models.TextChoices):
             cls.STIR,
             cls.ECONOMIC_DATA,
             cls.BOND_AUCTIONS,
+            cls.BOND_HOLDERS,
             cls.SECTOR_ANALYSIS,
             cls.EARNINGS,
             cls.CENTRAL_BANKS,

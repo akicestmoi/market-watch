@@ -33,7 +33,7 @@ class LocationChoices(models.TextChoices):
 
 
 class EquityIndexChoices(models.TextChoices):
-    """Equity index whose single-name basket we rebuild for sector analysis."""
+    """Equity index whose members we rebuild for sector analysis."""
 
     SPX = "SPX", _(message="S&P 500")
     CAC40 = "CAC40", _(message="CAC 40")

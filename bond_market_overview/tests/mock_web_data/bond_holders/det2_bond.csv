@@ -1,0 +1,3 @@
+series_key,time_period,time_period_start,time_period_end,obs_value,UNIT_MULT
+KEY,2026-Q2,2026-04-01,2026-06-30,300,3
+KEY,1999-Q4,1999-10-01,1999-12-31,8,3

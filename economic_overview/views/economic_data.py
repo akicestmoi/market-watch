@@ -24,9 +24,13 @@ from core.open_api.schema import (
     open_api,
 )
 from core.open_api.serializers import get_serializer_payload
+from core.services.cache import (
+    VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME,
+    VersionedRedisCacheName,
+    bump_versioned_redis_cache,
+)
 from core.services.locks import acquire_redis_lock
 from core.views import BaseAPIView
-from data_visualization.services.cache import bump_economic_display_cache
 from economic_overview.models.common import (
     EconomicDataLocationChoices,
     EconomicDataSourceChoices,
@@ -217,7 +221,11 @@ class GenerateBaseEconomicIndicatorInformationView(BaseAPIView):
             # lookup creates a second empty schedule whenever dates are filled.
             PublicationScheduleModel.objects.get_or_create(indicator=indicator)
 
-        bump_economic_display_cache()
+        bump_versioned_redis_cache(
+            namespace=VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME[
+                VersionedRedisCacheName.ECONOMIC_DISPLAY
+            ]
+        )
         return Response(
             data={
                 "message": "Economic indicator information successfully generated.",

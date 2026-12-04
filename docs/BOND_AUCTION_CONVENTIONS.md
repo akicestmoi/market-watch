@@ -6,8 +6,8 @@ How Market Watch maps each country’s official auction results into the shared
 
 Code entry points:
 
-- Scrapers: `market_overview/services/scrapers/bond_auctions/`
-- Upsert / queries: `market_overview/services/bond_auctions.py`
+- Scrapers: `bond_market_overview/services/scrapers/bond_auctions/`
+- Upsert / queries: `bond_market_overview/services/bond_auctions.py`
 - OAT yield-from-price / BTF price-from-rate: `core/services/calculations/fixed_income.py`
 
 ## Contents

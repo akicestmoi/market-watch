@@ -7,6 +7,7 @@ const TASK_TAG_COLORS = {
   economic_data: "#059669",
   stir: "#7c3aed",
   bond_auctions: "#d97706",
+  bond_holders: "#a16207",
   sector_analysis: "#db2777",
   earnings: "#0891b2",
   holidays: "#4b5563",
@@ -22,6 +23,7 @@ const TASK_TAG_LABELS = {
   economic_data: "Economic data",
   stir: "STIR",
   bond_auctions: "Bond auctions",
+  bond_holders: "Bond holders",
   sector_analysis: "Sector analysis",
   earnings: "Earnings",
   holidays: "Holidays",
@@ -296,7 +298,6 @@ function renderTasksPanel(payload) {
       <th class="tasks-col-executed">Execution Time</th>
       <th class="tasks-col-ran">Run Time</th>
       <th class="tasks-col-status">Status</th>
-      <th class="tasks-col-payload"></th>
     </tr></thead><tbody>`;
     visibleRows.forEach((row) => {
       const outcome = formatTaskOutcome(row.outcome);
@@ -318,9 +319,11 @@ function renderTasksPanel(payload) {
         <td class="tasks-col-started">${escapeHtml(formatRanAt(row.started_at))}</td>
         <td class="tasks-col-executed">${escapeHtml(formatRanAt(row.ran_at))}</td>
         <td class="tasks-col-ran">${escapeHtml(formatRunTime(row.run_time_seconds))}</td>
-        <td class="tasks-col-status"><span class="task-outcome-badge ${outcome.className}">${outcome.label}</span></td>
-        <td class="tasks-col-payload">
-          <button type="button" class="task-payload-btn" data-task-event-id="${row.event_id}" aria-label="Show args and result">›</button>
+        <td class="tasks-col-status">
+          <div class="task-status-cell">
+            <span class="task-outcome-badge ${outcome.className}">${outcome.label}</span>
+            <button type="button" class="task-payload-btn" data-task-event-id="${row.event_id}" aria-label="Show args and result">›</button>
+          </div>
         </td>
       </tr>`;
     });

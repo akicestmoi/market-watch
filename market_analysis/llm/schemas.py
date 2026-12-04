@@ -13,7 +13,7 @@ class EventType(StrEnum):
     M_AND_A = "M_AND_A"
     REGULATION = "REGULATION"
     MACRO = "MACRO"
-    STOCKS = "STOCKS"
+    EQUITY_INDEX = "EQUITY_INDEX"
     RATES = "RATES"
     CREDIT = "CREDIT"
     FX = "FX"

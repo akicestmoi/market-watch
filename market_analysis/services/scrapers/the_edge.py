@@ -27,6 +27,8 @@ from market_analysis.services.scrapers.common import (
 _EDGE_PUBLISH_TIMEZONE: str = "Asia/Kuala_Lumpur"
 _GLOBAL_WRAP_TITLE_CUES: list[str] = [
     "stocks",
+    "equity",
+    "equities",
     "bonds",
     "bond ",
     "markets",

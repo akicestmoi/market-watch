@@ -8,9 +8,13 @@ from django.db import transaction
 from django.db.models import QuerySet
 
 from core.models import OperationOutcomeChoices
+from core.services.cache import (
+    VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME,
+    VersionedRedisCacheName,
+    bump_versioned_redis_cache,
+)
 from core.services.calendar import get_local_today
 from core.services.concurrency import map_concurrently
-from data_visualization.services.cache import bump_economic_display_cache
 from economic_overview.models.common import (
     EconomicDataLocationChoices,
     EconomicDataSourceChoices,
@@ -705,7 +709,11 @@ def ingest_trade_rankings(
         if len(trade_types) == 1
         else "Trade ranking ingest"
     )
-    bump_economic_display_cache()
+    bump_versioned_redis_cache(
+        namespace=VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME[
+            VersionedRedisCacheName.ECONOMIC_DISPLAY
+        ]
+    )
     return _build_trade_ranking_ingest_report(
         as_of=reference_date,
         results=results,

@@ -204,11 +204,11 @@ class IngestSectorAnalysisResponseSerializer(APISerializer):
     )
 
 
-class GenerateBaseSingleNameCatalogResponseSerializer(APISerializer):
-    """Single-name catalog seed response."""
+class GenerateBaseIndexMembersResponseSerializer(APISerializer):
+    """Index members seed response."""
 
     message: CharField = serializers.CharField()
-    catalog_entries: IntegerField = serializers.IntegerField()
+    index_members: IntegerField = serializers.IntegerField()
 
 
 class SubsectorTopMoverResponseSerializer(APISerializer):
@@ -318,53 +318,3 @@ class GetSectorAnalysisResponseSerializer(APISerializer):
     subsectors: SubsectorDailyMoveResponseSerializer = (
         SubsectorDailyMoveResponseSerializer(many=True)
     )
-
-
-class BondAuctionResponseSerializer(APISerializer):
-    """One stored bond auction in list responses."""
-
-    location: CharField = serializers.CharField()
-    auction_date: CharField = serializers.CharField()
-    maturity_date: CharField = serializers.CharField()
-    security_identifier: CharField = serializers.CharField()
-    announced_tenor_label: CharField = serializers.CharField(allow_null=True)
-    tenor_bucket: CharField = serializers.CharField()
-    bond_type: CharField = serializers.CharField()
-    status: CharField = serializers.CharField()
-    announced_amount: FloatField = serializers.FloatField(allow_null=True)
-    amount_bid: FloatField = serializers.FloatField(allow_null=True)
-    amount_allotted: FloatField = serializers.FloatField(allow_null=True)
-    stop_price: FloatField = serializers.FloatField(allow_null=True)
-    average_price: FloatField = serializers.FloatField(allow_null=True)
-    low_price: FloatField = serializers.FloatField(allow_null=True)
-    stop_out_rate_pct: FloatField = serializers.FloatField(allow_null=True)
-    realized_rate_pct: FloatField = serializers.FloatField(allow_null=True)
-    low_rate_pct: FloatField = serializers.FloatField(allow_null=True)
-    bid_to_cover: FloatField = serializers.FloatField(allow_null=True)
-    yield_tail_bps: FloatField = serializers.FloatField(allow_null=True)
-
-
-class BondAuctionIngestionResultResponseSerializer(APISerializer):
-    """Per-location tallies from a bond-auction ingest run."""
-
-    location: CharField = serializers.CharField()
-    auctions_upserted: IntegerField = serializers.IntegerField()
-    start_date: CharField = serializers.CharField()
-    end_date: CharField = serializers.CharField()
-
-
-class IngestBondAuctionsResponseSerializer(APISerializer):
-    """Response body after a bond-auction ingest run."""
-
-    message: CharField = serializers.CharField()
-    start_date: CharField = serializers.CharField()
-    end_date: CharField = serializers.CharField()
-    results: BondAuctionIngestionResultResponseSerializer = (
-        BondAuctionIngestionResultResponseSerializer(many=True)
-    )
-
-
-class GetBondAuctionsResponseSerializer(APISerializer):
-    """Stored bond auctions for the requested filters."""
-
-    auctions: BondAuctionResponseSerializer = BondAuctionResponseSerializer(many=True)

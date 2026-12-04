@@ -7,6 +7,12 @@ from typing import cast
 from django.test import TestCase
 from freezegun import freeze_time
 
+from bond_market_overview.models.bond_auctions import (
+    BondAuctionBondTypeChoices,
+    BondAuctionModel,
+    BondAuctionStatusChoices,
+    BondAuctionTenorBucketChoices,
+)
 from central_banks_overview.models import (
     CentralBankChoices,
     CentralBankDataModel,
@@ -46,12 +52,6 @@ from economic_overview.models.economic_indicators import (
     IndicatorMeasureTypeChoices,
 )
 from economic_overview.models.publication import PublicationScheduleModel
-from market_overview.models.bond_auctions import (
-    BondAuctionBondTypeChoices,
-    BondAuctionModel,
-    BondAuctionStatusChoices,
-    BondAuctionTenorBucketChoices,
-)
 from market_overview.models.common import EquityIndexChoices, LocationChoices
 from market_overview.models.earnings import EarningsWatchlistModel
 from market_overview.models.holidays import HolidayModel
@@ -75,7 +75,7 @@ class TestMarketRecapServices(TestCase):
             short_name="STOCK1",
             full_name="Stock 1",
             asset_id=1,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
             location=LocationChoices.US,
         )
@@ -166,7 +166,7 @@ class TestMarketRecapServices(TestCase):
         )
         assert result == [
             DisplayData(
-                asset_class=str(AssetClassChoices.STOCKS.label),
+                asset_class=str(AssetClassChoices.EQUITY_INDEX.label),
                 locations=[
                     _DisplayAssetbyLocation(
                         location="North America",
@@ -217,7 +217,7 @@ class TestMarketRecapServices(TestCase):
             short_name="STOCK2",
             full_name="Stock 2",
             asset_id=3,
-            asset_class=AssetClassChoices.STOCKS,
+            asset_class=AssetClassChoices.EQUITY_INDEX,
             asset_type=AssetTypeChoices.EQUITY_INDEX,
             location=LocationChoices.EU,
         )
@@ -249,7 +249,7 @@ class TestMarketRecapServices(TestCase):
         )
         assert result == [
             DisplayData(
-                asset_class=str(AssetClassChoices.STOCKS.label),
+                asset_class=str(AssetClassChoices.EQUITY_INDEX.label),
                 locations=[
                     _DisplayAssetbyLocation(
                         location="North America",
@@ -321,7 +321,7 @@ class TestMarketRecapServices(TestCase):
 
         assert result == [
             DisplayData(
-                asset_class=str(AssetClassChoices.STOCKS.label),
+                asset_class=str(AssetClassChoices.EQUITY_INDEX.label),
                 locations=[
                     _DisplayAssetbyLocation(
                         location="North America",

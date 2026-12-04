@@ -31,7 +31,7 @@ class ChartDuration(StrEnum):
 class MarketChartsDropdownValues(TypedDict):
     """Dropdown values."""
 
-    stocks: list[AssetNames]
+    equity_index: list[AssetNames]
     fx: list[AssetNames]
     crypto: list[AssetNames]
     commodity: list[AssetNames]
@@ -43,7 +43,9 @@ def get_market_charts_dropdown_values() -> MarketChartsDropdownValues:
     """Get dropdown values."""
     locations: list[str] = LocationChoices.get_labels()
     return MarketChartsDropdownValues(
-        stocks=get_asset_names(filters={"asset_class": AssetClassChoices.STOCKS}),
+        equity_index=get_asset_names(
+            filters={"asset_class": AssetClassChoices.EQUITY_INDEX}
+        ),
         fx=get_asset_names(filters={"asset_class": AssetClassChoices.FX}),
         crypto=get_asset_names(filters={"asset_class": AssetClassChoices.CRYPTO}),
         commodity=get_asset_names(
@@ -60,17 +62,17 @@ class MarketChartsFrontData(TypedDict):
     reference_date: date
     previous_curve_date: date
     yield_curve_location: str  # Display label (LocationChoices.label) from the UI
-    stock_name: str
+    equity_index_name: str
     fx_name: str
     crypto_name: str
     commodity_name: str
     main_rate: str
-    stock_chart_duration: ChartDuration
+    equity_index_chart_duration: ChartDuration
     fx_chart_duration: ChartDuration
     crypto_chart_duration: ChartDuration
     commodity_chart_duration: ChartDuration
     spread_rates_chart_duration: ChartDuration
-    stock_name_compare: str
+    equity_index_name_compare: str
     fx_name_compare: str
     crypto_name_compare: str
     commodity_name_compare: str
@@ -80,7 +82,7 @@ class MarketChartsFrontData(TypedDict):
 class MarketChartsLabels(TypedDict):
     """Labels."""
 
-    stocks: str | None
+    equity_index: str | None
     fx: str | None
     crypto: str | None
     commodity: str | None
@@ -88,7 +90,7 @@ class MarketChartsLabels(TypedDict):
     main_rate: str | None
     main_rate_full_name: str | None
     spread_rate: str | None
-    stock_name_compare: str | None
+    equity_index_name_compare: str | None
     fx_name_compare: str | None
     crypto_name_compare: str | None
     commodity_name_compare: str | None
@@ -114,8 +116,8 @@ def _get_dropdown_assets_for_class(
 ) -> list[AssetNames]:
     """Return the dropdown asset list for one catalog asset class."""
     match asset_class:
-        case AssetClassChoices.STOCKS:
-            return dropdown_values["stocks"]
+        case AssetClassChoices.EQUITY_INDEX:
+            return dropdown_values["equity_index"]
         case AssetClassChoices.FX:
             return dropdown_values["fx"]
         case AssetClassChoices.CRYPTO:
@@ -152,8 +154,9 @@ def get_market_charts_labels(
         )
 
     return MarketChartsLabels(
-        stocks=_get_generic_asset_label(
-            asset_class=AssetClassChoices.STOCKS, asset_name=front_data["stock_name"]
+        equity_index=_get_generic_asset_label(
+            asset_class=AssetClassChoices.EQUITY_INDEX,
+            asset_name=front_data["equity_index_name"],
         ),
         fx=_get_generic_asset_label(
             asset_class=AssetClassChoices.FX, asset_name=front_data["fx_name"]
@@ -170,9 +173,9 @@ def get_market_charts_labels(
         main_rate_full_name=_get_generic_asset_label(
             asset_class=AssetClassChoices.RATES, asset_name=front_data["main_rate"]
         ),
-        stock_name_compare=_get_generic_asset_label(
-            asset_class=AssetClassChoices.STOCKS,
-            asset_name=front_data["stock_name_compare"],
+        equity_index_name_compare=_get_generic_asset_label(
+            asset_class=AssetClassChoices.EQUITY_INDEX,
+            asset_name=front_data["equity_index_name_compare"],
         ),
         fx_name_compare=_get_generic_asset_label(
             asset_class=AssetClassChoices.FX,
@@ -193,8 +196,8 @@ def get_market_charts_labels(
 class MarketChartsData(TypedDict):
     """Price series and curves for the market charts page."""
 
-    stock_prices: list[HistoricalPrice]
-    stock_prices_compare: list[HistoricalPrice]
+    equity_index_prices: list[HistoricalPrice]
+    equity_index_prices_compare: list[HistoricalPrice]
     fx_prices: list[HistoricalPrice]
     fx_prices_compare: list[HistoricalPrice]
     crypto_prices: list[HistoricalPrice]
@@ -353,12 +356,12 @@ def get_market_charts_data(
     yield_curve_location: LocationChoices = LocationChoices.from_label(
         label=front_data["yield_curve_location"]
     )
-    stock_chart_prices: _MarketChartsPrimaryAndComparePrices = (
+    equity_index_chart_prices: _MarketChartsPrimaryAndComparePrices = (
         _get_market_charts_primary_and_compare_prices(
-            asset_short_name=front_data["stock_name"],
-            compare_short_name=front_data["stock_name_compare"],
+            asset_short_name=front_data["equity_index_name"],
+            compare_short_name=front_data["equity_index_name_compare"],
             reference_date=reference_date,
-            chart_duration=front_data["stock_chart_duration"],
+            chart_duration=front_data["equity_index_chart_duration"],
         )
     )
     fx_chart_prices: _MarketChartsPrimaryAndComparePrices = (
@@ -386,8 +389,8 @@ def get_market_charts_data(
         )
     )
     return MarketChartsData(
-        stock_prices=stock_chart_prices.primary_prices,
-        stock_prices_compare=stock_chart_prices.compare_prices,
+        equity_index_prices=equity_index_chart_prices.primary_prices,
+        equity_index_prices_compare=equity_index_chart_prices.compare_prices,
         fx_prices=fx_chart_prices.primary_prices,
         fx_prices_compare=fx_chart_prices.compare_prices,
         crypto_prices=crypto_chart_prices.primary_prices,

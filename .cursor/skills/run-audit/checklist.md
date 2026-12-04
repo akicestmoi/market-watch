@@ -30,6 +30,7 @@ Source of truth: [`.cursor/rules/coding-conventions.mdc`](../../rules/coding-con
 - [ ] Every REST endpoint `@open_api` with complete `error_responses` (non-empty messages; no 500 in OpenAPI)
 - [ ] Request/response serializers under `<app>/open_api/`; `*ValidatedData` in the view module
 - [ ] Views thin; no `_views` / `_services` module suffixes
+- [ ] Domain `urlpatterns` alphabetical + by derivation (parent then children); skip `data_visualization/urls.py`
 
 ## Naming
 
@@ -42,10 +43,12 @@ Source of truth: [`.cursor/rules/coding-conventions.mdc`](../../rules/coding-con
 - [ ] Keyword arguments at every call site (incl. `date`/`datetime`/constructors/`TypeAdapter`)
 - [ ] Indexed/sliced access has a full-sentence why-comment
 - [ ] Function bodies ≤ 60 lines
+- [ ] No passthrough helpers that only forward into an existing function with the same job (call the real function at the use site)
 
 ## Module layout
 
-- [ ] Docstring → imports → module globals → public clusters (less complex → more complex)
+- [ ] Docstring → imports → module globals → public clusters
+- [ ] Public-vs-public order: **usage** first (callee before caller), then **complexity** (simpler before more complex when no call edge); complexity still bands independents above later complex publics
 - [ ] Per public cluster: types used first by that public → private helpers in **call order** → public (do **not** park all TypedDicts/NamedTuples at module top; do **not** leave helpers below a later public)
 - [ ] All imports at module top; absolute only (no `from .` / `from ..`); import symbols used (no first-party `import mod as alias` / `from pkg import mod` then `mod.fn()`); no circular imports; no lazy-import-to-break-cycles
 - [ ] Leading `_` only for module-private; promote when imported from non-test production code

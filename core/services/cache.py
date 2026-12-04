@@ -4,7 +4,7 @@ import json
 import logging
 from enum import StrEnum
 from functools import lru_cache
-from typing import TypeVar
+from typing import NamedTuple, TypedDict, TypeVar
 
 import redis
 from django.conf import settings
@@ -28,9 +28,78 @@ class RedisCacheLogLabel(StrEnum):
 
     ECONOMIC_DISPLAY = "Economic display cache"
     SECTOR_ANALYSIS_PAGE = "Sector analysis page cache"
+    BOND_MARKET_PAGE = "Bond market page cache"
     EARNINGS_WATCHLIST_COMPANIES = "Earnings watchlist companies cache"
     PROBABILITY_MATRIX = "Probability matrix cache"
     ARTICLE_ANALYSIS = "Article analysis cache"
+
+
+class VersionedRedisCacheName(StrEnum):
+    """Closed set of version-stamped Redis cache namespaces."""
+
+    ECONOMIC_DISPLAY = "economic_display"
+    SECTOR_ANALYSIS_PAGE = "sector_analysis_page"
+    BOND_MARKET_PAGE = "bond_market_page"
+    EARNINGS_WATCHLIST_COMPANIES = "earnings_watchlist_companies"
+    PROBABILITY_MATRIX = "probability_matrix"
+
+
+class VersionedRedisCacheNamespace(NamedTuple):
+    """Key prefix and log label for one version-stamped Redis cache."""
+
+    name: VersionedRedisCacheName
+    key_prefix: str
+    log_label: RedisCacheLogLabel
+
+    @property
+    def version_key(self) -> str:
+        """Redis key that holds the integer version stamp for this namespace."""
+        return f"{self.key_prefix}:version"
+
+
+VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME: dict[
+    VersionedRedisCacheName, VersionedRedisCacheNamespace
+] = {
+    VersionedRedisCacheName.ECONOMIC_DISPLAY: VersionedRedisCacheNamespace(
+        name=VersionedRedisCacheName.ECONOMIC_DISPLAY,
+        key_prefix="data_visualization:economic_display",
+        log_label=RedisCacheLogLabel.ECONOMIC_DISPLAY,
+    ),
+    VersionedRedisCacheName.SECTOR_ANALYSIS_PAGE: VersionedRedisCacheNamespace(
+        name=VersionedRedisCacheName.SECTOR_ANALYSIS_PAGE,
+        key_prefix="data_visualization:sector_analysis_page",
+        log_label=RedisCacheLogLabel.SECTOR_ANALYSIS_PAGE,
+    ),
+    VersionedRedisCacheName.BOND_MARKET_PAGE: VersionedRedisCacheNamespace(
+        name=VersionedRedisCacheName.BOND_MARKET_PAGE,
+        key_prefix="data_visualization:bond_market_page",
+        log_label=RedisCacheLogLabel.BOND_MARKET_PAGE,
+    ),
+    VersionedRedisCacheName.EARNINGS_WATCHLIST_COMPANIES: (
+        VersionedRedisCacheNamespace(
+            name=VersionedRedisCacheName.EARNINGS_WATCHLIST_COMPANIES,
+            key_prefix="market_overview:earnings_watchlist_companies",
+            log_label=RedisCacheLogLabel.EARNINGS_WATCHLIST_COMPANIES,
+        )
+    ),
+    VersionedRedisCacheName.PROBABILITY_MATRIX: VersionedRedisCacheNamespace(
+        name=VersionedRedisCacheName.PROBABILITY_MATRIX,
+        key_prefix="central_banks_overview:probability_matrix",
+        log_label=RedisCacheLogLabel.PROBABILITY_MATRIX,
+    ),
+}
+
+# Usage of tuple: fixed fleet order for bump-all (matches VersionedRedisCacheName).
+VERSIONED_REDIS_CACHE_NAMESPACES: tuple[VersionedRedisCacheNamespace, ...] = tuple(
+    VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME[name] for name in VersionedRedisCacheName
+)
+
+
+class VersionedRedisCacheBumpResult(TypedDict):
+    """One namespace after a version bump."""
+
+    name: str
+    version: str
 
 
 @lru_cache(maxsize=2)
@@ -59,7 +128,10 @@ def get_redis_cache_version(
     """Return the integer cache version stored at 'version_key', or '0'."""
     try:
         client: redis.Redis = get_redis_client(decode_responses=True)
-        raw_version: object = client.get(name=version_key)
+        # redis-py: sync get is ResponseT (includes Awaitable); no stub narrows the sync path.
+        raw_version: bytes | str | None = client.get(  # pyright: ignore[reportAssignmentType]
+            name=version_key
+        )
     except Exception as exc:
         logger.warning("%s get failed: %s", log_label.value, exc)
         return "0"
@@ -67,7 +139,7 @@ def get_redis_cache_version(
         return "0"
     if isinstance(raw_version, bytes):
         return raw_version.decode(encoding="utf-8")
-    return str(raw_version)
+    return raw_version
 
 
 def bump_redis_cache_version(
@@ -78,7 +150,10 @@ def bump_redis_cache_version(
     """Increment the cache version at 'version_key' and return the new value."""
     try:
         client: redis.Redis = get_redis_client(decode_responses=True)
-        new_version: object = client.incr(name=version_key)
+        # redis-py: sync incr is ResponseT (includes Awaitable); no stub narrows the sync path.
+        new_version: int = client.incr(  # pyright: ignore[reportAssignmentType]
+            name=version_key
+        )
     except Exception as exc:
         logger.warning("%s bump failed: %s", log_label.value, exc)
         return "0"
@@ -114,15 +189,48 @@ def delete_redis_keys_with_prefix(
                 key_text = str(redis_key_raw)  # pyright: ignore[reportUnknownArgumentType]
             if key_text in keys_to_keep:
                 continue
-            deleted: object = client.delete(key_text)
-            if isinstance(deleted, int):
-                deleted_count += deleted
-            else:
-                deleted_count += int(str(deleted))
+            # redis-py: sync delete is ResponseT (includes Awaitable); no stub narrows the sync path.
+            deleted: int = client.delete(  # pyright: ignore[reportAssignmentType]
+                key_text
+            )
+            deleted_count += deleted
     except Exception as exc:
         logger.warning("%s delete-by-prefix failed: %s", log_label.value, exc)
         return 0
     return deleted_count
+
+
+def bump_versioned_redis_cache(
+    *,
+    namespace: VersionedRedisCacheNamespace,
+) -> str:
+    """Bump one version-stamped cache and delete its payload keys.
+
+    Returns the new version stamp (or '0' when Redis bump fails).
+    """
+    new_version: str = bump_redis_cache_version(
+        version_key=namespace.version_key,
+        log_label=namespace.log_label,
+    )
+    delete_redis_keys_with_prefix(
+        key_prefix=namespace.key_prefix,
+        keep_keys=frozenset({namespace.version_key}),
+        log_label=namespace.log_label,
+    )
+    return new_version
+
+
+def bump_all_versioned_redis_caches() -> list[VersionedRedisCacheBumpResult]:
+    """Bump every registered version-stamped Redis cache namespace."""
+    bump_results: list[VersionedRedisCacheBumpResult] = []
+    for namespace in VERSIONED_REDIS_CACHE_NAMESPACES:
+        bump_results.append(
+            VersionedRedisCacheBumpResult(
+                name=namespace.name.value,
+                version=bump_versioned_redis_cache(namespace=namespace),
+            )
+        )
+    return bump_results
 
 
 def get_cached_json(
@@ -137,13 +245,20 @@ def get_cached_json(
     """
     try:
         client: redis.Redis = get_redis_client(decode_responses=True)
-        raw: object = client.get(name=key)
+        # redis-py: sync get is ResponseT (includes Awaitable); no stub narrows the sync path.
+        raw_value: bytes | str | None = client.get(  # pyright: ignore[reportAssignmentType]
+            name=key
+        )
     except Exception as exc:
         logger.warning("%s get failed: %s", log_label.value, exc)
         return None
-    if raw is None:
+    if raw_value is None:
         return None
-    raw_text: str = raw.decode(encoding="utf-8") if isinstance(raw, bytes) else str(raw)
+    raw_text: str = (
+        raw_value.decode(encoding="utf-8")
+        if isinstance(raw_value, bytes)
+        else raw_value
+    )
     try:
         return adapter.validate_python(json.loads(raw_text))
     except (TypeError, json.JSONDecodeError, ValidationError) as exc:
@@ -153,12 +268,12 @@ def get_cached_json(
 
 def set_cached_json(
     key: str,
-    payload: object,
+    payload: CachedPayloadT,
     ttl_seconds: int,
     *,
     log_label: RedisCacheLogLabel,
-) -> None:
-    """Store 'payload' as JSON under 'key' with 'ttl_seconds'."""
+) -> CachedPayloadT:
+    """Store 'payload' as JSON under 'key' with 'ttl_seconds' and return it."""
     try:
         client: redis.Redis = get_redis_client(decode_responses=True)
         client.setex(
@@ -172,3 +287,4 @@ def set_cached_json(
         )
     except Exception as exc:
         logger.warning("%s set failed: %s", log_label.value, exc)
+    return payload
