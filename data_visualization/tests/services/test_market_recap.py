@@ -1142,6 +1142,67 @@ class TestDayEvents(TestCase):
             )
         ]
 
+    def test_get_day_events_includes_euro_area_hicp(self) -> None:
+        """
+        GIVEN a euro-area HICP release scheduled on the recap date
+        WHEN getting day events for that date
+        THEN the Europe location card shows Consumer Price Index
+        """
+        euro_hicp: EconomicIndicatorInformationModel = (
+            EconomicIndicatorInformationModel.objects.create(
+                id=8,
+                location=EconomicDataLocationChoices.EU,
+                category=EconomicDataCategoryChoices.HOUSEHOLD,
+                subcategory=EconomicDataSubcategoryChoices.PRICES,
+                series_label="Consumer Price Index",
+                full_name="Euro Area HICP",
+                technical_name="Inflation (HICP)",
+                frequency=EconomicPublicationFrequencyChoices.MONTHLY,
+                source=EconomicDataSourceChoices.EUROSTAT,
+                ticker="prc_hicp_minr",
+                base_year=2025,
+                base_unit=IndicatorBaseUnitChoices.INDEX,
+                default_mode=IndicatorDisplayModeChoices.ANNUAL,
+            )
+        )
+        PublicationScheduleModel.objects.create(
+            indicator=euro_hicp,
+            previous_publication_date=datetime(
+                year=2025, month=12, day=15, hour=10, minute=0, second=0, tzinfo=UTC
+            ),
+        )
+        EconomicDataModel.objects.create(
+            indicator=euro_hicp,
+            period=date(year=2025, month=11, day=1),
+            data_value=102.0,
+        )
+        EconomicDataModel.objects.create(
+            indicator=euro_hicp,
+            period=date(year=2024, month=11, day=1),
+            data_value=100.0,
+        )
+
+        result: list[DayEventsLocationGroup] = get_day_events_grouped_by_location(
+            event_date=self.event_date
+        )
+        assert result == [
+            DayEventsLocationGroup(
+                location="Europe",
+                events=[
+                    DayEvent(
+                        name="Consumer Price Index",
+                        location="Europe",
+                        mode="YoY",
+                        value="2.00 %",
+                        previous="",
+                        change="",
+                        change_class=DayEventChangeClass.NONE,
+                        is_holiday=False,
+                    ),
+                ],
+            )
+        ]
+
     def test_get_day_events_skips_derived_estimated_annual_gdp_growth(self) -> None:
         """
         GIVEN Estimated Annual GDP Growth scheduled on the recap date

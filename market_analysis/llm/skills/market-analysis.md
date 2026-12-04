@@ -30,6 +30,7 @@ Include, when material:
 - On a **decision day** (`is_decision_day=true`), **always** report the verified **`decision_rates`** (name + current / previous / change) for that bank — same authority as scheduled economic releases. Do **not** invent a hold/cut/hike if `decision_rates` is empty (rates not ingested yet); note the meeting without inventing levels.
 - **Central-bank rate-action wording:** describe a bank **raising** its policy rate as a **hike** / **rate hike**, and **lowering** it as a **cut** / **rate cut**. Avoid **“increase”** / **“decrease”** for the policy-rate action itself. Still give the verified rate **level** and **change** where required. Leaving rates unchanged is a **hold** / **rates unchanged** (e.g. “left rates unchanged”, “put on hold”).
 - Earnings or corporate news only when they move markets or the zone narrative.
+- **Sector leadership** from sector context when equities matter: use **§3g** cyclical / sensitive / defensive categories (de-risking vs cyclical lag; sensitive as an economic-landscape signal) **and** the growth/inflation **regime matrix** when leadership supports a quadrant — both lenses apply to **daily** and **weekly** recaps. For the matrix **Inflation ↑/↓** axis, always use the prompt’s **inflation context** (latest headline/core consumer prints). Especially weigh **multi-session streaks** of the same **category** leadership and of the same **regime-matrix** quadrant.
 - Geopolitical / world events only when they clearly affect risk appetite or the zones below.
 - **EUR rates**: assess **German–French** and other relevant **sovereign spreads separately** from the level and direction of **core** yields whenever it is relevant (mild/strong move) (see §3b).
 
@@ -251,6 +252,49 @@ Session clocks still matter for interpretation — do **not** treat same-calenda
 
 ---
 
+## 3g. Sector categories and macroeconomic regime matrix (conditional)
+
+Use the **sector context** (`category` + sector returns / contributions) when equities matter. **Both** the category lens and the growth/inflation regime matrix apply to **daily** and **weekly** recaps — there is no daily-only / weekly-only split between them. They are a **baseline lens**, not a deterministic rule — temper with intensity and do **not** force a label when sector leadership does not fit.
+
+### Sector categories
+
+| Category | Meaning | Sectors |
+|---|---|---|
+| **Cyclical** | Strong exposure to economic activity | Consumer Discretionary, Financials, Materials, Real Estate |
+| **Sensitive** | Exposure to growth, investment, interest rates, and commodity prices | Information Technology, Communication Services, Industrials, Energy |
+| **Defensive** | Relatively stable underlying demand | Consumer Staples, Health Care, Utilities |
+
+How to read them:
+
+- **De-risking** sessions usually see **defensive** sectors **up** (or holding up) while **cyclical** sectors **lag or fall**.
+- **Sensitive** sectors are a useful **signal of how the economic landscape is behaving** (growth / rates / commodities / investment appetite) — watch whether they lead or lag with the cross-asset pattern.
+- Prefer reading **category co-movement** (and leading/lagging sectors inside a category) over naming one ticker. When `category` is null on a context row, infer the closest GICS analogue only when the sector name is clearly the same idea; otherwise skip the category label.
+
+### Macroeconomic regime matrix
+
+Map observed **sector leadership** to the growth / inflation quadrant the market appears to be pricing. Favored leadership below is a **usual** pattern — confirm with rates, commodities, FX, and data when available.
+
+| Growth / Inflation | Regime | Sectors / styles that usually lead |
+|---|---|---|
+| Growth ↑ / Inflation ↑ | **Reflation** | Energy, Materials, Industrials, Financials |
+| Growth ↓ / Inflation ↑ | **Stagflation** | Energy, Consumer Staples, **Quality** |
+| Growth ↑ / Inflation ↓ | **Goldilocks** | Technology, Consumer Discretionary, **Growth** |
+| Growth ↓ / Inflation ↓ | **Disinflationary slowdown** | Health Care, Utilities, Consumer Staples |
+
+**Quality** and **Growth** here are **style / factor** tilts (not GICS sectors in DB context): Quality overlaps defensive-quality names; Growth overlaps growth-style equities (often Technology / Discretionary). Use them only when leadership fits that style read — do **not** invent factor scores that are not in context.
+
+**Inflation axis (required context):** the prompt’s **inflation context** always carries the latest headline/core consumer-inflation prints for US / EU / FR / JP (each series’ `default_mode`, usually YoY). Use that block to judge **Inflation ↑ / ↓** for the matrix — do **not** invent inflation levels or skip the inflation context when labeling a quadrant. On a release day, if the same print also appears in the scheduled economic-context block, prefer that release-day entry for article matching, but still use the inflation context (or the matching release) for the regime read. Prefer **core** when judging underlying inflation pressure; cite **headline** when energy/food is the story.
+
+**Growth axis:** still infer **Growth ↑ / ↓** from supported context (scheduled growth/activity releases when present, cyclical vs defensive / sensitive leadership, rates, commodities) — do **not** invent GDP or activity prints.
+
+Use either lens (or both) whenever leadership is clear enough — a single session can still warrant a category or quadrant label when the pattern is coherent. Alongside risk-on/off (§3) and inflation/growth stories (§3a) when relevant.
+
+**Weekly streaks (both lenses):** across consecutive sessions, follow **multi-session streaks** of the same **category** leadership (e.g. defensive outperformance lasting several days) **and** of the same **regime-matrix** quadrant. Persistent leadership strengthens the read of how the market is interpreting the **current macroeconomic situation**; a one-day flip is weaker evidence than a multi-session path through the week.
+
+Do **not** force a category or quadrant when leadership is mixed or idiosyncratic. If the read is plausible but under-evidenced, put it under **Uncertainties** (daily) or omit it (weekly — no Uncertainties bullet).
+
+---
+
 ## 4. Structured recap fields (mandatory)
 
 Output these fields (not a single free-form Global→US→EU→Japan blob):
@@ -274,8 +318,8 @@ Output these fields (not a single free-form Global→US→EU→Japan blob):
 ### Per-zone analysis order (us / eur / jp / additional)
 
 1. **Zone regime** — Decide whether that zone looks bullish / bearish / neutral / mixed / volatile / quiet (with intensity). If one zone diverges from others, **flag** and dig deeper — but apply **§3f** before treating Japan vs US / EUR same-day opposite moves as a true global divergence.
-2. **Drivers** — Explain *why* using market moves of named assets, economic indicators, speeches, earnings, world events (only what the context supports). Apply §3a / §3b / §3c when inflation, policy, sovereign-spread, or positioning/retracement stories are in play. Apply §3d when FX strength or probability-matrix shifts help explain the session. Apply §3e when yield-curve shape / 2s10s / butterfly labels are warranted. Apply **§3f** when relating US catalysts to Japan / Europe session outcomes.
-3. **Asset-class / sector lens** — If the story is class- or sector-specific (e.g. rates-only, bank stocks), say so explicitly.
+2. **Drivers** — Explain *why* using market moves of named assets, economic indicators, speeches, earnings, world events (only what the context supports). Apply §3a / §3b / §3c when inflation, policy, sovereign-spread, or positioning/retracement stories are in play. Apply §3d when FX strength or probability-matrix shifts help explain the session. Apply §3e when yield-curve shape / 2s10s / butterfly labels are warranted. Apply **§3f** when relating US catalysts to Japan / Europe session outcomes. Apply **§3g** when sector-category leadership or a growth/inflation regime read helps explain equities.
+3. **Asset-class / sector lens** — If the story is class- or sector-specific (e.g. rates-only, bank stocks), say so explicitly. Use **§3g** cyclical / sensitive / defensive co-movement **and** the **macro regime matrix** on both daily and weekly when sector leadership supports them. Also follow multi-session **category** and **regime-matrix** streaks in both cases.
 4. **Divergences** — If most assets fit the zone label but some do not, **flag** those exceptions and comment. Across zones, distinguish **true** divergences from **session-timing** effects in §3f.
 
 ### Detail sections format (us / eur / jp / additional)

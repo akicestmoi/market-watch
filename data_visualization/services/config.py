@@ -454,7 +454,8 @@ class CrossRegionInfoGroup(StrEnum):
 
 
 # Location → display label within each Cross-Region info section.
-# Core lines use US / FR / JP; the EU line summarizes Germany, Spain, and Italy.
+# Core lines use US / FR / JP; the EU section covers Germany, Spain, Italy,
+# and the euro-area aggregate (Europe).
 CROSS_REGION_INFO_LABEL_BY_LOCATION_BY_GROUP: Mapping[
     CrossRegionInfoGroup, Mapping[EconomicDataLocationChoices, str]
 ] = MappingProxyType(
@@ -468,14 +469,30 @@ CROSS_REGION_INFO_LABEL_BY_LOCATION_BY_GROUP: Mapping[
             EconomicDataLocationChoices.DE: "Germany",
             EconomicDataLocationChoices.ES: "Spain",
             EconomicDataLocationChoices.IT: "Italy",
+            EconomicDataLocationChoices.EU: "Europe",
         },
     }
 )
 
-# Countries plotted on Cross-Region charts (core countries, then EU members).
+# Countries plotted on Cross-Region charts (core countries, then EU members /
+# euro-area aggregate).
 ECONOMIC_CHARTS_CROSS_REGION_LOCATIONS: list[EconomicDataLocationChoices] = [
     *CROSS_REGION_INFO_LABEL_BY_LOCATION_BY_GROUP[CrossRegionInfoGroup.CORE],
     *CROSS_REGION_INFO_LABEL_BY_LOCATION_BY_GROUP[CrossRegionInfoGroup.EU],
+]
+
+# Europe (euro-area aggregate) is optional on Cross-Region: plotted when a
+# series is seeded for EU, but not required for a series to appear in the
+# multiselect (most series only cover US / FR / JP / DE / ES / IT).
+CROSS_REGION_OPTIONAL_LOCATIONS: frozenset[EconomicDataLocationChoices] = frozenset(
+    {EconomicDataLocationChoices.EU}
+)
+
+# Locations that must have a series for it to appear in Cross-Region multiselect.
+ECONOMIC_CHARTS_CROSS_REGION_REQUIRED_LOCATIONS: list[EconomicDataLocationChoices] = [
+    location
+    for location in ECONOMIC_CHARTS_CROSS_REGION_LOCATIONS
+    if location not in CROSS_REGION_OPTIONAL_LOCATIONS
 ]
 
 
@@ -619,6 +636,13 @@ CROSS_REGION_COMPARABILITY_WARNING_BY_SERIES_LABEL: Mapping[str, str] = (
                 "comparable quarterly series here. Prefer YoY — raw index "
                 "levels are not comparable."
             ),
+            "Consumer Price Index": (
+                "Consumer-price indexes do not share a basket or base year: "
+                "the United States and Japan use national CPI; France uses "
+                "national CPI (distinct from HICP); Germany, Spain, Italy, "
+                "and the euro area use HICP. Prefer YoY — raw levels are not "
+                "comparable."
+            ),
             "Manufacturing Producer Price Index": (
                 "Producer-price indexes do not share a base year or exact "
                 "basket: the United States is rebased to 1984 = 100; Europe "
@@ -754,13 +778,21 @@ CROSS_REGION_INFO_DESCRIPTION_BY_SERIES_LABEL: Mapping[str, str] = MappingProxyT
             "EU: Germany, Spain, and Italy use Eurostat hourly LCI (base "
             "2020 = 100) — not the INSEE series used for France."
         ),
+        "Consumer Price Index": (
+            "US: BLS CPI-U all items (base 1982–84 = 100).\n"
+            "FR: INSEE national CPI all households (base 2025 = 100; "
+            "distinct from HICP).\n"
+            "JP: Statistics Bureau CPI all items (base 2025 = 100).\n"
+            "EU: Germany, Spain, Italy, and the euro area use Eurostat HICP "
+            "all-items (base 2025 = 100)."
+        ),
         "Manufacturing Producer Price Index": (
             "US: PPI total manufacturing (base 1984 = 100).\n"
             "FR: Eurostat domestic PPI industry excl. construction "
             "(base 2021 = 100).\n"
             "JP: BoJ CGPI all commodities (base 2020 = 100).\n"
-            "EU: Germany, Spain, and Italy use the same Eurostat domestic "
-            "PPI family as France."
+            "EU: Germany, Spain, Italy, and the euro area use the same "
+            "Eurostat domestic PPI family as France."
         ),
         "Output Gap": (
             "US: OECD Economic Outlook GAP = (Y − Y*) / Y* (% of potential "

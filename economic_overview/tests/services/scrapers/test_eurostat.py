@@ -470,6 +470,46 @@ class TestEurostatDataIngestion(TestCase):
             ),
         )
 
+    def test_build_eurostat_request_params_core_hicp_eu_geo(self) -> None:
+        """
+        GIVEN the core HICP series and the EU location
+        WHEN resolving request params
+        THEN geo is EA21 and coicop18 is TOT_X_NRG_FOOD
+        """
+        assert _build_eurostat_request_params(
+            series_id="prc_hicp_minr_x_nrg_food", location="EU"
+        ) == EurostatTickerParams(
+            dataset="prc_hicp_minr",
+            params=EurostatQueryParams(
+                freq="M",
+                sinceTimePeriod="2010-01",
+                unit="I25",
+                coicop18="TOT_X_NRG_FOOD",
+                geo="EA21",
+            ),
+        )
+
+    def test_build_eurostat_request_params_ppi_eu_geo(self) -> None:
+        """
+        GIVEN the domestic PPI series and the EU location
+        WHEN resolving request params
+        THEN geo is EA21
+        """
+        assert _build_eurostat_request_params(
+            series_id="sts_inppd_m", location="EU"
+        ) == EurostatTickerParams(
+            dataset="sts_inppd_m",
+            params=EurostatQueryParams(
+                freq="M",
+                sinceTimePeriod="2010-01",
+                unit="I21",
+                indic_bt="PRC_PRR_DOM",
+                nace_r2="B-E36",
+                s_adj="NSA",
+                geo="EA21",
+            ),
+        )
+
     def test_build_eurostat_request_params_unknown_series(self) -> None:
         """
         GIVEN an unknown Eurostat series ID

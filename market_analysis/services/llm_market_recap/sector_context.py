@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from datetime import date
+from enum import StrEnum
 from typing import TypedDict
 
 from market_analysis.services.config import SECTOR_CONTEXT_TOP_EQUITY_COUNT
@@ -11,6 +12,35 @@ from market_overview.services.sector_analysis import (
     SubsectorDailyMove,
     list_subsector_daily_moves_for_equity_index_on_date,
 )
+
+
+class _SectorCategoryChoices(StrEnum):
+    """Cyclical / sensitive / defensive bucket for equity-sector reads."""
+
+    CYCLICAL = "cyclical"
+    SENSITIVE = "sensitive"
+    DEFENSIVE = "defensive"
+
+
+# GICS-style names plus clear index-member aliases used in stored sector moves.
+_SECTOR_CATEGORY_BY_SECTOR_NAME: dict[str, _SectorCategoryChoices] = {
+    "Consumer Discretionary": _SectorCategoryChoices.CYCLICAL,
+    "Financials": _SectorCategoryChoices.CYCLICAL,
+    "Materials": _SectorCategoryChoices.CYCLICAL,
+    "Real Estate": _SectorCategoryChoices.CYCLICAL,
+    "Information Technology": _SectorCategoryChoices.SENSITIVE,
+    "Communication Services": _SectorCategoryChoices.SENSITIVE,
+    "Industrials": _SectorCategoryChoices.SENSITIVE,
+    "Energy": _SectorCategoryChoices.SENSITIVE,
+    "Consumer Staples": _SectorCategoryChoices.DEFENSIVE,
+    "Health Care": _SectorCategoryChoices.DEFENSIVE,
+    "Utilities": _SectorCategoryChoices.DEFENSIVE,
+    # Clear non-GICS labels from some index-member catalogs.
+    "Technology": _SectorCategoryChoices.SENSITIVE,
+    "Healthcare": _SectorCategoryChoices.DEFENSIVE,
+    "Information and Communications": _SectorCategoryChoices.SENSITIVE,
+    "Capital Goods/Others": _SectorCategoryChoices.SENSITIVE,
+}
 
 
 class SectorTopEquityEntry(TypedDict):
@@ -29,6 +59,7 @@ class SectorContextEntry(TypedDict):
     location: str
     equity_index: str
     sector: str
+    category: str | None
     weight: float
     daily_return: float
     contribution: float
@@ -100,11 +131,15 @@ def _build_sector_context_entries_for_location(
             move["weight"] * move["daily_return"] for move in sector_moves
         )
         contribution: float = sum(move["contribution"] for move in sector_moves)
+        sector_category: _SectorCategoryChoices | None = (
+            _SECTOR_CATEGORY_BY_SECTOR_NAME.get(sector)
+        )
         sector_context_entries.append(
             SectorContextEntry(
                 location=location.value,
                 equity_index=equity_index.value,
                 sector=sector,
+                category=(None if sector_category is None else sector_category.value),
                 weight=weight,
                 daily_return=weighted_return_sum / weight,
                 contribution=contribution,
@@ -121,7 +156,7 @@ def _build_sector_context_entries_for_location(
 
 
 def build_sector_context(as_of: date) -> list[SectorContextEntry]:
-    """Sector aggregates with top equities for each mapped equity index on 'as_of'."""
+    """Sector aggregates with category and top equities for each mapped index on 'as_of'."""
     sector_context_entries: list[SectorContextEntry] = []
     for location in _list_sector_context_locations():
         sector_context_entries.extend(

@@ -10,6 +10,7 @@ from data_visualization.services.config import (
     CROSS_REGION_PREFERRED_INDICATORS_FOR_LINE_CHART_COMPARISON,
     ECONOMIC_CHARTS_CROSS_REGION_LABEL,
     ECONOMIC_CHARTS_CROSS_REGION_LOCATIONS,
+    ECONOMIC_CHARTS_CROSS_REGION_REQUIRED_LOCATIONS,
     ECONOMIC_CHARTS_DEFAULT_SERIES_LABELS,
     ECONOMIC_CHARTS_LOCATIONS,
     ChartDefaultLocationScope,
@@ -123,13 +124,16 @@ def _encode_indicator_selection(
     return f"{location.value}|{series_label}|{mode.value}"
 
 
-def _does_series_label_exist_in_all_cross_region_locations(
+def _does_series_label_exist_in_all_required_cross_region_locations(
     series_label: str,
     category: EconomicDataCategoryChoices,
     subcategory: EconomicDataSubcategoryChoices,
 ) -> bool:
-    """Return whether every Cross-Region location has a visible series of this label."""
-    for country in ECONOMIC_CHARTS_CROSS_REGION_LOCATIONS:
+    """Return whether every required Cross-Region location has this series label.
+
+    Optional locations (euro-area Europe) are not checked here.
+    """
+    for country in ECONOMIC_CHARTS_CROSS_REGION_REQUIRED_LOCATIONS:
         if not EconomicIndicatorInformationModel.objects.filter(
             location=country.value,
             series_label=series_label,
@@ -150,7 +154,7 @@ def _encode_cross_region_default_selection(
 
     Country expansion happens later from the Countries multi-select.
     """
-    if not _does_series_label_exist_in_all_cross_region_locations(
+    if not _does_series_label_exist_in_all_required_cross_region_locations(
         series_label=series_label, category=category, subcategory=subcategory
     ):
         return ""
@@ -278,42 +282,54 @@ def get_default_cross_region_indicator_selections() -> dict[str, str]:
     return default_selections
 
 
+def _format_location_labels_for_info(labels: list[str]) -> str:
+    """Join location labels as 'A, B, and C' for Cross-Region info notes."""
+    if len(labels) == 1:
+        # Callers only pass a non-empty label list into this helper.
+        return labels[0]
+    if len(labels) == 2:
+        # Exactly two labels use a plain "and" join.
+        return f"{labels[0]} and {labels[1]}"
+    # Three or more labels: Oxford-comma list with the last name after "and".
+    return f"{', '.join(labels[:-1])}, and {labels[-1]}"
+
+
 def _format_eu_cross_region_info_section(
     fr_description: str,
     # Usage of dict: keys are location codes; values are indicator description strings.
     description_by_location: dict[str, str],
 ) -> str:
-    """Build the EU block of a Cross-Region info note from DE / ES / IT text."""
+    """Build the EU block of a Cross-Region info note from DE / ES / IT / Europe text."""
     eu_label_by_location: Mapping[EconomicDataLocationChoices, str] = (
         CROSS_REGION_INFO_LABEL_BY_LOCATION_BY_GROUP[CrossRegionInfoGroup.EU]
     )
-    eu_descriptions: list[str] = [
-        description_by_location.get(location.value, "").strip()
-        for location in eu_label_by_location
+    locations_with_description: list[tuple[EconomicDataLocationChoices, str]] = [
+        (location, location_label)
+        for location, location_label in eu_label_by_location.items()
+        if description_by_location.get(location.value, "").strip()
     ]
-    non_empty_eu_descriptions: list[str] = [
-        description for description in eu_descriptions if description
-    ]
-    if not non_empty_eu_descriptions:
+    if not locations_with_description:
         return "No series description available."
-    # The first EU description is the shared text when Germany, Spain, and Italy match.
-    shared_eu_description: str = non_empty_eu_descriptions[0]
-    if all(
-        description == shared_eu_description
-        for description in non_empty_eu_descriptions
-    ):
+    eu_descriptions: list[str] = [
+        description_by_location[location.value].strip()
+        for location, _location_label in locations_with_description
+    ]
+    # The first EU description is the shared text when every listed location matches.
+    shared_eu_description: str = eu_descriptions[0]
+    formatted_location_labels: str = _format_location_labels_for_info(
+        labels=[
+            location_label for _location, location_label in locations_with_description
+        ]
+    )
+    if all(description == shared_eu_description for description in eu_descriptions):
         if fr_description and shared_eu_description == fr_description:
-            return "Germany, Spain, and Italy use the same series as France."
-        return f"Germany, Spain, and Italy: {shared_eu_description}"
+            return f"{formatted_location_labels} use the same series as France."
+        return f"{formatted_location_labels}: {shared_eu_description}"
     eu_lines: list[str] = []
-    for location, location_label in eu_label_by_location.items():
-        location_description: str = description_by_location.get(
-            location.value, ""
-        ).strip()
-        if not location_description:
-            continue
+    for location, location_label in locations_with_description:
+        location_description: str = description_by_location[location.value].strip()
         eu_lines.append(f"{location_label}: {location_description}")
-    return "\n".join(eu_lines) if eu_lines else "No series description available."
+    return "\n".join(eu_lines)
 
 
 def _build_cross_region_info_description(
@@ -571,21 +587,27 @@ def _list_cross_region_chart_multiselect_indicators(
     category: EconomicDataCategoryChoices,
     subcategory: EconomicDataSubcategoryChoices,
 ) -> list[_ChartMultiselectIndicator]:
-    """Return charts-multiselect indicators present in every Cross-Region country."""
+    """Return charts-multiselect indicators present in every required Cross-Region country.
+
+    Optional locations (Europe) may also carry the series and are plotted when
+    seeded; they are not required for the series to appear in the dropdown.
+    """
     series_label_index: _CrossRegionSeriesLabelIndex = (
         _build_cross_region_series_label_index(
             category=category, subcategory=subcategory
         )
     )
-    cross_region_location_codes: set[str] = {
-        country.value for country in ECONOMIC_CHARTS_CROSS_REGION_LOCATIONS
+    required_cross_region_location_codes: set[str] = {
+        country.value for country in ECONOMIC_CHARTS_CROSS_REGION_REQUIRED_LOCATIONS
     }
     multiselect_indicators: list[_ChartMultiselectIndicator] = []
     for (
         series_label,
         locations_with_series_label,
     ) in series_label_index.locations_by_series_label.items():
-        if locations_with_series_label != cross_region_location_codes:
+        if not required_cross_region_location_codes.issubset(
+            locations_with_series_label
+        ):
             continue
         _append_cross_region_chart_multiselect_indicator(
             multiselect_indicators=multiselect_indicators,

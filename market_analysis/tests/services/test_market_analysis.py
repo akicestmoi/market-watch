@@ -32,6 +32,7 @@ def _empty_llm_context() -> DailyRecapLlmContext:
     return DailyRecapLlmContext(
         market_context=[],
         economic_context=[],
+        inflation_context=[],
         central_bank_context=[],
         fx_heatmap_context=FxHeatmapContext(
             as_of="",

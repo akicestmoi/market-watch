@@ -39,7 +39,9 @@ from market_analysis.services.llm_market_recap.earnings_context import (
 )
 from market_analysis.services.llm_market_recap.economic_context import (
     EconomicContextEntry,
+    InflationContext,
     build_economic_context,
+    build_inflation_context,
 )
 from market_analysis.services.llm_market_recap.market_context import (
     FxHeatmapContext,
@@ -116,6 +118,7 @@ class DailyRecapLlmContext(TypedDict):
 
     market_context: list[MarketContextEntry]
     economic_context: list[EconomicContextEntry]
+    inflation_context: list[InflationContext]
     central_bank_context: list[CentralBankContextEntry]
     fx_heatmap_context: FxHeatmapContext
     probability_matrix_shift_context: list[ProbabilityMatrixShiftContextEntry]
@@ -126,66 +129,51 @@ class DailyRecapLlmContext(TypedDict):
     market_technical_context: list[MarketTechnicalContextEntry]
 
 
-def gather_daily_recap_llm_context(reporting_date: date) -> DailyRecapLlmContext:
-    """Load market, economic, and central-bank context for recap generation."""
-    market_context: list[MarketContextEntry] = build_market_context(
-        as_of=reporting_date
-    )
-    economic_context: list[EconomicContextEntry] = build_economic_context(
-        as_of=reporting_date
-    )
-    central_bank_context: list[CentralBankContextEntry] = build_central_bank_context(
-        as_of=reporting_date
-    )
-    fx_heatmap_context: FxHeatmapContext = get_fx_heatmap_context(as_of=reporting_date)
-    probability_matrix_shift_context: list[ProbabilityMatrixShiftContextEntry] = (
-        build_probability_matrix_shift_context(as_of=reporting_date)
-    )
-    auction_context: list[AuctionContextEntry] = build_auction_context(
-        as_of=reporting_date
-    )
-    earnings_context: list[EarningsContextEntry] = build_earnings_context(
-        as_of=reporting_date
-    )
-    sector_context: list[SectorContextEntry] = build_sector_context(
-        as_of=reporting_date
-    )
-    upcoming_calendar_context: UpcomingCalendarContext = (
-        build_upcoming_calendar_context(as_of=reporting_date)
-    )
-    market_technical_context: list[MarketTechnicalContextEntry] = (
-        build_market_technical_context(as_of=reporting_date)
-    )
+def _log_daily_recap_llm_context(
+    reporting_date: date,
+    llm_context: DailyRecapLlmContext,
+) -> None:
+    """Log how many entries each daily-recap context block carried."""
     logger.info(
         "Daily recap context ready for %s "
-        "(market_entries=%s, economic_entries=%s, central_bank_entries=%s, "
-        "fx_heatmap_currencies=%s, probability_matrix_banks=%s, "
-        "auction_entries=%s, earnings_entries=%s, sector_entries=%s, "
-        "upcoming_events=%s, market_technical_entries=%s)",
+        "(market_entries=%s, economic_entries=%s, inflation_context_entries=%s, "
+        "central_bank_entries=%s, fx_heatmap_currencies=%s, "
+        "probability_matrix_banks=%s, auction_entries=%s, earnings_entries=%s, "
+        "sector_entries=%s, upcoming_events=%s, market_technical_entries=%s)",
         reporting_date.isoformat(),
-        len(market_context),
-        len(economic_context),
-        len(central_bank_context),
-        len(fx_heatmap_context["currency_strength"]),
-        len(probability_matrix_shift_context),
-        len(auction_context),
-        len(earnings_context),
-        len(sector_context),
-        len(upcoming_calendar_context["events"]),
-        len(market_technical_context),
+        len(llm_context["market_context"]),
+        len(llm_context["economic_context"]),
+        len(llm_context["inflation_context"]),
+        len(llm_context["central_bank_context"]),
+        len(llm_context["fx_heatmap_context"]["currency_strength"]),
+        len(llm_context["probability_matrix_shift_context"]),
+        len(llm_context["auction_context"]),
+        len(llm_context["earnings_context"]),
+        len(llm_context["sector_context"]),
+        len(llm_context["upcoming_calendar_context"]["events"]),
+        len(llm_context["market_technical_context"]),
     )
-    return DailyRecapLlmContext(
-        market_context=market_context,
-        economic_context=economic_context,
-        central_bank_context=central_bank_context,
-        fx_heatmap_context=fx_heatmap_context,
-        probability_matrix_shift_context=probability_matrix_shift_context,
-        auction_context=auction_context,
-        earnings_context=earnings_context,
-        sector_context=sector_context,
-        upcoming_calendar_context=upcoming_calendar_context,
-        market_technical_context=market_technical_context,
+
+
+def gather_daily_recap_llm_context(reporting_date: date) -> DailyRecapLlmContext:
+    """Load market, economic, and central-bank context for recap generation."""
+    llm_context: DailyRecapLlmContext = DailyRecapLlmContext(
+        market_context=build_market_context(as_of=reporting_date),
+        economic_context=build_economic_context(as_of=reporting_date),
+        inflation_context=build_inflation_context(),
+        central_bank_context=build_central_bank_context(as_of=reporting_date),
+        fx_heatmap_context=get_fx_heatmap_context(as_of=reporting_date),
+        probability_matrix_shift_context=build_probability_matrix_shift_context(
+            as_of=reporting_date
+        ),
+        auction_context=build_auction_context(as_of=reporting_date),
+        earnings_context=build_earnings_context(as_of=reporting_date),
+        sector_context=build_sector_context(as_of=reporting_date),
+        upcoming_calendar_context=build_upcoming_calendar_context(as_of=reporting_date),
+        market_technical_context=build_market_technical_context(as_of=reporting_date),
     )
+    _log_daily_recap_llm_context(reporting_date=reporting_date, llm_context=llm_context)
+    return llm_context
 
 
 def generate_daily_recap_input_fingerprint(
@@ -261,6 +249,13 @@ def _format_daily_recap_market_prompt_sections(
         "clearly uses another convention — then match that mode before "
         "comparing:\n"
         f"{json.dumps(obj=llm_context['economic_context'], ensure_ascii=False)}\n\n"
+        "Inflation context (authoritative — latest headline/core consumer "
+        "inflation for US / EU / FR / JP in each series' default_mode, usually "
+        "YoY; always present for skill §3g growth/inflation regime-matrix "
+        "reads, not only on release days; if the same print also appears in "
+        "economic_context above, prefer that release-day block for article "
+        "matching):\n"
+        f"{json.dumps(obj=llm_context['inflation_context'], ensure_ascii=False)}\n\n"
         "Central bank context from the database / Central Banks page "
         "(authoritative — figures: effective rates, CB macro values, next "
         "meeting; on a decision day, is_decision_day=true and decision_rates "
@@ -298,9 +293,11 @@ def _format_daily_recap_session_prompt_sections(
         "potential index impact; use only when earnings help explain equity "
         "moves):\n"
         f"{json.dumps(obj=llm_context['earnings_context'], ensure_ascii=False)}\n\n"
-        "Sector analysis on the reporting date (authoritative — sector weight, "
-        "daily_return, contribution, and top_equities with their moves; use to "
-        "cross-check article sector claims):\n"
+        "Sector analysis on the reporting date (authoritative — sector, "
+        "category cyclical/sensitive/defensive when known, weight, "
+        "daily_return, contribution, and top_equities with their moves; use "
+        "for §3g category / macro-regime reads and to cross-check article "
+        "sector claims):\n"
         f"{json.dumps(obj=llm_context['sector_context'], ensure_ascii=False)}"
     )
 

@@ -2,8 +2,10 @@
 
 from collections.abc import Mapping
 from types import MappingProxyType
+from typing import NamedTuple
 
 from central_banks_overview.models import CentralBankChoices
+from economic_overview.models.common import EconomicDataLocationChoices
 from market_analysis.models import ArticleRegionChoices, NewsSourceChoices
 
 # ---------------------------------------------------------------------------
@@ -28,6 +30,36 @@ UPCOMING_EVENTS_LOOKAHEAD_DAYS: int = 7
 MARKET_STREAK_MIN_SESSIONS: int = 3
 # How many prior sessions to scan when measuring directional streaks.
 MARKET_STREAK_LOOKBACK_SESSIONS: int = 10
+
+
+class InflationSeriesKey(NamedTuple):
+    """One always-on consumer-inflation series for the LLM inflation context."""
+
+    location: EconomicDataLocationChoices
+    ticker: str
+
+
+# Headline + core consumer inflation (and US PCE) always fed to the LLM for §3g.
+INFLATION_CONTEXT_SERIES: tuple[InflationSeriesKey, ...] = (
+    InflationSeriesKey(location=EconomicDataLocationChoices.US, ticker="CPIAUCSL"),
+    InflationSeriesKey(location=EconomicDataLocationChoices.US, ticker="CPILFESL"),
+    InflationSeriesKey(location=EconomicDataLocationChoices.US, ticker="PCEPI"),
+    InflationSeriesKey(location=EconomicDataLocationChoices.EU, ticker="prc_hicp_minr"),
+    InflationSeriesKey(
+        location=EconomicDataLocationChoices.EU,
+        ticker="prc_hicp_minr_x_nrg_food",
+    ),
+    InflationSeriesKey(location=EconomicDataLocationChoices.FR, ticker="011814630"),
+    InflationSeriesKey(location=EconomicDataLocationChoices.FR, ticker="011814143"),
+    InflationSeriesKey(
+        location=EconomicDataLocationChoices.JP,
+        ticker="0703010601010090000",
+    ),
+    InflationSeriesKey(
+        location=EconomicDataLocationChoices.JP,
+        ticker="0703010601010090040",
+    ),
+)
 
 # ---------------------------------------------------------------------------
 # News source registry

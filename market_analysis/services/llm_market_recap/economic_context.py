@@ -1,12 +1,15 @@
 """LLM market recap — economic context."""
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import NamedTuple, TypedDict
 
 from dateutil.relativedelta import relativedelta
 from django.db.models import Q
 
 from core.services.calendar import convert_to_display_timezone
+from data_visualization.services.economic_events.common import (
+    ECONOMIC_EVENTS_LOCATION_CODES,
+)
 from data_visualization.services.economic_recap.display_modes import (
     IndicatorValueTriplet,
     TimedEconomicDataValue,
@@ -28,8 +31,13 @@ from economic_overview.models.economic_indicators import (
     EconomicIndicatorInformationModel,
     EconomicPublicationFrequencyChoices,
     IndicatorDisplayModeChoices,
+    IndicatorMeasureTypeChoices,
 )
 from economic_overview.models.publication import PublicationScheduleModel
+from market_analysis.services.config import (
+    INFLATION_CONTEXT_SERIES,
+    InflationSeriesKey,
+)
 
 
 class _EconomicContextModeValues(TypedDict):
@@ -149,12 +157,36 @@ def _get_economic_context_mode_values(
 
 
 def _list_publication_schedules_on_date(as_of: date) -> list[PublicationScheduleModel]:
-    """List publication schedules whose release falls on 'as_of'."""
+    """List publication schedules whose release falls near 'as_of'.
+
+    Same country allowlist as the Economic Events calendar and Daily Market
+    Recap day-event strip (US / FR / JP / EU — no DE / ES / IT). The UTC
+    ±1-day window covers Paris calendar-day edge cases; exact Paris-day
+    matching happens in '_get_publication_datetime_on_date'.
+    """
+    day_start: datetime = datetime.combine(
+        date=as_of - timedelta(days=1),
+        time=datetime.min.time(),
+    ).replace(tzinfo=UTC)
+    day_end: datetime = datetime.combine(
+        date=as_of + timedelta(days=1),
+        time=datetime.max.time(),
+    ).replace(tzinfo=UTC)
     return list(
-        PublicationScheduleModel.objects.filter(indicator__is_hidden=False)
+        PublicationScheduleModel.objects.filter(
+            indicator__is_hidden=False,
+            indicator__location__in=ECONOMIC_EVENTS_LOCATION_CODES,
+        )
+        .exclude(indicator__measure_type=IndicatorMeasureTypeChoices.DERIVED.value)
         .filter(
-            Q(current_publication_date__date=as_of)
-            | Q(previous_publication_date__date=as_of)
+            Q(
+                current_publication_date__gte=day_start,
+                current_publication_date__lte=day_end,
+            )
+            | Q(
+                previous_publication_date__gte=day_start,
+                previous_publication_date__lte=day_end,
+            )
         )
         .select_related("indicator")
         .order_by("indicator__location", "indicator__full_name")
@@ -220,6 +252,141 @@ def _fetch_stored_economic_data_time_series_for_indicator(
         economic_data_time_series=economic_data_time_series,
         latest_time_series_value=latest_time_series_value,
     )
+
+
+class InflationContext(TypedDict):
+    """Latest consumer-inflation values always fed for §3g regime-matrix reads."""
+
+    name: str
+    location: EconomicDataLocationChoices
+    period: str | None
+    default_mode: str
+    current_value: float | None
+    previous_value: float | None
+    change_value: float | None
+
+
+def _get_indicator_for_inflation_series(
+    series_key: InflationSeriesKey,
+) -> EconomicIndicatorInformationModel:
+    """Return the seeded indicator for one inflation series key."""
+    indicator: EconomicIndicatorInformationModel | None = (
+        EconomicIndicatorInformationModel.objects.filter(
+            location=series_key.location.value,
+            ticker=series_key.ticker,
+            is_hidden=False,
+        ).first()
+    )
+    if indicator is None:
+        raise ValueError(
+            "Inflation context indicator is missing for "
+            f"location={series_key.location.value!r} ticker={series_key.ticker!r}."
+        )
+    return indicator
+
+
+def _build_inflation_context_entry_for_indicator(
+    indicator: EconomicIndicatorInformationModel,
+) -> InflationContext | None:
+    """Build one inflation entry from the latest stored values."""
+    indicator_default_display_mode: IndicatorDisplayModeChoices = (
+        IndicatorDisplayModeChoices(value=indicator.default_mode)
+    )
+    indicator_frequency: EconomicPublicationFrequencyChoices = (
+        EconomicPublicationFrequencyChoices(value=indicator.frequency)
+    )
+    stored_time_series: _StoredEconomicDataTimeSeries = (
+        _fetch_stored_economic_data_time_series_for_indicator(
+            indicator=indicator, indicator_frequency=indicator_frequency
+        )
+    )
+    if not stored_time_series.economic_data_time_series:
+        return None
+    latest_time_series_value: EconomicDataModel | None = (
+        stored_time_series.latest_time_series_value
+    )
+    indicator_value_triplet: IndicatorValueTriplet = change_triplet_values_for_mode(
+        economic_data_time_series=stored_time_series.economic_data_time_series,
+        frequency=indicator_frequency,
+        mode=indicator_default_display_mode,
+    )
+    return InflationContext(
+        name=indicator.full_name,
+        location=EconomicDataLocationChoices(value=indicator.location),
+        period=(
+            latest_time_series_value.period.isoformat()
+            if latest_time_series_value and latest_time_series_value.period
+            else None
+        ),
+        default_mode=indicator_default_display_mode.value,
+        current_value=indicator_value_triplet.current,
+        previous_value=indicator_value_triplet.previous,
+        change_value=indicator_value_triplet.change,
+    )
+
+
+def build_inflation_context() -> list[InflationContext]:
+    """Latest headline/core consumer inflation for US / EU / FR / JP (§3g)."""
+    inflation_context_entries: list[InflationContext] = []
+    for series_key in INFLATION_CONTEXT_SERIES:
+        indicator: EconomicIndicatorInformationModel = (
+            _get_indicator_for_inflation_series(series_key=series_key)
+        )
+        inflation_context_entry: InflationContext | None = (
+            _build_inflation_context_entry_for_indicator(indicator=indicator)
+        )
+        if inflation_context_entry is not None:
+            inflation_context_entries.append(inflation_context_entry)
+    return inflation_context_entries
+
+
+class _RawCurrentAndPreviousValues(NamedTuple):
+    """Newest and prior raw levels from a newest-first economic time series."""
+
+    current_value: float | None
+    previous_value: float | None
+
+
+def _get_raw_current_and_previous_values(
+    economic_data_time_series: list[TimedEconomicDataValue],
+) -> _RawCurrentAndPreviousValues:
+    """Return the latest and prior raw levels from a newest-first series."""
+    # The series is newest-first, so index 0 is the latest raw level.
+    current_value: float | None = (
+        economic_data_time_series[0].value if economic_data_time_series else None
+    )
+    # The series is newest-first, so index 1 is the prior raw level.
+    previous_value: float | None = (
+        economic_data_time_series[1].value
+        if len(economic_data_time_series) > 1
+        else None
+    )
+    return _RawCurrentAndPreviousValues(
+        current_value=current_value,
+        previous_value=previous_value,
+    )
+
+
+def _list_economic_context_values_by_mode(
+    *,
+    economic_data_time_series: list[TimedEconomicDataValue],
+    frequency: EconomicPublicationFrequencyChoices,
+    indicator_default_display_mode: IndicatorDisplayModeChoices,
+    base_unit: str,
+    base_currency: str,
+) -> list[_EconomicContextModeValues]:
+    """Build Raw / MoM / QoQ / QoQy / YoY (and other) mode values for one indicator."""
+    return [
+        _get_economic_context_mode_values(
+            economic_data_time_series=economic_data_time_series,
+            frequency=frequency,
+            mode=mode,
+            is_default=mode == indicator_default_display_mode,
+            base_unit=base_unit,
+            base_currency=base_currency,
+        )
+        for mode in IndicatorDisplayModeChoices
+    ]
 
 
 def _format_economic_context_entry_from_indicator(
@@ -290,41 +457,28 @@ def _build_economic_context_entry_for_schedule(
     economic_data_time_series: list[TimedEconomicDataValue] = (
         stored_time_series.economic_data_time_series
     )
-    latest_time_series_value: EconomicDataModel | None = (
-        stored_time_series.latest_time_series_value
-    )
-    # The value list stays newest-first, so index 0 is the latest raw level.
-    raw_current_value: float | None = (
-        economic_data_time_series[0].value if economic_data_time_series else None
-    )
-    # The series is newest-first, so index 1 is the prior raw level.
-    raw_previous_value: float | None = (
-        economic_data_time_series[1].value
-        if len(economic_data_time_series) > 1
-        else None
+    raw_current_and_previous_values: _RawCurrentAndPreviousValues = (
+        _get_raw_current_and_previous_values(
+            economic_data_time_series=economic_data_time_series
+        )
     )
     base_unit: str = indicator.base_unit
     base_currency: str = indicator.base_currency
-    values_by_mode: list[_EconomicContextModeValues] = [
-        _get_economic_context_mode_values(
-            economic_data_time_series=economic_data_time_series,
-            frequency=indicator_frequency,
-            mode=mode,
-            is_default=mode == indicator_default_display_mode,
-            base_unit=base_unit,
-            base_currency=base_currency,
-        )
-        for mode in IndicatorDisplayModeChoices
-    ]
     return _format_economic_context_entry_from_indicator(
         indicator=indicator,
         indicator_frequency=indicator_frequency,
         indicator_default_display_mode=indicator_default_display_mode,
         matched_publication_date=matched_publication_date,
-        latest_time_series_value=latest_time_series_value,
-        raw_current_value=raw_current_value,
-        raw_previous_value=raw_previous_value,
-        values_by_mode=values_by_mode,
+        latest_time_series_value=stored_time_series.latest_time_series_value,
+        raw_current_value=raw_current_and_previous_values.current_value,
+        raw_previous_value=raw_current_and_previous_values.previous_value,
+        values_by_mode=_list_economic_context_values_by_mode(
+            economic_data_time_series=economic_data_time_series,
+            frequency=indicator_frequency,
+            indicator_default_display_mode=indicator_default_display_mode,
+            base_unit=base_unit,
+            base_currency=base_currency,
+        ),
         base_unit=base_unit,
         base_currency=base_currency,
     )
@@ -333,8 +487,11 @@ def _build_economic_context_entry_for_schedule(
 def build_economic_context(as_of: date) -> list[EconomicContextEntry]:
     """Economic indicators scheduled for publication on 'as_of'.
 
-    Matches 'current' or 'previous' publication date (post-ingest roll).
-    Includes every display mode so article figures can be matched correctly.
+    Matches 'current' or 'previous' publication date (post-ingest roll) on the
+    Europe/Paris calendar day. Only US / FR / JP / EU indicators are included
+    (same allowlist as the Economic Events calendar / Daily Market Recap
+    day-event strip). Includes every display mode so article figures can be
+    matched correctly.
     """
     economic_context_entries: list[EconomicContextEntry] = []
     for publication_schedule in _list_publication_schedules_on_date(as_of=as_of):

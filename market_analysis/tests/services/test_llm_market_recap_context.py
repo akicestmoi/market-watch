@@ -35,6 +35,7 @@ from economic_overview.models.economic_indicators import (
     IndicatorDisplayModeChoices,
 )
 from economic_overview.models.publication import PublicationScheduleModel
+from market_analysis.services.config import InflationSeriesKey
 from market_analysis.services.llm_market_recap.auction_context import (
     AuctionContextEntry,
     build_auction_context,
@@ -54,8 +55,10 @@ from market_analysis.services.llm_market_recap.earnings_context import (
 )
 from market_analysis.services.llm_market_recap.economic_context import (
     EconomicContextEntry,
+    InflationContext,
     _EconomicContextModeValues,
     build_economic_context,
+    build_inflation_context,
 )
 from market_analysis.services.llm_market_recap.market_context import (
     FxHeatmapContext,
@@ -72,6 +75,7 @@ from market_analysis.services.llm_market_recap.market_technical_context import (
 from market_analysis.services.llm_market_recap.sector_context import (
     SectorContextEntry,
     SectorTopEquityEntry,
+    _SectorCategoryChoices,
     build_sector_context,
 )
 from market_analysis.services.llm_market_recap.upcoming_calendar_context import (
@@ -789,6 +793,325 @@ class TestEconomicContext(TestCase):
             )
         ]
 
+    def test_build_economic_context_includes_euro_area_skips_de(self) -> None:
+        """
+        GIVEN euro-area and Germany HICP releases on the reporting date
+        WHEN building economic context for the LLM daily recap
+        THEN only the euro-area entry is included (US / FR / JP / EU allowlist)
+        """
+        as_of: date = date(year=2025, month=12, day=16)
+        publication_datetime: datetime = datetime(
+            year=2025, month=12, day=16, hour=10, minute=0, second=0, tzinfo=UTC
+        )
+        euro_hicp: EconomicIndicatorInformationModel = (
+            EconomicIndicatorInformationModel.objects.create(
+                id=9100,
+                location=EconomicDataLocationChoices.EU,
+                category=EconomicDataCategoryChoices.HOUSEHOLD,
+                subcategory=EconomicDataSubcategoryChoices.PRICES,
+                series_label="Consumer Price Index",
+                full_name="Euro Area HICP",
+                technical_name="Inflation (HICP)",
+                frequency=EconomicPublicationFrequencyChoices.MONTHLY,
+                source=EconomicDataSourceChoices.EUROSTAT,
+                ticker="prc_hicp_minr",
+                base_year=2025,
+                base_unit=IndicatorBaseUnitChoices.INDEX,
+                default_mode=IndicatorDisplayModeChoices.ANNUAL,
+            )
+        )
+        germany_hicp: EconomicIndicatorInformationModel = (
+            EconomicIndicatorInformationModel.objects.create(
+                id=9101,
+                location=EconomicDataLocationChoices.DE,
+                category=EconomicDataCategoryChoices.HOUSEHOLD,
+                subcategory=EconomicDataSubcategoryChoices.PRICES,
+                series_label="Consumer Price Index",
+                full_name="Germany HICP",
+                technical_name="Inflation (HICP)",
+                frequency=EconomicPublicationFrequencyChoices.MONTHLY,
+                source=EconomicDataSourceChoices.EUROSTAT,
+                ticker="prc_hicp_minr",
+                base_year=2025,
+                base_unit=IndicatorBaseUnitChoices.INDEX,
+                default_mode=IndicatorDisplayModeChoices.ANNUAL,
+            )
+        )
+        for indicator in (euro_hicp, germany_hicp):
+            PublicationScheduleModel.objects.create(
+                indicator=indicator,
+                current_publication_date=publication_datetime,
+            )
+            for period, data_value in (
+                (date(year=2025, month=11, day=1), 102.0),
+                (date(year=2025, month=10, day=1), 101.5),
+                (date(year=2024, month=11, day=1), 100.0),
+                (date(year=2024, month=10, day=1), 99.5),
+            ):
+                EconomicDataModel.objects.create(
+                    indicator=indicator,
+                    period=period,
+                    data_value=data_value,
+                )
+
+        result: list[EconomicContextEntry] = build_economic_context(as_of=as_of)
+        passthrough_mode_values: list[_EconomicContextModeValues] = [
+            _EconomicContextModeValues(
+                mode=mode,
+                is_default=False,
+                current_value=102.0,
+                previous_value=101.5,
+                change_value=0.5,
+                display_current_value=display_current_value,
+                display_previous_value=display_previous_value,
+                display_change_value=display_change_value,
+            )
+            for mode, display_current_value, display_previous_value, display_change_value in (
+                (IndicatorDisplayModeChoices.VS_GDP, "102.00 %", "101.50 %", "0.50 %"),
+                (IndicatorDisplayModeChoices.YTD_RAW, "102.00", "101.50", "0.50"),
+                (IndicatorDisplayModeChoices.YTD_YOY, "102.00 %", "101.50 %", "0.50 %"),
+                (
+                    IndicatorDisplayModeChoices.YTD_VS_GDP,
+                    "102.00 %",
+                    "101.50 %",
+                    "0.50 %",
+                ),
+                (IndicatorDisplayModeChoices.REL_QOQ, "102.00 %", "101.50 %", "0.50 %"),
+                (IndicatorDisplayModeChoices.REL_YOY, "102.00 %", "101.50 %", "0.50 %"),
+                (
+                    IndicatorDisplayModeChoices.CONTR_QOQ,
+                    "102.00 %",
+                    "101.50 %",
+                    "0.50 %",
+                ),
+                (
+                    IndicatorDisplayModeChoices.CONTR_YOY,
+                    "102.00 %",
+                    "101.50 %",
+                    "0.50 %",
+                ),
+                (
+                    IndicatorDisplayModeChoices.YTD_REL_QOQ,
+                    "102.00 %",
+                    "101.50 %",
+                    "0.50 %",
+                ),
+                (
+                    IndicatorDisplayModeChoices.YTD_REL_YOY,
+                    "102.00 %",
+                    "101.50 %",
+                    "0.50 %",
+                ),
+                (
+                    IndicatorDisplayModeChoices.YTD_CONTR_QOQ,
+                    "102.00 %",
+                    "101.50 %",
+                    "0.50 %",
+                ),
+                (
+                    IndicatorDisplayModeChoices.YTD_CONTR_YOY,
+                    "102.00 %",
+                    "101.50 %",
+                    "0.50 %",
+                ),
+            )
+        ]
+        assert result == [
+            EconomicContextEntry(
+                name="Euro Area HICP",
+                location=EconomicDataLocationChoices.EU,
+                category=EconomicDataCategoryChoices.HOUSEHOLD,
+                subcategory=EconomicDataSubcategoryChoices.PRICES,
+                frequency=EconomicPublicationFrequencyChoices.MONTHLY,
+                period="2025-11-01",
+                period_display="Nov.25",
+                default_mode="YoY",
+                base_unit="INDEX",
+                base_currency="",
+                raw_current_value=102.0,
+                raw_previous_value=101.5,
+                values_by_mode=[
+                    _EconomicContextModeValues(
+                        mode=IndicatorDisplayModeChoices.RAW,
+                        is_default=False,
+                        current_value=102.0,
+                        previous_value=101.5,
+                        change_value=0.5,
+                        display_current_value="102.00",
+                        display_previous_value="101.50",
+                        display_change_value="0.50",
+                    ),
+                    _EconomicContextModeValues(
+                        mode=IndicatorDisplayModeChoices.MONTH,
+                        is_default=False,
+                        current_value=0.49261083743842365,
+                        previous_value=None,
+                        change_value=None,
+                        display_current_value="0.49 %",
+                        display_previous_value="",
+                        display_change_value="",
+                    ),
+                    _EconomicContextModeValues(
+                        mode=IndicatorDisplayModeChoices.QUARTER,
+                        is_default=False,
+                        current_value=None,
+                        previous_value=None,
+                        change_value=None,
+                        display_current_value="",
+                        display_previous_value="",
+                        display_change_value="",
+                    ),
+                    _EconomicContextModeValues(
+                        mode=IndicatorDisplayModeChoices.ANNUALIZED_QUARTER,
+                        is_default=False,
+                        current_value=None,
+                        previous_value=None,
+                        change_value=None,
+                        display_current_value="",
+                        display_previous_value="",
+                        display_change_value="",
+                    ),
+                    _EconomicContextModeValues(
+                        mode=IndicatorDisplayModeChoices.ANNUAL,
+                        is_default=True,
+                        current_value=2.0,
+                        previous_value=2.0100502512562812,
+                        change_value=-0.010050251256281229,
+                        display_current_value="2.00 %",
+                        display_previous_value="2.01 %",
+                        display_change_value="-0.01 %",
+                    ),
+                    *passthrough_mode_values,
+                ],
+                comment=None,
+                publication_date=publication_datetime.isoformat(),
+            )
+        ]
+
+
+class TestInflationContext(TestCase):
+    """Tests for always-on inflation context LLM context."""
+
+    @patch(
+        target=(
+            "market_analysis.services.llm_market_recap.economic_context."
+            "INFLATION_CONTEXT_SERIES"
+        ),
+        new=(
+            InflationSeriesKey(
+                location=EconomicDataLocationChoices.US,
+                ticker="CPIAUCSL",
+            ),
+        ),
+    )
+    def test_build_inflation_context_uses_default_mode(self) -> None:
+        """
+        GIVEN a configured CPI series with stored prints
+        WHEN building inflation context
+        THEN the latest default-mode values are returned
+        """
+        indicator: EconomicIndicatorInformationModel = (
+            EconomicIndicatorInformationModel.objects.create(
+                id=9101,
+                location=EconomicDataLocationChoices.US,
+                category=EconomicDataCategoryChoices.HOUSEHOLD,
+                subcategory=EconomicDataSubcategoryChoices.PRICES,
+                series_label="Consumer Price Index",
+                full_name="United States CPI",
+                technical_name="cpi",
+                frequency=EconomicPublicationFrequencyChoices.MONTHLY,
+                source=EconomicDataSourceChoices.FRED,
+                ticker="CPIAUCSL",
+                base_unit=IndicatorBaseUnitChoices.INDEX,
+                base_currency="",
+                default_mode=IndicatorDisplayModeChoices.RAW,
+            )
+        )
+        for period, data_value in (
+            (date(year=2026, month=2, day=1), 110.0),
+            (date(year=2026, month=1, day=1), 100.0),
+        ):
+            EconomicDataModel.objects.create(
+                indicator=indicator,
+                period=period,
+                data_value=data_value,
+            )
+
+        result: list[InflationContext] = build_inflation_context()
+        assert result == [
+            InflationContext(
+                name="United States CPI",
+                location=EconomicDataLocationChoices.US,
+                period="2026-02-01",
+                default_mode=IndicatorDisplayModeChoices.RAW.value,
+                current_value=110.0,
+                previous_value=100.0,
+                change_value=10.0,
+            )
+        ]
+
+    @patch(
+        target=(
+            "market_analysis.services.llm_market_recap.economic_context."
+            "INFLATION_CONTEXT_SERIES"
+        ),
+        new=(
+            InflationSeriesKey(
+                location=EconomicDataLocationChoices.US,
+                ticker="CPIAUCSL",
+            ),
+        ),
+    )
+    def test_build_inflation_context_skips_series_without_prints(
+        self,
+    ) -> None:
+        """
+        GIVEN a configured inflation series with no stored prints
+        WHEN building inflation context
+        THEN that series is omitted
+        """
+        EconomicIndicatorInformationModel.objects.create(
+            id=9102,
+            location=EconomicDataLocationChoices.US,
+            category=EconomicDataCategoryChoices.HOUSEHOLD,
+            subcategory=EconomicDataSubcategoryChoices.PRICES,
+            series_label="Consumer Price Index",
+            full_name="United States CPI",
+            technical_name="cpi",
+            frequency=EconomicPublicationFrequencyChoices.MONTHLY,
+            source=EconomicDataSourceChoices.FRED,
+            ticker="CPIAUCSL",
+            base_unit=IndicatorBaseUnitChoices.INDEX,
+            base_currency="",
+            default_mode=IndicatorDisplayModeChoices.RAW,
+        )
+
+        result: list[InflationContext] = build_inflation_context()
+        assert result == []
+
+    @patch(
+        target=(
+            "market_analysis.services.llm_market_recap.economic_context."
+            "INFLATION_CONTEXT_SERIES"
+        ),
+        new=(
+            InflationSeriesKey(
+                location=EconomicDataLocationChoices.US,
+                ticker="MISSING_TICKER",
+            ),
+        ),
+    )
+    def test_build_inflation_context_raises_when_indicator_missing(
+        self,
+    ) -> None:
+        """
+        GIVEN a configured inflation series with no matching indicator
+        WHEN building inflation context
+        THEN a ValueError is raised
+        """
+        with self.assertRaises(expected_exception=ValueError):
+            build_inflation_context()
+
 
 class TestCentralBankContext(TestCase):
     """Tests for central-bank LLM context including decision-day rates."""
@@ -1036,6 +1359,7 @@ class TestSectorContext(TestCase):
                 location=LocationChoices.US.value,
                 equity_index=EquityIndexChoices.SPX.value,
                 sector="Information Technology",
+                category=_SectorCategoryChoices.SENSITIVE.value,
                 weight=12.0,
                 daily_return=1.0,
                 contribution=0.12,
@@ -1055,6 +1379,40 @@ class TestSectorContext(TestCase):
                         contribution=-0.04,
                     ),
                 ],
+            )
+        ]
+
+    def test_build_sector_context_leaves_unmapped_sector_category_null(
+        self,
+    ) -> None:
+        """
+        GIVEN a sector name with no cyclical/sensitive/defensive mapping
+        WHEN building sector context
+        THEN category is null and other aggregates still fill
+        """
+        as_of: date = date(year=2026, month=3, day=11)
+        IndexSubsectorDailyMoveModel.objects.create(
+            date=as_of,
+            equity_index=EquityIndexChoices.SPX.value,
+            sector="Consumer Goods",
+            subsector="Mixed Consumer",
+            weight=5.0,
+            daily_return=1.0,
+            contribution=0.05,
+            top_movers=[],
+        )
+
+        result: list[SectorContextEntry] = build_sector_context(as_of=as_of)
+        assert result == [
+            SectorContextEntry(
+                location=LocationChoices.US.value,
+                equity_index=EquityIndexChoices.SPX.value,
+                sector="Consumer Goods",
+                category=None,
+                weight=5.0,
+                daily_return=1.0,
+                contribution=0.05,
+                top_equities=[],
             )
         ]
 

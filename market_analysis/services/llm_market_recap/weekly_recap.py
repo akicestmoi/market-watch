@@ -40,7 +40,9 @@ from market_analysis.services.llm_market_recap.earnings_context import (
 )
 from market_analysis.services.llm_market_recap.economic_context import (
     EconomicContextEntry,
+    InflationContext,
     build_economic_context,
+    build_inflation_context,
 )
 from market_analysis.services.llm_market_recap.market_context import (
     FxHeatmapContext,
@@ -110,6 +112,7 @@ class _WeeklyRecapLlmContext(TypedDict):
     friday_fx_heatmap_context: FxHeatmapContext
     friday_probability_matrix_shift_context: list[ProbabilityMatrixShiftContextEntry]
     friday_market_technical_context: list[MarketTechnicalContextEntry]
+    inflation_context: list[InflationContext]
 
 
 def get_weekly_recap(week_friday: date) -> WeeklyRecapModel | None:
@@ -227,6 +230,7 @@ def _gather_weekly_recap_llm_context(
         friday_market_technical_context=build_market_technical_context(
             as_of=week_friday
         ),
+        inflation_context=build_inflation_context(),
     )
 
 
@@ -268,6 +272,11 @@ def _format_weekly_recap_prompt(
         "Friday central-bank / FX / probability / market technical context "
         "(authoritative — use when it helps explain the week):\n"
         f"{json.dumps(obj=friday_policy_context, ensure_ascii=False)}\n\n"
+        "Inflation context (authoritative — latest headline/core consumer "
+        "inflation for US / EU / FR / JP in each series' default_mode, usually "
+        "YoY; always present for skill §3g growth/inflation regime-matrix "
+        "reads across the week):\n"
+        f"{json.dumps(obj=llm_context['inflation_context'], ensure_ascii=False)}\n\n"
         "In-memory / cached analyzed news across the week:\n"
         # Cap prompt size; keep the newest analyses first when the cache is large.
         f"{json.dumps(obj=analyses[:80], ensure_ascii=False)}\n\n"

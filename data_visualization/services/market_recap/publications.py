@@ -15,6 +15,9 @@ from data_visualization.services.config import (
     NOMINAL_GDP_SERIES_LABEL,
     REAL_GDP_SERIES_LABEL,
 )
+from data_visualization.services.economic_events.common import (
+    ECONOMIC_EVENTS_LOCATION_CODES,
+)
 from data_visualization.services.economic_recap.display_modes import (
     IndicatorValueTriplet,
     TimedEconomicDataValue,
@@ -78,7 +81,11 @@ def _does_publication_schedule_match_event_date(
 def _list_publication_schedules_near_event_date(
     event_date: date,
 ) -> list[PublicationScheduleModel]:
-    """Return schedules whose current or previous slot is near 'event_date'."""
+    """Return schedules whose current or previous slot is near 'event_date'.
+
+    Same country allowlist as the Economic Events calendar and LLM economic
+    context (US / FR / JP / EU — no DE / ES / IT).
+    """
     day_start: datetime = datetime.combine(
         date=event_date - timedelta(days=1),
         time=datetime.min.time(),
@@ -88,7 +95,10 @@ def _list_publication_schedules_near_event_date(
         time=datetime.max.time(),
     ).replace(tzinfo=UTC)
     return list(
-        PublicationScheduleModel.objects.filter(indicator__is_hidden=False)
+        PublicationScheduleModel.objects.filter(
+            indicator__is_hidden=False,
+            indicator__location__in=ECONOMIC_EVENTS_LOCATION_CODES,
+        )
         .filter(
             Q(
                 current_publication_date__gte=day_start,
@@ -601,9 +611,11 @@ def _format_publication_schedule_as_day_event(
 def get_day_publication_events(event_date: date) -> list[DayEvent]:
     """Return economic releases scheduled for 'event_date' (display TZ).
 
-    Derived indicators (for example Estimated Annual GDP Growth) mirror an
-    input release on the calendar but are not themselves published prints, so
-    they stay off the day-event strip.
+    Only US / FR / JP / EU indicators are included (same allowlist as the
+    Economic Events calendar and LLM daily-recap economic context). Derived
+    indicators (for example Estimated Annual GDP Growth) mirror an input
+    release on the calendar but are not themselves published prints, so they
+    stay off the day-event strip.
     """
     day_events: list[DayEvent] = []
     for publication_schedule in _list_publication_schedules_near_event_date(

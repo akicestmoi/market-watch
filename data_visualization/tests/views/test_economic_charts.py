@@ -133,7 +133,7 @@ def _empty_selected_values(
     selected_values: dict[str, str] = {
         "region": region,
         "period_window": period_window,
-        "countries": "US,FR,JP,DE,ES,IT",
+        "countries": "US,FR,JP,DE,ES,IT,EU",
     }
     for region_code in ("us", "cross", "fr", "jp"):
         for suffix in _SELECTION_SUFFIXES:

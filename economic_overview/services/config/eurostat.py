@@ -179,7 +179,7 @@ EUROSTAT_API_DEFAULT_PARAMS: _EurostatApiDefaultParams = _EurostatApiDefaultPara
 EUROSTAT_GEO_FOR_EU_LOCATION: str = "EA21"
 
 EUROSTAT_SERIES_TEMPLATES: list[EurostatSeriesTemplate] = [
-    # HICP ECOICOP v2 monthly index 2025=100 (EU seed → geo EA; DE/ES/IT use location).
+    # HICP ECOICOP v2 monthly index 2025=100 (EU seed → geo EA21; DE/ES/IT use location).
     EurostatSeriesTemplate(
         series_id="prc_hicp_minr",
         dataset="prc_hicp_minr",
@@ -188,6 +188,17 @@ EUROSTAT_SERIES_TEMPLATES: list[EurostatSeriesTemplate] = [
             sinceTimePeriod="2015-01",
             unit="I25",
             coicop18="TOTAL",
+        ),
+    ),
+    # HICP excl. energy and food (TOT_X_NRG_FOOD) — core inflation index.
+    EurostatSeriesTemplate(
+        series_id="prc_hicp_minr_x_nrg_food",
+        dataset="prc_hicp_minr",
+        params=EurostatQueryParams(
+            freq="M",
+            sinceTimePeriod="2010-01",
+            unit="I25",
+            coicop18="TOT_X_NRG_FOOD",
         ),
     ),
     # Real GDP, chain-linked volumes 2020, million euro, SCA.
@@ -938,7 +949,7 @@ EUROSTAT_SERIES_TEMPLATES: list[EurostatSeriesTemplate] = [
         dataset="sts_inppd_m",
         params=EurostatQueryParams(
             freq="M",
-            sinceTimePeriod="2015-01",
+            sinceTimePeriod="2010-01",
             unit="I21",
             indic_bt="PRC_PRR_DOM",
             nace_r2="B-E36",
