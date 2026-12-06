@@ -1,5 +1,6 @@
 """API views for publication schedule and monthly calendar-less updates."""
 
+from datetime import date
 from typing import TypedDict
 
 from django.db.models import QuerySet
@@ -24,17 +25,21 @@ from economic_overview.models.economic_indicators import (
     EconomicIndicatorInformationModel,
 )
 from economic_overview.open_api.request_serializers import (
+    SyncNotSyncedIndicatorsSerializer,
     UpdatePublicationScheduleSerializer,
 )
 from economic_overview.open_api.response_serializers import (
     ListScheduleNotSyncedIndicatorsResponseSerializer,
     MonthlyPublicationUpdateResponseSerializer,
+    SyncNotSyncedIndicatorsResponseSerializer,
     UpdatePublicationScheduleResponseSerializer,
 )
 from economic_overview.services.economic_data.indicators import (
     ScheduleNotSyncedIndicator,
+    SyncNotSyncedIndicatorsResult,
     get_economic_indicators_by_names,
     list_schedule_not_synced_indicators,
+    sync_not_synced_indicators,
 )
 from economic_overview.services.economic_data.monthly_update import (
     MonthlyUpdateReport,
@@ -78,6 +83,49 @@ class ListScheduleNotSyncedIndicatorsView(BaseAPIView):
                 serializer=ListScheduleNotSyncedIndicatorsResponseSerializer(
                     instance=response_body
                 )
+            ),
+            status=status.HTTP_200_OK,
+        )
+
+
+class _SyncNotSyncedIndicatorsValidatedData(TypedDict, total=False):
+    """Validated data for 'SyncNotSyncedIndicatorsSerializer'."""
+
+    start_date: date
+    end_date: date
+
+
+class SyncNotSyncedIndicatorsView(BaseAPIView):
+    """Roll release calendars that are still marked not synced."""
+
+    @open_api(
+        tags=[ApiTags.PUBLICATION_SCHEDULE],
+        summary="Sync not-synced indicators",
+        description=(
+            "List indicators whose release calendar is still not synced, then "
+            "roll only those. Omit both dates to sync every one. Pass one or "
+            "both dates to keep indicators whose current or next publication "
+            "date falls in that window."
+        ),
+        request_serializer=SyncNotSyncedIndicatorsSerializer,
+        response=OkOpenApiResponse(
+            response_serializer=SyncNotSyncedIndicatorsResponseSerializer
+        ),
+        error_responses=[
+            BadRequestOpenApiResponse(
+                message="end_date must be greater than or equal to start_date."
+            )
+        ],
+    )
+    def post(self, validated_data: _SyncNotSyncedIndicatorsValidatedData) -> Response:
+        """Roll calendars that are still marked not synced."""
+        result: SyncNotSyncedIndicatorsResult = sync_not_synced_indicators(
+            start_date=validated_data.get("start_date"),
+            end_date=validated_data.get("end_date"),
+        )
+        return Response(
+            data=get_serializer_payload(
+                serializer=SyncNotSyncedIndicatorsResponseSerializer(instance=result)
             ),
             status=status.HTTP_200_OK,
         )

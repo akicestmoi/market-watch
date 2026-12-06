@@ -7,6 +7,7 @@ from typing import NamedTuple, Protocol, TypedDict
 from django.db.models import QuerySet
 from django.utils import timezone
 
+from core.models import LocationChoices
 from core.services.cache import (
     VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME,
     VersionedRedisCacheName,
@@ -15,7 +16,6 @@ from core.services.cache import (
 from core.services.concurrency import map_concurrently
 from core.services.orm import upsert_with_logs
 from economic_overview.models.common import (
-    EconomicDataLocationChoices,
     EconomicDataSourceChoices,
 )
 from economic_overview.models.economic_indicators import (
@@ -76,7 +76,7 @@ class _EconomicDataScraper(Protocol):
         ticker: str,
         target_period: str | None,
         frequency: EconomicPublicationFrequencyChoices,
-        location: EconomicDataLocationChoices,
+        location: LocationChoices,
     ) -> list[ScrapingResult]:
         """Return scraped observations for 'ticker'."""
         ...
@@ -249,7 +249,7 @@ def _get_economic_data(
         ticker,
         period,
         EconomicPublicationFrequencyChoices(value=indicator.frequency),
-        EconomicDataLocationChoices(value=indicator.location),
+        LocationChoices(value=indicator.location),
     )
 
 

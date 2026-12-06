@@ -10,6 +10,7 @@ from bond_market_overview.services.bond_auctions import (
     BondAuctionRecord,
     BondAuctionResult,
 )
+from core.models import LocationChoices
 from data_visualization.services.bond_markets.bond_auction import (
     BondAuctionPageData,
     _BondAuctionDayResult,
@@ -19,7 +20,6 @@ from data_visualization.services.bond_markets.bond_auction import (
     _BondAuctionResultValues,
     get_bond_auction_page_data,
 )
-from market_overview.models.common import LocationChoices
 
 
 class TestGetBondAuctionPageData(TestCase):
@@ -112,7 +112,8 @@ class TestGetBondAuctionPageData(TestCase):
         ]
 
         result: BondAuctionPageData = get_bond_auction_page_data(
-            location=LocationChoices.US, reference_date=date(year=2026, month=1, day=15)
+            location=LocationChoices.US,
+            reference_date=date(year=2026, month=1, day=15),
         )
 
         assert result == BondAuctionPageData(

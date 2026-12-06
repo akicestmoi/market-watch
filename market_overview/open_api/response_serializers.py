@@ -104,6 +104,19 @@ class GetAssetWithoutPriceResponseSerializer(APISerializer):
     comment: CharField = serializers.CharField()
 
 
+class IngestMissingPricesResponseSerializer(APISerializer):
+    """Assets that were missing a price, plus the ingestion outcome for each."""
+
+    message: CharField = serializers.CharField()
+    status: CharField = serializers.CharField()
+    assets: GetAssetWithoutPriceResponseSerializer = (
+        GetAssetWithoutPriceResponseSerializer(many=True)
+    )
+    results: ListField = serializers.ListField(
+        child=BatchPriceIngestionResponseSerializerItem()
+    )
+
+
 class MarketPriceResponseSerializer(APIModelSerializer):
     """Market Price Serializer with Asset information."""
 

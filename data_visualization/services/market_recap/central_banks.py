@@ -5,6 +5,7 @@ from datetime import date
 from central_banks_overview.services.central_banks_data import (
     get_decision_day_key_rates,
 )
+from core.models import LocationChoices
 from data_visualization.services.economic_recap.table_content.display_values import (
     format_indicator_value,
 )
@@ -14,7 +15,6 @@ from data_visualization.services.market_recap.common import (
     format_day_event_change,
 )
 from economic_overview.models.common import IndicatorBaseUnitChoices
-from market_overview.models.common import LocationChoices
 
 
 def get_day_central_bank_events(event_date: date) -> list[DayEvent]:

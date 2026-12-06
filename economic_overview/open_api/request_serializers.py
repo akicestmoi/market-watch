@@ -99,6 +99,28 @@ class UpdatePublicationScheduleSerializer(APISerializer):
     )
 
 
+class SyncNotSyncedIndicatorsSerializer(APISerializer):
+    """Sync release calendars that are still marked not synced."""
+
+    start_date: DateField = serializers.DateField(required=False)
+    end_date: DateField = serializers.DateField(required=False)
+
+    # Usage of dict: keys are incoming serializer field names; values are coerced field values.
+    def validate(self, attrs: dict[str, object]) -> dict[str, object]:
+        """Validate end_date is greater than or equal to start_date."""
+        start_date_raw: object | None = attrs.get("start_date")
+        end_date_raw: object | None = attrs.get("end_date")
+        if (
+            isinstance(start_date_raw, date)
+            and isinstance(end_date_raw, date)
+            and end_date_raw < start_date_raw
+        ):
+            raise serializers.ValidationError(
+                detail="end_date must be greater than or equal to start_date.",
+            )
+        return attrs
+
+
 class SpecificEconomicDataIngestionSerializerItem(APISerializer):
     """Specific Economic Data Ingestion Serializer Item."""
 

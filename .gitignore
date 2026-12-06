@@ -24,10 +24,13 @@ ENV/
 env.bak/
 venv.bak/
 
-# Celery
+# Celery Beat local schedule / pid (SQLite + WAL/SHM under .celery/)
+.celery/
 celerybeat-schedule
-celerybeat.pid
 celerybeat-schedule.db
+celerybeat-schedule-shm
+celerybeat-schedule-wal
+celerybeat.pid
 
 # Docker
 .dockerignore

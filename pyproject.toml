@@ -86,7 +86,7 @@ known-first-party = [
     "market_overview",
     "bond_market_overview",
     "data_visualization",
-    "market_analysis",
+    "llm_analysis",
     "central_banks_overview",
     "management",
 ]
@@ -104,7 +104,7 @@ include = [
     "market_overview",
     "bond_market_overview",
     "data_visualization",
-    "market_analysis",
+    "llm_analysis",
     "central_banks_overview",
     "management",
 ]
@@ -134,7 +134,7 @@ executionEnvironments = [
     { root = "market_overview/tests", reportPrivateUsage = false, extraPaths = ["."] },
     { root = "bond_market_overview/tests", reportPrivateUsage = false, extraPaths = ["."] },
     { root = "data_visualization/tests", reportPrivateUsage = false, extraPaths = ["."] },
-    { root = "market_analysis/tests", reportPrivateUsage = false, extraPaths = ["."] },
+    { root = "llm_analysis/tests", reportPrivateUsage = false, extraPaths = ["."] },
     { root = "central_banks_overview/tests", reportPrivateUsage = false, extraPaths = ["."] },
     { root = "management/tests", reportPrivateUsage = false, extraPaths = ["."] },
 ]

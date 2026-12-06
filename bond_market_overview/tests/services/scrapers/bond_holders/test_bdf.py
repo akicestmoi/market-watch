@@ -20,8 +20,8 @@ from bond_market_overview.services.scrapers.bond_holders.bdf import (
 from bond_market_overview.services.scrapers.bond_holders.common import (
     ScrapedBondHolder,
 )
+from core.models import LocationChoices
 from core.testing import MockResponse, read_file_content
-from market_overview.models.common import LocationChoices
 
 _FIXTURE_DIRECTORY: str = "bond_market_overview/tests/mock_web_data/bond_holders"
 

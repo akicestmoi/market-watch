@@ -6,6 +6,7 @@ from typing import NamedTuple
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
 
+from core.models import LocationChoices
 from data_visualization.services.config import (
     ECONOMIC_CHARTS_CROSS_REGION_LABEL,
     ECONOMIC_CHARTS_CROSS_REGION_LOCATIONS,
@@ -37,7 +38,6 @@ from data_visualization.services.economic_charts.trade_rankings import (
     TradeRankingChartsPanel,
     get_trade_ranking_panels,
 )
-from economic_overview.models.common import EconomicDataLocationChoices
 from economic_overview.models.economic_indicators import EconomicDataCategoryChoices
 
 
@@ -46,21 +46,21 @@ def _get_economic_charts_default_values() -> dict[str, str]:
     """Return default GET param values for the economic charts page."""
     # Usage of dict: keys are '{region}_{category}_{subcategory}_indicator' suffixes; values are encoded selections.
     us_defaults: dict[str, str] = get_default_indicator_selections(
-        location=EconomicDataLocationChoices.US,
+        location=LocationChoices.US,
     )
     # Usage of dict: keys are runtime-derived strings; values match the annotated value type.
     cross_defaults: dict[str, str] = get_default_cross_region_indicator_selections()
     # Usage of dict: keys are '{region}_{category}_{subcategory}_indicator' suffixes; values are encoded selections.
     fr_defaults: dict[str, str] = get_default_indicator_selections(
-        location=EconomicDataLocationChoices.FR,
+        location=LocationChoices.FR,
     )
     # Usage of dict: keys are '{region}_{category}_{subcategory}_indicator' suffixes; values are encoded selections.
     jp_defaults: dict[str, str] = get_default_indicator_selections(
-        location=EconomicDataLocationChoices.JP,
+        location=LocationChoices.JP,
     )
     # Usage of dict: GET param names mapped to default string values.
     return {
-        "region": EconomicDataLocationChoices.US.value,
+        "region": LocationChoices.US.value,
         "period_window": ChartPeriodWindow.TEN_YEARS.value,
         **{f"us_{key}": value for key, value in us_defaults.items()},
         **{f"cross_{key}": value for key, value in cross_defaults.items()},
@@ -73,7 +73,7 @@ class _EconomicChartsRegionSelection(NamedTuple):
     """Charts region for a single-country location, or Cross-Region."""
 
     selected_region: str
-    location: EconomicDataLocationChoices | None
+    location: LocationChoices | None
     cross_region: bool
     region_key: str
 
@@ -90,9 +90,9 @@ def _get_economic_charts_region_selection(
             region_key="cross",
         )
 
-    location: EconomicDataLocationChoices | None = None
-    if requested_region in EconomicDataLocationChoices.values:
-        location = EconomicDataLocationChoices(value=requested_region)
+    location: LocationChoices | None = None
+    if requested_region in LocationChoices.values:
+        location = LocationChoices(value=requested_region)
     if location is None:
         raise ValueError(
             f"Invalid economic charts region {requested_region!r}; "
@@ -108,9 +108,9 @@ def _get_economic_charts_region_selection(
 
 def _parse_economic_charts_selected_countries(
     request: HttpRequest,
-) -> list[EconomicDataLocationChoices]:
+) -> list[LocationChoices]:
     """Parse cross-region country checklist from GET, or use all configured codes."""
-    available_cross_countries: list[EconomicDataLocationChoices] = list(
+    available_cross_countries: list[LocationChoices] = list(
         ECONOMIC_CHARTS_CROSS_REGION_LOCATIONS
     )
     available_cross_country_codes: set[str] = {
@@ -121,8 +121,8 @@ def _parse_economic_charts_selected_countries(
         requested_country_codes: list[str] = [
             code.strip() for code in raw_countries.split(",") if code.strip()
         ]
-        selected_countries: list[EconomicDataLocationChoices] = [
-            EconomicDataLocationChoices(value=code)
+        selected_countries: list[LocationChoices] = [
+            LocationChoices(value=code)
             for code in requested_country_codes
             if code in available_cross_country_codes
         ]
@@ -141,7 +141,7 @@ class _EconomicChartsPageState(NamedTuple):
     selected_values: dict[str, str]
     region_selection: _EconomicChartsRegionSelection
     period_window: ChartPeriodWindow
-    selected_countries: list[EconomicDataLocationChoices]
+    selected_countries: list[LocationChoices]
     # Usage of dict: template error_messages keys by field name.
     errors: dict[str, str]
 
@@ -178,7 +178,7 @@ def _parse_economic_charts_page_state(
     period_window: ChartPeriodWindow = ChartPeriodWindow(
         value=selected_values.get("period_window", default_values["period_window"]),
     )
-    selected_countries: list[EconomicDataLocationChoices] = (
+    selected_countries: list[LocationChoices] = (
         _parse_economic_charts_selected_countries(request=request)
     )
     selected_values["countries"] = ",".join(
@@ -259,7 +259,7 @@ def _build_economic_charts_template_context(
     panel_payload: _EconomicChartsPanelPayload,
 ) -> dict[str, object]:
     """Assemble template context for the economic charts page."""
-    available_cross_countries: list[EconomicDataLocationChoices] = list(
+    available_cross_countries: list[LocationChoices] = list(
         ECONOMIC_CHARTS_CROSS_REGION_LOCATIONS
     )
     # Usage of dict: Django template context for the economic charts page.
@@ -317,6 +317,6 @@ def economic_charts_view(request: HttpRequest) -> HttpResponse:
     )
     return render(
         request=request,
-        template_name="data_visualization/economic_charts.html",
+        template_name="economic_charts.html",
         context=context,
     )

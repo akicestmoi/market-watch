@@ -30,7 +30,7 @@ from bond_market_overview.services.scrapers.bond_auctions.downloads import (
 from bond_market_overview.services.scrapers.bond_auctions.schedules import (
     list_mof_calendar_auctions,
 )
-from market_overview.models.common import LocationChoices
+from core.models import LocationChoices
 
 type _WorkbookCellValue = float | str | None
 

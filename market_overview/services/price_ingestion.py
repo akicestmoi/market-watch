@@ -5,11 +5,10 @@ from collections import defaultdict
 from datetime import date, timedelta
 from typing import NamedTuple, Protocol, TypedDict
 
-from core.models import OperationOutcomeChoices
+from core.models import LocationChoices, OperationOutcomeChoices
 from core.services.calendar import get_market_watch_as_of_date
 from core.services.concurrency import get_scraper_max_workers, map_concurrently
 from core.services.orm import upsert_with_logs
-from market_overview.models.common import LocationChoices
 from market_overview.models.market_prices import (
     AssetModel,
     MarketPriceModel,
@@ -18,6 +17,10 @@ from market_overview.models.market_prices import (
     SpecialComment,
 )
 from market_overview.services.holidays import is_holiday_at_location
+from market_overview.services.market_data import (
+    AssetWithoutPrice,
+    get_assets_without_prices,
+)
 from market_overview.services.scrapers.bb_jgb import get_jgb_yield_from_bb
 from market_overview.services.scrapers.boj_mutan import get_mutan_rate_from_boj
 from market_overview.services.scrapers.bundesbank import get_bund_yield_from_bundesbank
@@ -371,3 +374,75 @@ def batch_ingest_specific_asset_market_prices(
         )
         for item in batch_ingestion_items
     ]
+
+
+class MissingPriceIngestionResult(TypedDict):
+    """Assets that were missing a price, and the ingestion outcome for each."""
+
+    message: str
+    status: str
+    assets: list[AssetWithoutPrice]
+    results: list[BatchPriceIngestionResult]
+
+
+def _list_missing_price_batch_items(
+    assets_without_prices: list[AssetWithoutPrice],
+) -> list[BatchPriceIngestionItem]:
+    """Group missing prices into one date span per asset."""
+    # Usage of dict: keys are asset short names; values are dates still missing a price.
+    dates_by_short_name: dict[str, list[date]] = defaultdict(list)
+    for asset_without_price in assets_without_prices:
+        dates_by_short_name[asset_without_price["short_name"]].append(
+            asset_without_price["date"]
+        )
+    return [
+        BatchPriceIngestionItem(
+            short_name=short_name,
+            start_date=min(missing_dates),
+            end_date=max(missing_dates),
+        )
+        for short_name, missing_dates in sorted(dates_by_short_name.items())
+    ]
+
+
+def ingest_assets_missing_prices(
+    start_date: date | None = None,
+    end_date: date | None = None,
+) -> MissingPriceIngestionResult:
+    """Scrape prices only for assets that are still missing one in the window.
+
+    Holiday rows are left alone. When no dates are passed, every missing price
+    is included.
+    """
+    assets_without_prices: list[AssetWithoutPrice] = get_assets_without_prices(
+        start_date=start_date,
+        end_date=end_date,
+        include_holidays=False,
+    )
+    if not assets_without_prices:
+        return MissingPriceIngestionResult(
+            message="No assets are missing a price.",
+            status=OperationOutcomeChoices.SUCCESS.value,
+            assets=[],
+            results=[],
+        )
+    results: list[BatchPriceIngestionResult] = (
+        batch_ingest_specific_asset_market_prices(
+            batch_ingestion_items=_list_missing_price_batch_items(
+                assets_without_prices=assets_without_prices
+            )
+        )
+    )
+    return MissingPriceIngestionResult(
+        message="Missing prices ingestion completed.",
+        status=(
+            OperationOutcomeChoices.PARTIAL.value
+            if any(
+                result["status"] != OperationOutcomeChoices.SUCCESS
+                for result in results
+            )
+            else OperationOutcomeChoices.SUCCESS.value
+        ),
+        assets=assets_without_prices,
+        results=results,
+    )

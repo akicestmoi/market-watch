@@ -31,7 +31,6 @@ JP_CAO_REAL_SA_COLUMN_BY_TICKER: dict[str, int] = {
     "gaku-jk-im": 13,  # Imports
 }
 
-
 # Filename prefix of the nominal SA GDP CSV on the quarterly-estimates menu
 # (annualized levels; Nominal GDP / vsGDP denominator).
 JP_CAO_NOMINAL_SA_CSV_FILENAME_PREFIX: str = "gaku-mk"
@@ -172,7 +171,6 @@ JP_CAO_HH_CONSUMPTION_RATIO_TICKER: str = "kakei_consumption_ratio"
 JP_CAO_HH_SAVING_RATIO_TICKER: str = "kakei_saving_ratio"
 JP_CAO_NOMINAL_HH_DI_TICKER: str = "kakei_nominal_di"
 
-
 # ---------------------------------------------------------------------------
 # Statistics of Japan (e-Stat Dashboard)
 # ---------------------------------------------------------------------------
@@ -258,7 +256,6 @@ STAT_OF_JP_SERIES_BY_TICKER: dict[str, StatOfJpSeriesConfig] = {
         params=StatOfJpSeriesParams(Cycle="1", IsSeasonalAdjustment="1"),
     ),
 }
-
 
 # e-Stat — government statistics release calendar (Japan)
 # ---------------------------------------------------------------------------
@@ -372,7 +369,6 @@ METI_OPERATING_RATIO_TICKER: str = "operating_ratio_mfg_sa"
 METI_OPERATING_RATIO_SHEET: str = "稼働率Ｓ"
 METI_OPERATING_RATIO_MANUFACTURING_LABEL: str = "製造工業"
 
-
 # ---------------------------------------------------------------------------
 # Ministry of Finance (Japan) — Balance of Payments
 # ---------------------------------------------------------------------------
@@ -429,7 +425,6 @@ BOJ_SCHEDULE_SERIES_TITLE_BY_TECHNICAL_NAME: dict[str, str] = {
 # Official BoJ statistics clock for series marked on the schedule (* / 8:50 a.m.).
 BOJ_RELEASE_TOKYO_HOUR: int = 8
 BOJ_RELEASE_TOKYO_MINUTE: int = 50
-
 
 # Japan BOJ Flow of Funds — household loans + GG instrument detail.
 BOJ_FOF_FLAT_FILE_ZIP_URL: str = "https://www.stat-search.boj.or.jp/info/fof2_en.zip"

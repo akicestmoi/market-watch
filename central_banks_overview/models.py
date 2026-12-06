@@ -8,10 +8,10 @@ from django.utils.translation import gettext_lazy as _
 from core.models import (
     BaseLogModel,
     BaseModel,
+    LocationChoices,
     get_choice_from_label,
     get_choice_labels,
 )
-from market_overview.models.common import LocationChoices
 
 
 class CentralBankChoices(models.TextChoices):

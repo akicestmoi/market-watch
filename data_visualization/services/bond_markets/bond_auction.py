@@ -15,6 +15,7 @@ from bond_market_overview.services.bond_auctions import (
     list_bond_auctions_on_date,
     list_latest_completed_bond_auctions_by_tenor,
 )
+from core.models import LocationChoices
 from data_visualization.services.cache import (
     BondMarketPageCacheType,
     get_cached_bond_market_page,
@@ -25,7 +26,6 @@ from data_visualization.services.config import (
     BOND_AUCTION_PAGE_TENOR_BUCKETS_BY_LOCATION,
     BOND_AUCTION_RESULT_SERIES_HISTORY_START,
 )
-from market_overview.models.common import LocationChoices
 
 
 class _BondAuctionResultValues(TypedDict):

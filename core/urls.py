@@ -6,7 +6,7 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 urlpatterns: list[URLPattern | URLResolver] = [
     path(route="admin/", view=admin.site.urls),
-    path(route="analysis/", view=include(arg="market_analysis.urls")),
+    path(route="analysis/", view=include(arg="llm_analysis.urls")),
     path(
         route="api/docs/",
         view=SpectacularSwaggerView.as_view(url_name="schema"),

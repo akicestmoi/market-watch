@@ -38,11 +38,11 @@ When you touch an app’s `models.py` (or a module under `models/`) for schema w
 
 When an app’s ORM surface is large enough to split, use a **`models/` package** instead of a single `models.py`:
 
-| Module | Contents |
-| ------ | -------- |
-| `models/common.py` | `TextChoices` / helpers used by **more than one** domain module |
+| Module               | Contents                                                                |
+| -------------------- | ----------------------------------------------------------------------- |
+| `models/common.py`   | `TextChoices` / helpers used by **more than one** domain module         |
 | `models/<domain>.py` | Domain ORM models plus `TextChoices` / helpers used only by that domain |
-| `models/__init__.py` | Empty (same as other packages) |
+| `models/__init__.py` | Empty (same as other packages)                                          |
 
 Put each choice next to the domain that owns it. Only shared cross-domain values go in `common.py`. Callers import from the domain module (`from <app>.models.<domain> import …`). Do not invent a parallel top-level `models.py` beside the package.
 
@@ -52,31 +52,31 @@ Register every domain model module from the app’s `AppConfig.ready()` so Djang
 
 ### Where work belongs (domain app vs `data_visualization`)
 
-| Type of work | Where it lives |
-| ------------ | -------------- |
-| Data ingestion, scraping, upserts, Celery Beat jobs, domain queries, locks | The **owning domain app** (`market_overview`, `economic_overview`, …) |
-| JSON API endpoint surface — `@open_api` views, `<app>/urls.py`, request/response serializers, management-console `ENDPOINTS` cards | The **same owning domain app** (never move OpenAPI routes into `data_visualization`) |
-| UI-oriented preparation — HTML page context, display TypedDicts, pie/chart/recap assembly, display Redis caches, templates / static JS/CSS | **`data_visualization`** |
+| Type of work                                                                                                                               | Where it lives                                                                       |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| Data ingestion, scraping, upserts, Celery Beat jobs, domain queries, locks                                                                 | The **owning domain app** (`market_overview`, `economic_overview`, …)                |
+| JSON API endpoint surface — `@open_api` views, `<app>/urls.py`, request/response serializers, management-console `ENDPOINTS` cards         | The **same owning domain app** (never move OpenAPI routes into `data_visualization`) |
+| UI-oriented preparation — HTML page context, display TypedDicts, pie/chart/recap assembly, display Redis caches, templates / static JS/CSS | **`data_visualization`**                                                             |
 
 Domain apps own facts and the HTTP contract; `data_visualization` owns how those facts are shaped for pages. Domain **GET** endpoints return stored / domain data from the DB (or thin list helpers over it) — **not** UI page payloads. HTML views call `data_visualization` services for display assembly. Do **not** put scrapers, ingest orchestration, or `@open_api` endpoints under `data_visualization`.
 
 Each Django app keeps a fixed layout. Do not invent parallel folders for the same concern.
 
-| Concern                             | Location                                                                                      |
-| ----------------------------------- | --------------------------------------------------------------------------------------------- |
-| Models / `TextChoices`              | `<app>/models.py`, or `<app>/models/` when split by domain (see below)                        |
-| Business logic                      | `<app>/services/` (one module per domain area)                                                |
-| Static service config               | `<app>/services/config.py`, or `<app>/services/config/` when split by source (see below)       |
-| Redis / display payload caches      | `<app>/services/cache.py` (only when the app has Redis-backed caches)                         |
-| HTTP / HTML / file scrapers         | `<app>/services/scrapers/` (one module per source; only when the app has scrapers)            |
-| HTTP API views                      | `<app>/views/` (or `<app>/views.py` when tiny) — subclass `core.views.BaseAPIView`            |
-| Request serializers                 | `<app>/open_api/request_serializers.py`                                                       |
-| Response serializers                | `<app>/open_api/response_serializers.py`                                                      |
-| Celery tasks (Beat / scheduled)     | `<app>/tasks.py`                                                                              |
-| Celery delayed jobs (operator HTTP) | `<app>/delayed.py` (e.g. management historical ingest)                                        |
-| App routes                          | `<app>/urls.py` — also register `include(...)` in `core/urls.py` when adding a new app prefix |
-| Tests                               | `<app>/tests/` mirroring services (incl. `tests/services/scrapers/`) / views / tasks          |
-| Static JSON / fixtures used by code | `<app>/data_sources/`                                                                         |
+| Concern                             | Location                                                                                                |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Models / `TextChoices`              | `<app>/models.py`, or `<app>/models/` when split by domain (see below)                                  |
+| Business logic                      | `<app>/services/` (one module per domain area)                                                          |
+| Static service config               | `<app>/services/config.py`, or `<app>/services/config/` when split by source (see below)                |
+| Redis / display payload caches      | `<app>/services/cache.py` (only when the app has Redis-backed caches)                                   |
+| HTTP / HTML / file scrapers         | `<app>/services/scrapers/` (one module per source; only when the app has scrapers)                      |
+| HTTP API views                      | `<app>/views/` (or `<app>/views.py` when tiny) — subclass `core.views.BaseAPIView`                      |
+| Request serializers                 | `<app>/open_api/request_serializers.py`                                                                 |
+| Response serializers                | `<app>/open_api/response_serializers.py`                                                                |
+| Celery tasks (Beat / scheduled)     | `<app>/tasks.py`                                                                                        |
+| Celery delayed jobs (operator HTTP) | `<app>/delayed.py` (e.g. management historical ingest)                                                  |
+| App routes                          | `<app>/urls.py` — also register `include(...)` in `core/urls.py` when adding a new app prefix           |
+| Tests                               | `<app>/tests/` mirroring the production package path (`services/x/y.py` → `tests/services/x/test_y.py`) |
+| Static JSON / fixtures used by code | `<app>/data_sources/`                                                                                   |
 
 ### Domain `urlpatterns` order (not `data_visualization`)
 
@@ -204,16 +204,16 @@ Add new env-backed values in `core/settings.py` first; callers import `settings`
 
 **Storage is UTC-aware; user-facing clocks use Europe/Paris** (`settings.TIME_ZONE`, `USE_TZ = True`).
 
-| Layer | Rule |
-| --- | --- |
-| **Storage** (`DateTimeField`, scraped embargoes, meeting instants) | UTC-aware datetimes |
-| **Comparisons / “now”** | Aware UTC (`django.utils.timezone.now()` or `datetime.now(timezone.utc)`) |
+| Layer                                                                 | Rule                                                                                                                                                               |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Storage** (`DateTimeField`, scraped embargoes, meeting instants)    | UTC-aware datetimes                                                                                                                                                |
+| **Comparisons / “now”**                                               | Aware UTC (`django.utils.timezone.now()` or `datetime.now(timezone.utc)`)                                                                                          |
 | **Source local times** (Fed/US in New York, ECB CET/CEST, BoJ JST, …) | Interpret in the source zone via `convert_local_wall_time_to_utc` / `parse_datetime(..., naive_timezone=…)` / `get_source_timezone(location_code)`, then store UTC |
-| **Parsing** | Prefer aware input; **naive strings default to UTC** unless `naive_timezone` (or a location map) is passed |
-| **User-facing clocks** (UI labels, upcoming-event times, date chips) | `core.services.calendar.convert_to_display_timezone` → Europe/Paris |
-| **Calendar “today”** (filters, week focus) | `core.services.calendar.get_local_today()` / `timezone.localdate()` (Paris date — not container `date.today()`) |
-| **Default data as-of** | `core.services.calendar.get_market_watch_as_of_date()` (Paris previous business day) |
-| **Celery Beat** | Local-time schedules in Europe/Paris (`CELERY_TIMEZONE = TIME_ZONE`) |
+| **Parsing**                                                           | Prefer aware input; **naive strings default to UTC** unless `naive_timezone` (or a location map) is passed                                                         |
+| **User-facing clocks** (UI labels, upcoming-event times, date chips)  | `core.services.calendar.convert_to_display_timezone` → Europe/Paris                                                                                                |
+| **Calendar “today”** (filters, week focus)                            | `core.services.calendar.get_local_today()` / `timezone.localdate()` (Paris date — not container `date.today()`)                                                    |
+| **Default data as-of**                                                | `core.services.calendar.get_market_watch_as_of_date()` (Paris previous business day)                                                                               |
+| **Celery Beat**                                                       | Local-time schedules in Europe/Paris (`CELERY_TIMEZONE = TIME_ZONE`)                                                                                               |
 
 Do **not** strip `tzinfo` before saving. Naive values with `USE_TZ` are reinterpreted as Paris local time and shift the instant.
 
@@ -259,7 +259,7 @@ def get(self, validated_data: SomeValidatedData) -> Response:
   - **Every** `BadRequestOpenApiResponse` / `NotFoundOpenApiResponse` / `ConflictOpenApiResponse` / `UnprocessableEntityOpenApiResponse` call **must** pass a non-empty `message` string (the constructor requires it — no empty `BadRequestOpenApiResponse()`). Derive the text from request-serializer required fields / `ValidationError` messages, raises in the view, and known service failures that surface as that status. When one status covers several failure modes, join them with `|` (space-pipe-space), e.g. `BadRequestOpenApiResponse("date is required | short_name is required")`.
 - **Views stay thin**: validate → call services → serialize response. Scraping, upserts, and domain rules belong in `services/`.
 - **Tasks** that run on a schedule or from other apps live in `tasks.py` and call services (same as views). Operator-triggered HTTP jobs that should not block the request live in `delayed.py` and also call services (same direction: delayed/tasks → services, never the reverse).
-- **New / changed routes**: update `<app>/urls.py` (and `core/urls.py` if the app mount is new). **Also add or update the matching card in the management console** (`data_visualization/static/data_visualization/js/management/endpoints.js` `ENDPOINTS`) — every JSON API endpoint must be callable from the management tab. Sync Postman only when the user explicitly asks (`check-endpoint` / `upsert-endpoint`; see `.cursor/rules/postman-sync.mdc`).
+- **New / changed routes**: update `<app>/urls.py` (and `core/urls.py` if the app mount is new). **Also add or update the matching card in the management console** (`data_visualization/static/js/management/endpoints.js` `ENDPOINTS`) — every JSON API endpoint must be callable from the management tab. Sync Postman only when the user explicitly asks (`check-endpoint` / `upsert-endpoint`; see `.cursor/rules/postman-sync.mdc`).
 
 **`data_visualization` exception:** it serves HTML/templates and UI payload builders (not the JSON OpenAPI surface). It does **not** use `@open_api`. Keep page views, static assets, and display-assembly services there; call domain apps for ingested data. Endpoint-related code (views with `@open_api`, serializers, domain `urls.py`, management `ENDPOINTS`) stays in the respective domain app.
 
@@ -268,7 +268,7 @@ Shared OpenAPI helpers, tags, and error response classes live in `core/open_api/
 ### Module file names
 
 - Do **not** suffix modules with `_views` or `_services`. The parent package already says the role (`views/prices.py`, `services/price_ingestion.py`).
-- Test modules mirror the production module: `tests/services/test_price_ingestion.py` for `services/price_ingestion.py`.
+- Test modules mirror the production package path one-for-one: `services/price_ingestion.py` → `tests/services/test_price_ingestion.py`; `services/x/y.py` → `tests/services/x/test_y.py` (see **Test file layout**).
 
 ## Naming
 
@@ -335,6 +335,7 @@ if gdp_unit is None:
 Truly optional lookups stay optional (`dict.get` → skip that series / that period). Required inputs for a chosen code path must fail loudly.
 
 **Pick the verb from what the function does:**
+
 - **`get` / `list`** — reading or returning something already known (DB row, config entry, simple TypedDict from fields).
 - **`format`** — turning values into a display string or label.
 - **`build`** — only for non-trivial assembly of a larger structured payload (multi-step chart/panel/context). Do **not** use `build` for thin wrappers that just fill a TypedDict or return a string.
@@ -872,7 +873,7 @@ class EurostatSeriesTemplate:
     key: str
     dataset: str
     params: EurostatQueryParams
-    locations: list[EconomicDataLocationChoices] | None = None
+    locations: list[LocationChoices] | None = None
     geo: str | None = None
 
 # ❌ BAD — dataclass for a plain trusted mapping (use TypedDict)
@@ -882,7 +883,7 @@ class EurostatTickerParams:
     params: EurostatQueryParams
 
 # ❌ BAD — tuple used without a reason (prefer list / NamedTuple / enum helpers)
-locations = tuple(EconomicDataLocationChoices.charts_eu_countries())
+locations = tuple(LocationChoices.ordered())
 ```
 
 **Do not** return or annotate `tuple[…]` / `Tuple[…]` for a pair or n-tuple of named fields — even when the element types are already enums / TypedDicts. Give it a `NamedTuple` (or a TypedDict if it is JSON-shaped).
@@ -956,8 +957,8 @@ When pyright fails on a third-party API, resolve in this order:
 
 Authorized `# pyright: ignore[…]` uses (nothing else):
 
-| Case | Rule | Where |
-| --- | --- | --- |
+| Case                                                     | Rule                                           | Where                   |
+| -------------------------------------------------------- | ---------------------------------------------- | ----------------------- |
 | Untyped third-party attribute / API after steps 1–2 fail | named rule (e.g. `reportAttributeAccessIssue`) | that external call only |
 
 **Never** hand-write stubs under `typings/` (or anywhere else) for an external library. **Never** invent stubs for our own code — type the implementation instead. **Never** use `# type: ignore` / `# pyright: ignore` to silence production typing gaps or a library that already has real types or published stubs. **Never** rename a `_private` helper to public only to clear `reportPrivateUsage` in tests. **Never** use `# pyright: ignore[reportPrivateUsage]` — tests are exempt via `executionEnvironments`; production cross-module use must promote the symbol instead.
@@ -1087,7 +1088,7 @@ Every test function/method docstring must use this pattern (exact labels, one id
 def test_get_recap_not_found(self):
     """
     GIVEN no DailyRecap for a future reporting date
-    WHEN GET /analysis/recap is called with that date
+    WHEN GET /analysis/daily-recap is called with that date
     THEN a 404 response is returned
     """
 ```

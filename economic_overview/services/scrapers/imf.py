@@ -9,9 +9,9 @@ import requests
 from cachetools.func import ttl_cache
 from pydantic import TypeAdapter, ValidationError
 
+from core.models import LocationChoices
 from core.services.cache import CACHE_MAXSIZE, CACHE_TTL_SECONDS
 from core.services.calendar import get_local_today
-from economic_overview.models.common import EconomicDataLocationChoices
 from economic_overview.models.economic_indicators import (
     EconomicPublicationFrequencyChoices,
 )
@@ -503,7 +503,7 @@ def _get_imf_sdmx_il_data(
             )
         ]
     ref_area: str | None = IMF_AREA_CODE_BY_LOCATION.get(location)
-    if ref_area is None or location == EconomicDataLocationChoices.EU.value:
+    if ref_area is None or location == LocationChoices.EU.value:
         return [
             ScrapingResult(
                 period=None,
@@ -547,7 +547,7 @@ def get_data_from_imf(
     frequency: EconomicPublicationFrequencyChoices = (
         EconomicPublicationFrequencyChoices.ANNUAL
     ),
-    location: str = EconomicDataLocationChoices.US,
+    location: str = LocationChoices.US,
 ) -> list[ScrapingResult]:
     """Get IMF values for one indicator and location (DataMapper or IL SDMX).
 

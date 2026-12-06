@@ -5,6 +5,7 @@ from datetime import date, datetime
 from dateutil.relativedelta import relativedelta
 from django.db.models import Max, Q
 
+from core.models import LocationChoices
 from core.services.calendar import convert_to_display_timezone
 from data_visualization.services.economic_events.common import (
     ECONOMIC_EVENTS_LOCATION_CODES,
@@ -13,7 +14,6 @@ from data_visualization.services.economic_events.common import (
     append_upcoming_event,
     get_lookback_start_in_utc,
 )
-from economic_overview.models.common import EconomicDataLocationChoices
 from economic_overview.models.economic_indicators import (
     EconomicDataModel,
     EconomicPublicationFrequencyChoices,
@@ -90,9 +90,7 @@ def _append_upcoming_events_for_publication_schedule(
     frequency: EconomicPublicationFrequencyChoices = (
         EconomicPublicationFrequencyChoices(value=schedule.indicator.frequency)
     )
-    location_label: str = str(
-        EconomicDataLocationChoices(value=schedule.indicator.location).label
-    )
+    location_label: str = str(LocationChoices(value=schedule.indicator.location).label)
     dated_slots: list[datetime] = []
     for publication_date in (
         schedule.previous_publication_date,

@@ -7,10 +7,10 @@ from django.db.models import QuerySet
 from django.test import TestCase
 from django.utils import timezone as django_timezone
 
+from core.models import LocationChoices
 from core.services.calendar import get_local_today
 from core.services.orm import convert_query_to_dictionary_list
 from economic_overview.models.common import (
-    EconomicDataLocationChoices,
     EconomicDataSourceChoices,
 )
 from economic_overview.models.economic_indicators import (
@@ -35,7 +35,7 @@ class TestPublicationServices(TestCase):
         self.indicator: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=1,
-                location=EconomicDataLocationChoices.FR,
+                location=LocationChoices.FR,
                 category=EconomicDataCategoryChoices.BUSINESS,
                 subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
                 series_label="Test Indicator",
@@ -181,7 +181,7 @@ class TestPublicationServices(TestCase):
         indicator_no_source: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=2,
-                location=EconomicDataLocationChoices.JP,
+                location=LocationChoices.JP,
                 category=EconomicDataCategoryChoices.GOVERNMENT,
                 subcategory=EconomicDataSubcategoryChoices.BUDGET,
                 series_label="Test Indicator",
@@ -251,7 +251,7 @@ class TestPublicationServices(TestCase):
         out_of_range_indicator: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=3,
-                location=EconomicDataLocationChoices.US,
+                location=LocationChoices.US,
                 category=EconomicDataCategoryChoices.MACROECONOMICS,
                 subcategory=EconomicDataSubcategoryChoices.GROWTH,
                 series_label="Out Of Range",
@@ -300,7 +300,7 @@ class TestPublicationServices(TestCase):
         before_start_indicator: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=4,
-                location=EconomicDataLocationChoices.US,
+                location=LocationChoices.US,
                 category=EconomicDataCategoryChoices.MACROECONOMICS,
                 subcategory=EconomicDataSubcategoryChoices.GROWTH,
                 series_label="Before Start",
@@ -320,7 +320,7 @@ class TestPublicationServices(TestCase):
         new_indicator: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=2,
-                location=EconomicDataLocationChoices.JP,
+                location=LocationChoices.JP,
                 category=EconomicDataCategoryChoices.GOVERNMENT,
                 subcategory=EconomicDataSubcategoryChoices.BUDGET,
                 series_label="Test Indicator",
@@ -374,7 +374,7 @@ class TestPublicationServices(TestCase):
         after_due_before_indicator: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=5,
-                location=EconomicDataLocationChoices.US,
+                location=LocationChoices.US,
                 category=EconomicDataCategoryChoices.MACROECONOMICS,
                 subcategory=EconomicDataSubcategoryChoices.GROWTH,
                 series_label="After Due Before",
@@ -394,7 +394,7 @@ class TestPublicationServices(TestCase):
         new_indicator: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=2,
-                location=EconomicDataLocationChoices.JP,
+                location=LocationChoices.JP,
                 category=EconomicDataCategoryChoices.GOVERNMENT,
                 subcategory=EconomicDataSubcategoryChoices.BUDGET,
                 series_label="Test Indicator",

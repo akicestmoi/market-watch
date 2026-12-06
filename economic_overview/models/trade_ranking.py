@@ -6,11 +6,8 @@ from django.db import models
 from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 
-from core.models import BaseModel
-from economic_overview.models.common import (
-    EconomicDataLocationChoices,
-    EconomicDataSourceChoices,
-)
+from core.models import BaseModel, LocationChoices
+from economic_overview.models.common import EconomicDataSourceChoices
 
 
 class TradeTypeChoices(models.TextChoices):
@@ -45,7 +42,7 @@ class TradeRankingModel(BaseModel):
     )
     location: models.CharField[str, str] = models.CharField(
         max_length=8,
-        choices=EconomicDataLocationChoices.choices,
+        choices=LocationChoices.main_coverage_choices(),
         help_text="Reporter economy for this customs ranking (US, FR, or JP).",
     )
     period: models.DateField[date, date] = models.DateField(

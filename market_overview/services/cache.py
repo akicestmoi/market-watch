@@ -5,6 +5,7 @@ from typing import TypeVar
 
 from pydantic import TypeAdapter
 
+from core.models import LocationChoices
 from core.services.cache import (
     UI_CACHE_TTL_SECONDS,
     VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME,
@@ -15,7 +16,6 @@ from core.services.cache import (
     get_redis_cache_version,
     set_cached_json,
 )
-from market_overview.models.common import LocationChoices
 
 _NAMESPACE: VersionedRedisCacheNamespace = VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME[
     VersionedRedisCacheName.EARNINGS_WATCHLIST_COMPANIES

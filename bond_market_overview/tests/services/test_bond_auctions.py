@@ -28,11 +28,11 @@ from bond_market_overview.services.scrapers.bond_auctions.common import (
     ScrapedBondAuction,
     estimate_maturity_date_from_announced_tenor_label,
 )
+from core.models import LocationChoices
 from core.services.cache import (
     VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME,
     VersionedRedisCacheName,
 )
-from market_overview.models.common import LocationChoices
 
 
 class TestBondAuctionLockKeys(TestCase):
@@ -134,6 +134,55 @@ class TestBondAuctionTenorHelpers(TestCase):
             )
             == BondAuctionTenorBucketChoices.TEN_YEAR
         )
+
+
+def _get_scheduled_japan_bill_scrape(*, security_identifier: str) -> ScrapedBondAuction:
+    """Return a scheduled Japan 3-month bill scrape for 11 Dec 2026."""
+    return ScrapedBondAuction(
+        location=LocationChoices.JP,
+        auction_date=date(year=2026, month=12, day=11),
+        maturity_date=date(year=2027, month=3, day=11),
+        security_identifier=security_identifier,
+        announced_tenor_label="3-month",
+        bond_type=BondAuctionBondTypeChoices.ZERO_COUPON,
+        status=BondAuctionStatusChoices.SCHEDULED,
+        announced_amount=None,
+        amount_bid=None,
+        amount_allotted=None,
+        stop_price=None,
+        average_price=None,
+        low_price=None,
+        stop_out_rate_pct=None,
+        realized_rate_pct=None,
+        low_rate_pct=None,
+        bid_to_cover=None,
+        yield_tail_bps=None,
+    )
+
+
+def _get_expected_issued_japan_bill() -> BondAuctionRecord:
+    """Return the stored auction after the tenor-only id folds into TBILL-1425."""
+    return BondAuctionRecord(
+        location=LocationChoices.JP,
+        auction_date="2026-12-11",
+        maturity_date="2027-03-11",
+        security_identifier="TBILL-1425",
+        announced_tenor_label="3-month",
+        tenor_bucket=BondAuctionTenorBucketChoices.THREE_MONTH,
+        bond_type=BondAuctionBondTypeChoices.ZERO_COUPON,
+        status=BondAuctionStatusChoices.SCHEDULED,
+        announced_amount=None,
+        amount_bid=None,
+        amount_allotted=None,
+        stop_price=None,
+        average_price=None,
+        low_price=None,
+        stop_out_rate_pct=None,
+        realized_rate_pct=None,
+        low_rate_pct=None,
+        bid_to_cover=None,
+        yield_tail_bps=None,
+    )
 
 
 class TestIngestBondAuctions(TestCase):
@@ -244,6 +293,68 @@ class TestIngestBondAuctions(TestCase):
             )
         ]
         assert mock_bump_bond_market_page_cache.call_count == 2
+
+    @patch(
+        target="bond_market_overview.services.bond_auctions.bump_versioned_redis_cache"
+    )
+    @patch(
+        target="bond_market_overview.services.bond_auctions.SOURCE_SCRAP_MAP",
+        new_callable=dict,
+    )
+    def test_ingest_bond_auctions_folds_japan_tenor_placeholder(
+        self,
+        mock_scrap_map: MagicMock,
+        mock_bump_bond_market_page_cache: MagicMock,
+    ) -> None:
+        """
+        GIVEN a stored Japan 3-month bill id and a later scrape of the issued bill
+        WHEN ingesting the issued id, then the tenor-only id again
+        THEN one auction remains, under the issued id
+        """
+        BondAuctionModel.objects.create(
+            location=LocationChoices.JP,
+            auction_date=date(year=2026, month=12, day=11),
+            maturity_date=date(year=2027, month=3, day=11),
+            security_identifier="TBILL-3-month",
+            announced_tenor_label="3-month",
+            tenor_bucket=BondAuctionTenorBucketChoices.THREE_MONTH,
+            bond_type=BondAuctionBondTypeChoices.ZERO_COUPON,
+            status=BondAuctionStatusChoices.SCHEDULED,
+        )
+        issued: ScrapedBondAuction = _get_scheduled_japan_bill_scrape(
+            security_identifier="TBILL-1425"
+        )
+        placeholder: ScrapedBondAuction = _get_scheduled_japan_bill_scrape(
+            security_identifier="TBILL-3-month"
+        )
+
+        def _scrap_japan(
+            *, start_date: date, end_date: date
+        ) -> list[ScrapedBondAuction]:
+            return [issued] if start_date.day == 1 else [placeholder]
+
+        mock_scrap_map[LocationChoices.JP] = _scrap_japan
+        expected_auction: BondAuctionRecord = _get_expected_issued_japan_bill()
+        ingest_bond_auctions(
+            location=LocationChoices.JP,
+            start_date=date(year=2026, month=12, day=1),
+            end_date=date(year=2026, month=12, day=11),
+        )
+        assert [
+            _get_bond_auction_record(auction=auction)
+            for auction in BondAuctionModel.objects.all()
+        ] == [expected_auction]
+
+        ingest_bond_auctions(
+            location=LocationChoices.JP,
+            start_date=date(year=2026, month=12, day=11),
+            end_date=date(year=2026, month=12, day=11),
+        )
+        assert [
+            _get_bond_auction_record(auction=auction)
+            for auction in BondAuctionModel.objects.all()
+        ] == [expected_auction]
+        mock_bump_bond_market_page_cache.assert_called()
 
     @patch(
         target="bond_market_overview.services.bond_auctions.bump_versioned_redis_cache"

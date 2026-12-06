@@ -7,8 +7,8 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.test import APITestCase
 
+from core.models import LocationChoices
 from core.services.calendar import get_local_today
-from market_overview.models.common import LocationChoices
 from market_overview.models.market_prices import (
     AssetClassChoices,
     AssetModel,

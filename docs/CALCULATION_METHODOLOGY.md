@@ -3,7 +3,7 @@
 Formulas used for sector analysis, economic-indicator display transforms,
 fixed-income price / yield helpers, market-recap materiality, yield-curve
 shape, and FX peer-basket metrics.
-Probability-matrix futures math lives separately in [`PROBABILITY_MATRIX_METHODOLOGY.md`](PROBABILITY_MATRIX_METHODOLOGY.md). Indicator catalog / units live in [`ECONOMIC_INDICATORS.md`](ECONOMIC_INDICATORS.md). Auction field mapping (which published rate / price lands where) lives in [`BOND_AUCTION_CONVENTIONS.md`](BOND_AUCTION_CONVENTIONS.md). How LLM recap context *uses* these fields: [`market_analysis/llm/instructions/recap_system.md`](../market_analysis/llm/instructions/recap_system.md) and [`market_analysis/llm/skills/market-analysis.md`](../market_analysis/llm/skills/market-analysis.md).
+Probability-matrix futures math lives separately in [`PROBABILITY_MATRIX_METHODOLOGY.md`](PROBABILITY_MATRIX_METHODOLOGY.md). Indicator catalog / units live in [`ECONOMIC_INDICATORS.md`](ECONOMIC_INDICATORS.md). Auction field mapping (which published rate / price lands where) lives in [`BOND_AUCTION_CONVENTIONS.md`](BOND_AUCTION_CONVENTIONS.md). How LLM recap context *uses* these fields: [`llm_analysis/llm/instructions/recap_system.md`](../llm_analysis/llm/instructions/recap_system.md) and [`llm_analysis/llm/skills/market-analysis.md`](../llm_analysis/llm/skills/market-analysis.md).
 
 Code references:
 
@@ -15,10 +15,10 @@ Code references:
 - Magnitude math (z-score / abs percentile / bands): `core/services/calculations/statistical_analysis.py`
 - FX peer-basket math: `core/services/calculations/fx_metrics.py`
 - FX session metrics + heatmap (UI): `data_visualization/services/market_recap/`
-- Recap materiality wiring: `market_analysis/services/llm_market_recap/market_technical.py`
+- Recap materiality wiring: `llm_analysis/services/market_analysis/context/statistics.py`
 - Indicator mode maps: `data_visualization/services/time_series.py`
 - Rel / Contr (charts): `data_visualization/services/economic_charts/indicator_breakdown.py`
-- Rel / Contr (recap UI): `data_visualization/static/data_visualization/js/economic_recap/`
+- Rel / Contr (recap UI): `data_visualization/static/js/economic_recap/`
 
 ## Contents
 
@@ -575,7 +575,7 @@ print).
 
 Used for market-recap / LLM context on asset DoD moves and sector
 `daily_return` series. Config windows and thresholds live in
-`market_analysis/services/config.py`. Core magnitude helpers live in
+`llm_analysis/services/config.py`. Core magnitude helpers live in
 `core/services/calculations/statistical_analysis.py`.
 
 ### 11.1 Change units (must match DoD conventions)

@@ -26,8 +26,8 @@ from bond_market_overview.services.scrapers.bond_auctions.mof import (
 from bond_market_overview.services.scrapers.bond_auctions.schedules import (
     _list_mof_calendar_auctions_from_html,
 )
+from core.models import LocationChoices
 from core.testing import MockResponse, read_file_content
-from market_overview.models.common import LocationChoices
 
 
 class TestMofBondAuctions(TestCase):

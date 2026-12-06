@@ -5,8 +5,7 @@ from datetime import date
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
-from core.models import BaseModel
-from market_overview.models.common import LocationChoices
+from core.models import BaseModel, LocationChoices
 
 
 class BondAuctionTenorBucketChoices(models.TextChoices):
@@ -47,7 +46,7 @@ class BondAuctionModel(BaseModel):
 
     location: models.CharField[str, str] = models.CharField(
         max_length=2,
-        choices=LocationChoices.choices,
+        choices=LocationChoices.main_coverage_choices(),
         help_text="Country of the auction (United States, France, or Japan).",
     )
     auction_date: models.DateField[date, date] = models.DateField(

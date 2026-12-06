@@ -8,6 +8,7 @@ from django.test import TestCase
 from freezegun import freeze_time
 
 from core.testing import MockResponse, parse_query_for_testing
+from market_overview.models.common import EquityIndexChoices
 from market_overview.models.holidays import HolidayModel
 from market_overview.models.market_prices import (
     AssetClassChoices,
@@ -21,6 +22,7 @@ from market_overview.services.earnings_watchlist.watchlist_update import (
     EarningsWatchlistRunResult,
 )
 from market_overview.services.scrapers.common import ScrapingResult
+from market_overview.services.sector_analysis import SectorAnalysisIngestionResult
 from market_overview.tasks import (
     _CeleryTaskResult,
     scheduled_earnings_watchlist_ingestion,
@@ -266,6 +268,8 @@ class TestScheduledSectorAnalysisIngestion(TestCase):
             status="skipped",
             message="No usable sector-analysis data for 2025-12-12",
             date="2025-12-12",
+            equity_indexes=[],
+            equity_indexes_without_data=["SPX", "CAC40", "NIKKEI225"],
         )
         mock_release.assert_called_once()
 
@@ -286,13 +290,13 @@ class TestScheduledSectorAnalysisIngestion(TestCase):
         """
         mock_lock.return_value = _mock_ingestion_lock()
         mock_ingest.return_value = [
-            {
-                "date": "2025-12-12",
-                "equity_index": "SPX",
-                "subsectors_upserted": 1,
-                "names_missing_weight": ["AES"],
-                "names_missing_return": ["TECH"],
-            }
+            SectorAnalysisIngestionResult(
+                date="2025-12-12",
+                equity_index=EquityIndexChoices.SPX,
+                subsectors_upserted=1,
+                names_missing_weight=["AES"],
+                names_missing_return=["TECH"],
+            )
         ]
 
         result: _CeleryTaskResult = scheduled_sector_analysis_ingestion(as_of_lag=1)
@@ -302,6 +306,8 @@ class TestScheduledSectorAnalysisIngestion(TestCase):
             message="Sector analysis ingested successfully for 2025-12-12",
             date="2025-12-12",
             asset_not_updated=["AES", "TECH"],
+            equity_indexes=["SPX"],
+            equity_indexes_without_data=["CAC40", "NIKKEI225"],
         )
         mock_release.assert_called_once()
 

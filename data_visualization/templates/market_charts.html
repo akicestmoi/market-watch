@@ -1,0 +1,180 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Market Charts — {{ reference_date|default:default_reference_date }}</title>
+
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <!-- CSS -->
+    <link href="{% static 'css/navbar.css' %}?v=20261205v" rel="stylesheet">
+    <link href="{% static 'css/market_charts.css' %}?v=20261205u" rel="stylesheet">
+    <link href="{% static 'css/error_modal.css' %}?v=20261203e" rel="stylesheet">
+</head>
+
+<body>
+    {% include "_navbar.html" %}
+    <div class="header">
+        <div class="header-form">
+            <div class="region-section">
+                <label for="region-buttons" class="region-label">Region:</label>
+                <div class="region-buttons" id="region-buttons">
+                    <button class="region-btn" data-region="US">US</button>
+                    <button class="region-btn" data-region="FR">FR</button>
+                    <button class="region-btn" data-region="JP">JP</button>
+                </div>
+            </div>
+            <form method="get" class="header-date-form">
+                <label for="reference_date">Target Date:</label>
+                <input type="date" id="reference_date" name="reference_date"
+                    value="{{ reference_date|default:default_reference_date }}">
+                <button type="button" class="btn-primary" id="lastBtn">Last</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Chart Grid -->
+    <div class="chart-grid">
+        <!-- EQUITY INDEX -->
+        <div class="chart-card">
+            <div class="chart-header">
+                <h2 id="equityIndexHeader">Equity Index</h2>
+                <div class="dropdown-row">
+                    <select id="equityIndexSelect" class="chart-select"></select>
+                    <select id="equityIndexCompareSelect" class="chart-select comparison-select">
+                        <option value="">-- Compare Prices --</option>
+                    </select>
+                    <button id="equityIndexRemoveBtn" class="remove-btn hidden">×</button>
+                </div>
+            </div>
+            <div class="chart-wrapper"><canvas id="equityIndexChart"></canvas></div>
+            <div class="duration-buttons" data-chart-type="equity_index">
+                <button class="duration-btn active" data-duration="1W">1W</button>
+                <button class="duration-btn" data-duration="1M">1M</button>
+                <button class="duration-btn" data-duration="YTD">YTD</button>
+                <button class="duration-btn" data-duration="1Y">1Y</button>
+            </div>
+        </div>
+
+        <!-- FX -->
+        <div class="chart-card">
+            <div class="chart-header">
+                <h2 id="fxHeader">FX</h2>
+                <div class="dropdown-row">
+                    <select id="fxSelect" class="chart-select"></select>
+                    <select id="fxCompareSelect" class="chart-select comparison-select">
+                        <option value="">-- Compare Prices --</option>
+                    </select>
+                    <button id="fxRemoveBtn" class="remove-btn hidden">×</button>
+                </div>
+            </div>
+            <div class="chart-wrapper"><canvas id="fxChart"></canvas></div>
+            <div class="duration-buttons" data-chart-type="fx">
+                <button class="duration-btn active" data-duration="1W">1W</button>
+                <button class="duration-btn" data-duration="1M">1M</button>
+                <button class="duration-btn" data-duration="YTD">YTD</button>
+                <button class="duration-btn" data-duration="1Y">1Y</button>
+            </div>
+        </div>
+
+        <!-- YIELD CURVE -->
+        <div class="chart-card">
+            <div class="chart-header">
+                <h2 id="yieldHeader">Yield Curve</h2>
+                <div class="yield-curve-controls">
+                    <select id="yieldCurveLocationSelect" class="chart-select"></select>
+                    <div class="date-selector-container">
+                        <label for="previousCurveDate" class="date-selector-label">Previous curve:</label>
+                        <input type="date" id="previousCurveDate" class="chart-select">
+                    </div>
+                </div>
+            </div>
+            <div class="chart-wrapper"><canvas id="yieldCurveChart"></canvas></div>
+        </div>
+
+        <!-- COMMODITIES -->
+        <div class="chart-card">
+            <div class="chart-header">
+                <h2 id="commodityHeader">Commodities</h2>
+                <div class="dropdown-row">
+                    <select id="commoditySelect" class="chart-select"></select>
+                    <select id="commodityCompareSelect" class="chart-select comparison-select">
+                        <option value="">-- Compare Prices --</option>
+                    </select>
+                    <button id="commodityRemoveBtn" class="remove-btn hidden">×</button>
+                </div>
+            </div>
+            <div class="chart-wrapper"><canvas id="commodityChart"></canvas></div>
+            <div class="duration-buttons" data-chart-type="commodity">
+                <button class="duration-btn active" data-duration="1W">1W</button>
+                <button class="duration-btn" data-duration="1M">1M</button>
+                <button class="duration-btn" data-duration="YTD">YTD</button>
+                <button class="duration-btn" data-duration="1Y">1Y</button>
+            </div>
+        </div>
+
+        <!-- CRYPTO -->
+        <div class="chart-card">
+            <div class="chart-header">
+                <h2 id="cryptoHeader">Crypto</h2>
+                <div class="dropdown-row">
+                    <select id="cryptoSelect" class="chart-select"></select>
+                    <select id="cryptoCompareSelect" class="chart-select comparison-select">
+                        <option value="">-- Compare Prices --</option>
+                    </select>
+                    <button id="cryptoRemoveBtn" class="remove-btn hidden">×</button>
+                </div>
+            </div>
+            <div class="chart-wrapper"><canvas id="cryptoChart"></canvas></div>
+            <div class="duration-buttons" data-chart-type="crypto">
+                <button class="duration-btn active" data-duration="1W">1W</button>
+                <button class="duration-btn" data-duration="1M">1M</button>
+                <button class="duration-btn" data-duration="YTD">YTD</button>
+                <button class="duration-btn" data-duration="1Y">1Y</button>
+            </div>
+        </div>
+
+        <!-- YIELD SPREAD -->
+        <div class="chart-card">
+            <div class="chart-header">
+                <h2 id="spreadHeader">Yield Spread</h2>
+                <div class="spread-controls">
+                    <select id="mainRateSelect" class="chart-select"></select>
+                    <select id="spreadRateSelect" class="chart-select"></select>
+                    <button id="spreadRemoveBtn" class="remove-btn hidden">×</button>
+                </div>
+            </div>
+            <div class="chart-wrapper"><canvas id="yieldSpreadChart"></canvas></div>
+            <div class="duration-buttons" data-chart-type="spread_rates">
+                <button class="duration-btn active" data-duration="1W">1W</button>
+                <button class="duration-btn" data-duration="1M">1M</button>
+                <button class="duration-btn" data-duration="YTD">YTD</button>
+                <button class="duration-btn" data-duration="1Y">1Y</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        window.dropdownValuesJSON = {{ dropdown_values | safe }};
+        window.marketDataJSON = {{ market_data | safe }};
+        window.selectedValuesJSON = {{ selected_values | safe }};
+        window.labelsJSON = {{ labels | safe }};
+        window.defaultReferenceDate = "{{ default_reference_date }}";
+    </script>
+    <script src="{% static 'js/errors.js' %}"></script>
+    {% if error_messages %}
+    <script>
+        window.errorMessages = {{ error_messages|safe }};
+    </script>
+    {% endif %}
+    <script src="{% static 'js/market_charts/context.js' %}?v=20261203f"></script>
+    <script src="{% static 'js/market_charts/dropdowns.js' %}?v=20261203f"></script>
+    <script src="{% static 'js/market_charts/charts.js' %}?v=20261203f"></script>
+    <script src="{% static 'js/market_charts/controls.js' %}?v=20261203f"></script>
+
+</body>
+
+</html>

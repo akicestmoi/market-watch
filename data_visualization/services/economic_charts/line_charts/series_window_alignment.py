@@ -5,6 +5,7 @@ from typing import NamedTuple
 
 from dateutil.relativedelta import relativedelta
 
+from core.models import LocationChoices
 from core.services.calculations.time_series import TimeSeriesPoint
 from data_visualization.services.config import (
     CHART_PERIOD_WINDOW_YEARS,
@@ -21,7 +22,6 @@ from economic_overview.models.common import (
     IndicatorBaseUnitChoices,
 )
 from economic_overview.models.economic_indicators import (
-    EconomicDataLocationChoices,
     EconomicDataModel,
     EconomicIndicatorInformationModel,
     EconomicPublicationFrequencyChoices,
@@ -80,9 +80,7 @@ def format_series_legend_label(
     )
     if not include_location:
         return labeled
-    location_label: str = str(
-        EconomicDataLocationChoices(value=indicator.location).label
-    )
+    location_label: str = str(LocationChoices(value=indicator.location).label)
     return f"{location_label} — {labeled}"
 
 

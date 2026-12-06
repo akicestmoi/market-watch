@@ -5,9 +5,8 @@ from unittest.mock import MagicMock, patch
 from django.test import TestCase
 from freezegun import freeze_time
 
-from core.models import OperationOutcomeChoices
+from core.models import LocationChoices, OperationOutcomeChoices
 from economic_overview.models.common import (
-    EconomicDataLocationChoices,
     EconomicDataSourceChoices,
 )
 from economic_overview.models.economic_indicators import (
@@ -32,7 +31,7 @@ class TestRunMonthlyPublicationUpdate(TestCase):
         self.indicator: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=9001,
-                location=EconomicDataLocationChoices.FR,
+                location=LocationChoices.FR,
                 category=EconomicDataCategoryChoices.BUSINESS,
                 subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
                 series_label="Update Indicator",

@@ -21,6 +21,7 @@ from market_overview.views.market_prices import (
     GetAssetsWithoutPricesView,
     GetMarketPriceView,
     IngestMarketPricesView,
+    IngestMissingPricesView,
     ListMarketPricesView,
     MarkAsHolidayView,
 )
@@ -59,6 +60,7 @@ urlpatterns: list[URLPattern] = [
     ),
     path(route="prices/get-price-update-logs", view=GetPriceUpdateLogsView.as_view()),
     path(route="prices/ingest", view=IngestMarketPricesView.as_view()),
+    path(route="prices/ingest-missing", view=IngestMissingPricesView.as_view()),
     path(route="prices/list-all", view=ListMarketPricesView.as_view()),
     path(route="prices/mark-as-holiday", view=MarkAsHolidayView.as_view()),
     path(route="sector-analysis", view=GetSectorAnalysisView.as_view()),

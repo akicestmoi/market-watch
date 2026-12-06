@@ -25,7 +25,6 @@ env.read_env(  # pyright: ignore[reportUnknownMemberType]
     env_file=os.path.join(BASE_DIR, ".env"),
 )
 
-
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
@@ -55,7 +54,7 @@ INSTALLED_APPS: list[str] = [
     "data_visualization.apps.DataVisualizationConfig",
     "economic_overview.apps.EconomicOverviewConfig",
     "central_banks_overview.apps.CentralBanksOverviewConfig",
-    "market_analysis.apps.MarketAnalysisConfig",
+    "llm_analysis.apps.LlmAnalysisConfig",
 ]
 MIDDLEWARE: list[str] = [
     "django.middleware.security.SecurityMiddleware",
@@ -85,7 +84,6 @@ TEMPLATES: list[dict[str, object]] = [
 ]
 WSGI_APPLICATION: str = "core.wsgi.application"
 
-
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/databases/
 # Usage of dict: Django DATABASES setting bags use nested engine keys.
@@ -108,7 +106,6 @@ DATABASES: dict[str, dict[str, object]] = {
     }
 }
 
-
 # Password validation
 # https://docs.djangoproject.com/en/6.1/ref/settings/#auth-password-validators
 
@@ -130,7 +127,6 @@ AUTH_PASSWORD_VALIDATORS: list[dict[str, str]] = [
     },
 ]
 
-
 # Internationalization
 # https://docs.djangoproject.com/en/6.1/topics/i18n/
 LANGUAGE_CODE: str = "en-us"
@@ -145,7 +141,6 @@ USE_TZ: bool = True
 OPENAI_API_KEY: str = env.str(var="OPENAI_API_KEY")
 LLM_MODEL_NAME: str = "openai:gpt-6-luna"
 
-
 # API Keys
 # FRED (St. Louis Fed) — required for US economic series ingestion.
 # https://fred.stlouisfed.org/docs/api/api_key.html
@@ -159,7 +154,6 @@ CENSUS_API_KEY: str = env.str(var="CENSUS_API_KEY")
 # e-Stat API application ID — MOF corporate survey and other Japan tables.
 # https://www.e-stat.go.jp/api/
 ESTAT_APP_ID: str = env.str(var="ESTAT_APP_ID")
-
 
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/6.1/ref/settings/#std-setting-STORAGES
@@ -176,7 +170,6 @@ STORAGES: dict[str, dict[str, str]] = {
     },
 }
 
-
 # Celery Configuration
 CELERY_BROKER_URL: str = env.str(var="CELERY_BROKER_URL")
 CELERY_RESULT_BACKEND: str = env.str(var="CELERY_RESULT_BACKEND")
@@ -184,6 +177,10 @@ CELERY_ACCEPT_CONTENT: list[str] = ["json"]
 CELERY_TASK_SERIALIZER: str = "json"
 CELERY_RESULT_SERIALIZER: str = "json"
 CELERY_TIMEZONE: str = TIME_ZONE
+# Local Beat schedule SQLite (+ WAL/SHM sidecars) under '.celery/', not the repo root.
+_CELERY_RUNTIME_DIR: Path = BASE_DIR / ".celery"
+_CELERY_RUNTIME_DIR.mkdir(exist_ok=True)
+CELERY_BEAT_SCHEDULE_FILENAME: str = str(_CELERY_RUNTIME_DIR / "celerybeat-schedule")
 
 # Max worker threads for parallel HTTP scrapes.
 SCRAPER_MAX_WORKERS: int = env.int(var="SCRAPER_MAX_WORKERS", default=10)
@@ -199,11 +196,9 @@ SCRAPER_MAX_WORKERS: int = env.int(var="SCRAPER_MAX_WORKERS", default=10)
 # Usage of dict: Celery Beat entries use nested task/schedule/kwargs keys.
 CELERY_BEAT_SCHEDULE: dict[str, dict[str, object]] = {}
 
-
 # Default primary key field type
 # https://docs.djangoproject.com/en/6.1/ref/settings/#default-auto-field
 DEFAULT_AUTO_FIELD: str = "django.db.models.BigAutoField"
-
 
 # REST Framework Configuration
 # Usage of dict: DRF settings keys are framework string names.
@@ -227,10 +222,66 @@ SPECTACULAR_SETTINGS: dict[str, object] = {
     "COMPONENT_SPLIT_REQUEST": True,
     "COMPONENT_NO_READ_ONLY_REQUIRED": True,
     "SORT_OPERATIONS": False,
+    "POSTPROCESSING_HOOKS": [
+        "drf_spectacular.hooks.postprocess_schema_enums",
+        "core.open_api.spectacular.postprocess_parameter_enum_names",
+    ],
+    # Stable OpenAPI enum component names for DRF ChoiceFields / model choices.
+    # Location has three choice sets (full / ordered / main coverage) — each needs
+    # its own entry so spectacular does not invent Location*Enum collision names.
     "ENUM_NAME_OVERRIDES": {
         "AssetClassChoices": ("market_overview.models.market_prices.AssetClassChoices"),
-        "AssetTypeChoices": "market_overview.models.market_prices.AssetTypeChoices",
-        "LocationChoices": "market_overview.models.common.LocationChoices",
+        "AssetTypeChoices": ("market_overview.models.market_prices.AssetTypeChoices"),
+        "BondHolderInstrumentTypeChoices": (
+            "bond_market_overview.models.bond_holders.BondHolderInstrumentTypeChoices"
+        ),
+        "CentralBankChoices": "central_banks_overview.models.CentralBankChoices",
+        "ChatMessageRoleChoices": ["user", "assistant"],
+        "EconomicDataCategoryChoices": (
+            "economic_overview.models.economic_indicators.EconomicDataCategoryChoices"
+        ),
+        "EconomicDataSourceChoices": (
+            "economic_overview.models.common.EconomicDataSourceChoices"
+        ),
+        "EconomicDataSubcategoryChoices": (
+            "economic_overview.models.economic_indicators"
+            ".EconomicDataSubcategoryChoices"
+        ),
+        "EconomicPublicationFrequencyChoices": (
+            "economic_overview.models.economic_indicators"
+            ".EconomicPublicationFrequencyChoices"
+        ),
+        "EconomicRecapHorizonChoices": (
+            "llm_analysis.models.EconomicRecapHorizonChoices"
+        ),
+        "EquityIndexChoices": "market_overview.models.common.EquityIndexChoices",
+        "IndicatorExpansionRelationChoices": (
+            "economic_overview.models.economic_indicators"
+            ".IndicatorExpansionRelationChoices"
+        ),
+        "IndicatorMeasureTypeChoices": (
+            "economic_overview.models.economic_indicators.IndicatorMeasureTypeChoices"
+        ),
+        "LocationChoices": "core.models.LocationChoices",
+        "LocationMainCoverageChoices": (
+            "core.models.LocationChoices.main_coverage_choices"
+        ),
+        "LocationOrderedChoices": "core.models.LocationChoices.ordered_choices",
+        "NewsSourceChoices": "llm_analysis.models.NewsSourceChoices",
+        "PriceSourceChoices": (
+            "market_overview.models.market_prices.PriceSourceChoices"
+        ),
+        "PublicationScheduleModeChoices": (
+            "economic_overview.models.economic_indicators"
+            ".PublicationScheduleModeChoices"
+        ),
+        "ScheduleSyncStatusChoices": (
+            "economic_overview.models.economic_indicators.ScheduleSyncStatusChoices"
+        ),
+        "StirFuturesSourceChoices": (
+            "central_banks_overview.models.StirFuturesSourceChoices"
+        ),
+        "TradeTypeChoices": ("economic_overview.models.trade_ranking.TradeTypeChoices"),
     },
     "TAGS": [
         {
@@ -266,8 +317,8 @@ SPECTACULAR_SETTINGS: dict[str, object] = {
             "description": "Holidays related endpoints",
         },
         {
-            "name": ApiTags.MARKET_ANALYSIS.value,
-            "description": "Market analysis AI agent related endpoints",
+            "name": ApiTags.LLM_ANALYSIS.value,
+            "description": "LLM analysis endpoints for market recaps and economic analysis",
         },
         {
             "name": ApiTags.MANAGEMENT.value,
@@ -275,7 +326,6 @@ SPECTACULAR_SETTINGS: dict[str, object] = {
         },
     ],
 }
-
 
 # Logging Configuration
 # Usage of dict: Django LOGGING setting bags use nested handler/logger keys.

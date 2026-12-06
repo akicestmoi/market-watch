@@ -22,7 +22,7 @@ from central_banks_overview.services.probability_inference.common import (
 from central_banks_overview.services.probability_inference.output_probability_matrix import (
     get_central_bank_probability_matrices,
 )
-from market_overview.models.common import LocationChoices
+from core.models import LocationChoices
 from market_overview.models.market_prices import (
     AssetClassChoices,
     AssetModel,

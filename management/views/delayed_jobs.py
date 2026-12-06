@@ -1,5 +1,6 @@
 """HTTP views for operator delayed-job status."""
 
+from typing import TypedDict
 from uuid import UUID
 
 from django.http import Http404
@@ -19,10 +20,18 @@ from core.views import BaseAPIView
 from management.models.celery_tasks import DelayedJob, DelayedJobStatusChoices
 from management.open_api.response_serializers import DelayedJobStatusResponseSerializer
 from management.services.celery_tasks.delayed_jobs import (
-    DelayedJobStatusPayload,
     get_delayed_job_by_request_id,
-    get_delayed_job_status_payload,
 )
+
+
+class _DelayedJobStatusPayload(TypedDict, total=False):
+    """JSON body for GET delayed-job status polling."""
+
+    request_id: str
+    status: str
+    task_name: str
+    result: dict[str, object] | None
+    error_message: str | None
 
 
 class DelayedJobStatusView(BaseAPIView):
@@ -56,8 +65,13 @@ class DelayedJobStatusView(BaseAPIView):
             )
         except NotFound as exc:
             raise Http404("No delayed job found for request_id") from exc
-        payload: DelayedJobStatusPayload = get_delayed_job_status_payload(
-            delayed_job=delayed_job
+
+        payload: _DelayedJobStatusPayload = _DelayedJobStatusPayload(
+            request_id=str(delayed_job.request_id),
+            status=delayed_job.status,
+            task_name=delayed_job.task_name,
+            result=delayed_job.result_payload,
+            error_message=delayed_job.error_message,
         )
         http_status: int = (
             status.HTTP_202_ACCEPTED

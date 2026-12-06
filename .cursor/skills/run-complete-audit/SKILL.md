@@ -53,7 +53,7 @@ Before judging or editing, **read in full**:
 3. Apply **all** relevant rules from coding-conventions. **Module layout is mandatory:** each public sits in a cluster with its types and call-ordered `_helpers` immediately above it; publics ordered by usage then complexity (callee before caller; simpler before more complex when independent); reject “all types at top” / helpers dumped after later publics.
 4. **Implement fixes** for every clear violation in scope. Prefer minimal edits that restore the convention; batch by app when many files share the same issue.
 5. **Fixes must not introduce new convention violations.** After every edit, re-check the changed lines against the full checklist (naming, `get_`/`list_` return shape, ≤60-line bodies, authorized `# pyright: ignore` only, docstrings, typing, dead code, …). A “fix” that trades one rule break for another is still a fail — rewrite until the result is clean. Do not treat Phase B tooling green as proof that conventions hold.
-6. JSON API routes must keep management `ENDPOINTS` in sync (`data_visualization/static/data_visualization/js/management/endpoints.js`). Do **not** sync Postman unless the user asked.
+6. JSON API routes must keep management `ENDPOINTS` in sync (`data_visualization/static/js/management/endpoints.js`). Do **not** sync Postman unless the user asked.
 7. After convention fixes, briefly list what you changed (paths + rule themes). If anything was deferred (rename wait, migration ask, test failure raise), say so explicitly and **do not** pretend the audit is complete.
 
 ## Phase B — `make audit`

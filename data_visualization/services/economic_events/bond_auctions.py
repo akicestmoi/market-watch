@@ -6,12 +6,12 @@ from bond_market_overview.models.bond_auctions import BondAuctionModel
 from bond_market_overview.services.bond_auctions import (
     list_bond_auction_models_for_date_window,
 )
+from core.models import LocationChoices
 from data_visualization.services.economic_events.common import (
     UpcomingEvent,
     UpcomingEventType,
     append_upcoming_event,
 )
-from market_overview.models.common import LocationChoices
 
 
 def _format_bond_auction_event_name(auction: BondAuctionModel) -> str:

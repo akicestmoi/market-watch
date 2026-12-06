@@ -7,7 +7,7 @@ from typing import NamedTuple, TypedDict
 import pandas as pd
 from dateutil.relativedelta import relativedelta
 
-from market_overview.models.common import LocationChoices
+from core.models import LocationChoices
 from market_overview.models.market_prices import AssetClassChoices
 from market_overview.services.market_data import (
     AssetNames,

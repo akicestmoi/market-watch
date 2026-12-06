@@ -80,6 +80,6 @@ def management_view(request: HttpRequest) -> HttpResponse:
     }
     return render(
         request=request,
-        template_name="data_visualization/management.html",
+        template_name="management.html",
         context=context,
     )

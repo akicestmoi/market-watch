@@ -12,6 +12,7 @@ from bond_market_overview.models.bond_holders import (
     BondHolderModel,
     BondHolderTypeChoices,
 )
+from core.models import LocationChoices
 from data_visualization.services.bond_markets.bond_holder_metrics import (
     BondHolderComparison,
     BondHolderComparisonPoint,
@@ -24,7 +25,6 @@ from data_visualization.services.bond_markets.bond_holder_metrics import (
     list_bond_holder_history,
     list_bond_holder_pies_by_quarter,
 )
-from market_overview.models.common import LocationChoices
 
 
 class _StoredLeaf(NamedTuple):

@@ -51,6 +51,7 @@ class ScheduledTaskTagChoices(models.TextChoices):
     )
     TRADE_RANKINGS = "trade_rankings", _(message="Trade rankings")
     MARKET_ANALYSIS = "market_analysis", _(message="Market analysis")
+    ECONOMIC_ANALYSIS = "economic_analysis", _(message="Economic analysis")
     MANAGEMENT = "management", _(message="Management")
 
     @classmethod
@@ -69,6 +70,7 @@ class ScheduledTaskTagChoices(models.TextChoices):
             cls.INDUSTRY_PROFITABILITY,
             cls.TRADE_RANKINGS,
             cls.MARKET_ANALYSIS,
+            cls.ECONOMIC_ANALYSIS,
             cls.MANAGEMENT,
         ]
 

@@ -3,6 +3,7 @@
 from enum import StrEnum
 from typing import NamedTuple, TypedDict
 
+from core.models import LocationChoices
 from data_visualization.services.config import (
     CHART_PERIOD_WINDOW_YEARS,
     INDUSTRY_PROFITABILITY_DEFAULT_BAR_TOP_N,
@@ -13,7 +14,6 @@ from data_visualization.services.config import (
 )
 from economic_overview.models.common import (
     INDICATOR_CURRENCY_SYMBOL_BY_CODE,
-    EconomicDataLocationChoices,
     EconomicDataSourceChoices,
     IndicatorBaseCurrencyChoices,
     IndicatorBaseUnitChoices,
@@ -104,7 +104,7 @@ class IndustryProfitabilityPanel(TypedDict):
 
 
 def _format_profitability_value_axis_label(
-    location: EconomicDataLocationChoices,
+    location: LocationChoices,
     rank_by: IndustryProfitabilityRankBy,
 ) -> str:
     """Axis label for the active rank-by metric."""
@@ -331,7 +331,7 @@ def _list_observations_from_industry_figures(
 
 
 def _get_industry_profitability(
-    location: EconomicDataLocationChoices,
+    location: LocationChoices,
 ) -> _IndustryProfitability:
     """Return survey and contribution observations for one location."""
     survey_classification: IndustryClassificationChoices = (
@@ -431,17 +431,17 @@ def _list_rank_by_options_for_ui() -> list[IndustryProfitabilityRankByOption]:
 
 
 def _get_comparability_warning_for_location(
-    location: EconomicDataLocationChoices,
+    location: LocationChoices,
 ) -> str:
     """Return Japan dual-map warning text, or empty for other locations."""
-    if location == EconomicDataLocationChoices.JP:
+    if location == LocationChoices.JP:
         return INDUSTRY_PROFITABILITY_JP_DUAL_CLASSIFICATION_WARNING
     return ""
 
 
 def _get_industry_profitability_panel_payload(
     *,
-    location: EconomicDataLocationChoices,
+    location: LocationChoices,
     industry_profitability: _IndustryProfitability,
     rank_by: IndustryProfitabilityRankBy,
     effective_as_of_year: int,
@@ -541,7 +541,7 @@ def _list_line_and_bar_chart_points_for_panel(
 
 
 def _get_industry_profitability_panel(
-    location: EconomicDataLocationChoices,
+    location: LocationChoices,
     *,
     period_window: ChartPeriodWindow = ChartPeriodWindow.TEN_YEARS,
     as_of_year: int | None = None,
@@ -607,7 +607,7 @@ def _get_industry_profitability_panel(
 
 
 def get_industry_profitability_panels(
-    location: EconomicDataLocationChoices | None,
+    location: LocationChoices | None,
     *,
     cross_region: bool,
     period_window: ChartPeriodWindow = ChartPeriodWindow.TEN_YEARS,

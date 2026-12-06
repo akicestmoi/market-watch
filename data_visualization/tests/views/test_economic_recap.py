@@ -7,6 +7,7 @@ from typing import TypedDict
 from django.test import Client, TestCase
 from freezegun import freeze_time
 
+from core.models import LocationChoices
 from core.testing import DjangoTemplateTestResponse
 from data_visualization.services.cache import bump_economic_display_cache
 from data_visualization.services.economic_recap.table_content.annual_gdp_growth import (
@@ -20,7 +21,6 @@ from data_visualization.services.economic_recap.table_structure import (
     EconomicRecapSubcategoryGroup,
 )
 from economic_overview.models.common import (
-    EconomicDataLocationChoices,
     EconomicDataSourceChoices,
 )
 from economic_overview.models.economic_indicators import (
@@ -129,7 +129,7 @@ _EXPECTED_ECONOMIC_DATA: list[EconomicRecapCategoryGroup] = [
                     EconomicRecapItem(
                         category=EconomicDataCategoryChoices.MACROECONOMICS,
                         subcategory=EconomicDataSubcategoryChoices.GROWTH,
-                        location=EconomicDataLocationChoices.US,
+                        location=LocationChoices.US,
                         name="US Indicator",
                         display_name="US Indicator",
                         frequency=EconomicPublicationFrequencyChoices.MONTHLY,
@@ -168,7 +168,7 @@ _EXPECTED_ECONOMIC_DATA: list[EconomicRecapCategoryGroup] = [
                     EconomicRecapItem(
                         category=EconomicDataCategoryChoices.MACROECONOMICS,
                         subcategory=EconomicDataSubcategoryChoices.GROWTH,
-                        location=EconomicDataLocationChoices.US,
+                        location=LocationChoices.US,
                         name="Second US Indicator",
                         display_name="Second US Indicator",
                         frequency=EconomicPublicationFrequencyChoices.MONTHLY,
@@ -213,7 +213,7 @@ class TestEconomicRecapView(TestCase):
         self.indicator_us: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=1,
-                location=EconomicDataLocationChoices.US,
+                location=LocationChoices.US,
                 category=EconomicDataCategoryChoices.MACROECONOMICS,
                 subcategory=EconomicDataSubcategoryChoices.GROWTH,
                 series_label="US Indicator",
@@ -226,7 +226,7 @@ class TestEconomicRecapView(TestCase):
         )
         EconomicIndicatorInformationModel.objects.create(
             id=2,
-            location=EconomicDataLocationChoices.US,
+            location=LocationChoices.US,
             category=EconomicDataCategoryChoices.MACROECONOMICS,
             subcategory=EconomicDataSubcategoryChoices.GROWTH,
             series_label="Second US Indicator",
@@ -239,7 +239,7 @@ class TestEconomicRecapView(TestCase):
         self.indicator_fr: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=3,
-                location=EconomicDataLocationChoices.FR,
+                location=LocationChoices.FR,
                 category=EconomicDataCategoryChoices.BUSINESS,
                 subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
                 series_label="FR Indicator",
@@ -253,7 +253,7 @@ class TestEconomicRecapView(TestCase):
         self.indicator_jp: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=4,
-                location=EconomicDataLocationChoices.JP,
+                location=LocationChoices.JP,
                 category=EconomicDataCategoryChoices.MACROECONOMICS,
                 subcategory=EconomicDataSubcategoryChoices.GROWTH,
                 series_label="JP Indicator",
@@ -381,7 +381,7 @@ class TestEconomicRecapView(TestCase):
                             EconomicRecapItem(
                                 category=EconomicDataCategoryChoices.BUSINESS,
                                 subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
-                                location=EconomicDataLocationChoices.FR,
+                                location=LocationChoices.FR,
                                 name="FR Indicator",
                                 display_name="FR Indicator",
                                 frequency=EconomicPublicationFrequencyChoices.QUARTERLY,

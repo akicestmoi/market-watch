@@ -8,7 +8,7 @@ import requests
 from django.db.models import QuerySet
 from pydantic import TypeAdapter, ValidationError
 
-from market_overview.models.common import LocationChoices
+from core.models import LocationChoices
 from market_overview.models.holidays import HolidayModel
 from market_overview.services.config import HOLIDAY_API_URL
 
@@ -102,11 +102,7 @@ def are_us_fr_jp_all_on_holiday(target_date: date) -> bool:
     """Return whether US, France, and Japan are all on holiday on 'target_date'."""
     return all(
         is_holiday_at_location(target_date=target_date, location=location)
-        for location in (
-            LocationChoices.US,
-            LocationChoices.FR,
-            LocationChoices.JP,
-        )
+        for location in LocationChoices.main_coverage()
     )
 
 

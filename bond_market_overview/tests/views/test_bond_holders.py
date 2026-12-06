@@ -18,8 +18,8 @@ from bond_market_overview.services.bond_holders import (
     BondHolderRecord,
 )
 from bond_market_overview.views.bond_holders import _IngestBondHoldersResponse
+from core.models import LocationChoices
 from core.services.locks import ResourceLocked
-from market_overview.models.common import LocationChoices
 
 
 class TestBondHolderViews(APITestCase):

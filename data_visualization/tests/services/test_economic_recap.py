@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 from django.test import SimpleTestCase, TestCase
 from freezegun import freeze_time
 
+from core.models import LocationChoices
 from data_visualization.services.cache import bump_economic_display_cache
 from data_visualization.services.economic_recap.final_data import (
     get_economic_recap_data,
@@ -41,7 +42,6 @@ from data_visualization.services.economic_recap.table_structure import (
     EconomicRecapSubcategoryGroup,
 )
 from economic_overview.models.common import (
-    EconomicDataLocationChoices,
     EconomicDataSourceChoices,
     IndicatorAmountMagnitudeChoices,
     IndicatorBaseCurrencyChoices,
@@ -71,7 +71,7 @@ class TestEconomicRecapServices(TestCase):
         self.indicator: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=1,
-                location=EconomicDataLocationChoices.FR,
+                location=LocationChoices.FR,
                 category=EconomicDataCategoryChoices.BUSINESS,
                 subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
                 series_label="Test Indicator",
@@ -123,7 +123,7 @@ class TestEconomicRecapServices(TestCase):
                                 "subcategory": (
                                     EconomicDataSubcategoryChoices.CONFIDENCE
                                 ),
-                                "location": EconomicDataLocationChoices.FR,
+                                "location": LocationChoices.FR,
                                 "name": "Test Indicator",
                                 "display_name": "Test Indicator",
                                 "frequency": (
@@ -158,7 +158,7 @@ class TestEconomicRecapServices(TestCase):
         mock_get_cache.return_value = cached_payload
 
         result: list[EconomicRecapCategoryGroup] = get_economic_recap_data(
-            locations=[EconomicDataLocationChoices.FR]
+            locations=[LocationChoices.FR]
         )
 
         assert result == cached_payload
@@ -171,7 +171,7 @@ class TestEconomicRecapServices(TestCase):
         THEN the correct data with current, previous, and change is returned
         """
         result: list[EconomicRecapCategoryGroup] = get_economic_recap_data(
-            locations=[EconomicDataLocationChoices.FR]
+            locations=[LocationChoices.FR]
         )
         assert result == [
             EconomicRecapCategoryGroup(
@@ -185,7 +185,7 @@ class TestEconomicRecapServices(TestCase):
                             EconomicRecapItem(
                                 category=EconomicDataCategoryChoices.BUSINESS,
                                 subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
-                                location=EconomicDataLocationChoices.FR,
+                                location=LocationChoices.FR,
                                 name="Test Indicator",
                                 display_name="Test Indicator",
                                 frequency=EconomicPublicationFrequencyChoices.MONTHLY,
@@ -236,7 +236,7 @@ class TestEconomicRecapServices(TestCase):
         indicator_us: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=2,
-                location=EconomicDataLocationChoices.US,
+                location=LocationChoices.US,
                 category=EconomicDataCategoryChoices.MACROECONOMICS,
                 subcategory=EconomicDataSubcategoryChoices.GROWTH,
                 series_label="GDP",
@@ -250,7 +250,7 @@ class TestEconomicRecapServices(TestCase):
         indicator_fr_gdp: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=3,
-                location=EconomicDataLocationChoices.FR,
+                location=LocationChoices.FR,
                 category=EconomicDataCategoryChoices.MACROECONOMICS,
                 subcategory=EconomicDataSubcategoryChoices.GROWTH,
                 series_label="GDP",
@@ -273,7 +273,7 @@ class TestEconomicRecapServices(TestCase):
         )
 
         result: list[EconomicRecapCategoryGroup] = get_economic_recap_data(
-            locations=[EconomicDataLocationChoices.FR, EconomicDataLocationChoices.US]
+            locations=[LocationChoices.FR, LocationChoices.US]
         )
         assert result == [
             EconomicRecapCategoryGroup(
@@ -287,7 +287,7 @@ class TestEconomicRecapServices(TestCase):
                             EconomicRecapItem(
                                 category=EconomicDataCategoryChoices.MACROECONOMICS,
                                 subcategory=EconomicDataSubcategoryChoices.GROWTH,
-                                location=EconomicDataLocationChoices.FR,
+                                location=LocationChoices.FR,
                                 name="GDP",
                                 display_name="GDP",
                                 frequency=EconomicPublicationFrequencyChoices.QUARTERLY,
@@ -321,7 +321,7 @@ class TestEconomicRecapServices(TestCase):
                             EconomicRecapItem(
                                 category=EconomicDataCategoryChoices.MACROECONOMICS,
                                 subcategory=EconomicDataSubcategoryChoices.GROWTH,
-                                location=EconomicDataLocationChoices.US,
+                                location=LocationChoices.US,
                                 name="GDP",
                                 display_name="GDP",
                                 frequency=EconomicPublicationFrequencyChoices.QUARTERLY,
@@ -367,7 +367,7 @@ class TestEconomicRecapServices(TestCase):
                             EconomicRecapItem(
                                 category=EconomicDataCategoryChoices.BUSINESS,
                                 subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
-                                location=EconomicDataLocationChoices.FR,
+                                location=LocationChoices.FR,
                                 name="Test Indicator",
                                 display_name="Test Indicator",
                                 frequency=EconomicPublicationFrequencyChoices.MONTHLY,
@@ -406,7 +406,7 @@ class TestEconomicRecapServices(TestCase):
                             EconomicRecapItem(
                                 category=EconomicDataCategoryChoices.BUSINESS,
                                 subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
-                                location=EconomicDataLocationChoices.US,
+                                location=LocationChoices.US,
                                 name="Test Indicator",
                                 display_name="Test Indicator",
                                 frequency=EconomicPublicationFrequencyChoices.MONTHLY,
@@ -448,7 +448,7 @@ class TestEconomicRecapServices(TestCase):
         indicator_us: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=2,
-                location=EconomicDataLocationChoices.US,
+                location=LocationChoices.US,
                 category=EconomicDataCategoryChoices.HOUSEHOLD,
                 subcategory=EconomicDataSubcategoryChoices.LABOUR,
                 series_label="Nonfarm Payrolls",
@@ -471,7 +471,7 @@ class TestEconomicRecapServices(TestCase):
         )
 
         result: list[EconomicRecapCategoryGroup] = get_economic_recap_data(
-            locations=[EconomicDataLocationChoices.FR, EconomicDataLocationChoices.US]
+            locations=[LocationChoices.FR, LocationChoices.US]
         )
         assert result == [
             EconomicRecapCategoryGroup(
@@ -485,7 +485,7 @@ class TestEconomicRecapServices(TestCase):
                             EconomicRecapItem(
                                 category=EconomicDataCategoryChoices.HOUSEHOLD,
                                 subcategory=EconomicDataSubcategoryChoices.LABOUR,
-                                location=EconomicDataLocationChoices.FR,
+                                location=LocationChoices.FR,
                                 name="Nonfarm Payrolls",
                                 display_name="Nonfarm Payrolls",
                                 frequency=EconomicPublicationFrequencyChoices.MONTHLY,
@@ -513,7 +513,7 @@ class TestEconomicRecapServices(TestCase):
                             EconomicRecapItem(
                                 category=EconomicDataCategoryChoices.HOUSEHOLD,
                                 subcategory=EconomicDataSubcategoryChoices.LABOUR,
-                                location=EconomicDataLocationChoices.US,
+                                location=LocationChoices.US,
                                 name="Nonfarm Payrolls",
                                 display_name="Nonfarm Payrolls",
                                 frequency=EconomicPublicationFrequencyChoices.MONTHLY,
@@ -560,7 +560,7 @@ class TestEconomicRecapServices(TestCase):
                             EconomicRecapItem(
                                 category=EconomicDataCategoryChoices.BUSINESS,
                                 subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
-                                location=EconomicDataLocationChoices.FR,
+                                location=LocationChoices.FR,
                                 name="Test Indicator",
                                 display_name="Test Indicator",
                                 frequency=EconomicPublicationFrequencyChoices.MONTHLY,
@@ -599,7 +599,7 @@ class TestEconomicRecapServices(TestCase):
                             EconomicRecapItem(
                                 category=EconomicDataCategoryChoices.BUSINESS,
                                 subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
-                                location=EconomicDataLocationChoices.US,
+                                location=LocationChoices.US,
                                 name="Test Indicator",
                                 display_name="Test Indicator",
                                 frequency=EconomicPublicationFrequencyChoices.MONTHLY,
@@ -639,7 +639,7 @@ class TestEconomicRecapServices(TestCase):
         large: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=2,
-                location=EconomicDataLocationChoices.JP,
+                location=LocationChoices.JP,
                 category=EconomicDataCategoryChoices.BUSINESS,
                 subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
                 series_label="Manufacturing Business Confidence",
@@ -653,7 +653,7 @@ class TestEconomicRecapServices(TestCase):
         medium: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=3,
-                location=EconomicDataLocationChoices.JP,
+                location=LocationChoices.JP,
                 category=EconomicDataCategoryChoices.BUSINESS,
                 subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
                 series_label="Manufacturing Business Confidence",
@@ -672,7 +672,7 @@ class TestEconomicRecapServices(TestCase):
         )
 
         result: list[EconomicRecapCategoryGroup] = get_economic_recap_data(
-            locations=[EconomicDataLocationChoices.JP]
+            locations=[LocationChoices.JP]
         )
         assert result == [
             EconomicRecapCategoryGroup(
@@ -686,7 +686,7 @@ class TestEconomicRecapServices(TestCase):
                             EconomicRecapItem(
                                 category=EconomicDataCategoryChoices.BUSINESS,
                                 subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
-                                location=EconomicDataLocationChoices.JP,
+                                location=LocationChoices.JP,
                                 name="Japan Tankan Large Enterprises Manufacturing DI",
                                 display_name="Manufacturing Business Confidence",
                                 frequency=EconomicPublicationFrequencyChoices.QUARTERLY,
@@ -720,7 +720,7 @@ class TestEconomicRecapServices(TestCase):
                             EconomicRecapItem(
                                 category=EconomicDataCategoryChoices.BUSINESS,
                                 subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
-                                location=EconomicDataLocationChoices.JP,
+                                location=LocationChoices.JP,
                                 name="Japan Tankan Medium-sized Enterprises "
                                 "Manufacturing DI",
                                 display_name="Manufacturing Business Confidence",
@@ -769,7 +769,7 @@ class TestEconomicRecapServices(TestCase):
         macro_investment: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=2,
-                location=EconomicDataLocationChoices.US,
+                location=LocationChoices.US,
                 category=EconomicDataCategoryChoices.MACROECONOMICS,
                 subcategory=EconomicDataSubcategoryChoices.GROWTH,
                 series_label="Business Investment",
@@ -787,7 +787,7 @@ class TestEconomicRecapServices(TestCase):
         business_investment: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=3,
-                location=EconomicDataLocationChoices.US,
+                location=LocationChoices.US,
                 category=EconomicDataCategoryChoices.BUSINESS,
                 subcategory=EconomicDataSubcategoryChoices.INVESTMENT,
                 series_label="Business Investment",
@@ -806,7 +806,7 @@ class TestEconomicRecapServices(TestCase):
         )
 
         result: list[EconomicRecapCategoryGroup] = get_economic_recap_data(
-            locations=[EconomicDataLocationChoices.US]
+            locations=[LocationChoices.US]
         )
         assert result == [
             EconomicRecapCategoryGroup(
@@ -820,7 +820,7 @@ class TestEconomicRecapServices(TestCase):
                             EconomicRecapItem(
                                 category=EconomicDataCategoryChoices.MACROECONOMICS,
                                 subcategory=EconomicDataSubcategoryChoices.GROWTH,
-                                location=EconomicDataLocationChoices.US,
+                                location=LocationChoices.US,
                                 name="Business Investment",
                                 display_name="Business Investment",
                                 frequency=EconomicPublicationFrequencyChoices.QUARTERLY,
@@ -866,7 +866,7 @@ class TestEconomicRecapServices(TestCase):
                             EconomicRecapItem(
                                 category=EconomicDataCategoryChoices.BUSINESS,
                                 subcategory=EconomicDataSubcategoryChoices.INVESTMENT,
-                                location=EconomicDataLocationChoices.US,
+                                location=LocationChoices.US,
                                 name="Business Investment",
                                 display_name="Business Investment",
                                 frequency=EconomicPublicationFrequencyChoices.QUARTERLY,
@@ -912,7 +912,7 @@ class TestEconomicRecapServices(TestCase):
         fr_current_account: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=20,
-                location=EconomicDataLocationChoices.FR,
+                location=LocationChoices.FR,
                 category=EconomicDataCategoryChoices.MACROECONOMICS,
                 subcategory=EconomicDataSubcategoryChoices.TRADE,
                 series_label="Current Account",
@@ -926,7 +926,7 @@ class TestEconomicRecapServices(TestCase):
         fr_reer: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=21,
-                location=EconomicDataLocationChoices.FR,
+                location=LocationChoices.FR,
                 category=EconomicDataCategoryChoices.MACROECONOMICS,
                 subcategory=EconomicDataSubcategoryChoices.TRADE,
                 series_label="Real Effective Exchange Rate",
@@ -945,7 +945,7 @@ class TestEconomicRecapServices(TestCase):
         )
 
         result: list[EconomicRecapCategoryGroup] = get_economic_recap_data(
-            locations=[EconomicDataLocationChoices.FR]
+            locations=[LocationChoices.FR]
         )
         trade_entries: list[EconomicRecapItem] = result[0]["subcategories"][0][
             "entries"
@@ -962,7 +962,7 @@ class TestEconomicRecapServices(TestCase):
         THEN no placeholder lines are invented for missing locations' indicators
         """
         result: list[EconomicRecapCategoryGroup] = get_economic_recap_data(
-            locations=[EconomicDataLocationChoices.JP]
+            locations=[LocationChoices.JP]
         )
         assert result == []
 
@@ -1318,7 +1318,7 @@ class TestFormatRecapRowUnitParenthetical(TestCase):
         self.us_gdp: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=101,
-                location=EconomicDataLocationChoices.US,
+                location=LocationChoices.US,
                 category=EconomicDataCategoryChoices.MACROECONOMICS,
                 subcategory=EconomicDataSubcategoryChoices.GROWTH,
                 series_label="GDP",
@@ -1334,7 +1334,7 @@ class TestFormatRecapRowUnitParenthetical(TestCase):
         self.jp_gdp: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=102,
-                location=EconomicDataLocationChoices.JP,
+                location=LocationChoices.JP,
                 category=EconomicDataCategoryChoices.MACROECONOMICS,
                 subcategory=EconomicDataSubcategoryChoices.GROWTH,
                 series_label="GDP",

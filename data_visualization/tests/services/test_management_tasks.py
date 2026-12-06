@@ -177,10 +177,10 @@ class TestListScheduledTaskRunsForRunDate(TestCase):
             if group["schedule_group"]
             == ScheduledTaskScheduleGroupChoices.MONTHLY_CLEANUP_AND_UPDATE.value
         )
-        # Seeded JSON currently has 21 daily / 1 weekly / 10 monthly slots.
-        assert len(daily["rows"]) == 21
+        # Seeded JSON currently has 24 daily / 1 weekly / 13 monthly slots.
+        assert len(daily["rows"]) == 24
         assert len(weekly["rows"]) == 1
-        assert len(monthly["rows"]) == 10
+        assert len(monthly["rows"]) == 13
         # Scheduled-task id order: Market prices (T-1) is first.
         assert daily["rows"][0] == ScheduledTaskRunRow(
             event_id=1,
@@ -205,12 +205,12 @@ class TestListScheduledTaskRunsForRunDate(TestCase):
         )
         assert morning_t1_analysis == ScheduledTaskRunRow(
             event_id=15,
-            task_name="market_analysis.tasks.scheduled_analysis_pipeline",
+            task_name="llm_analysis.tasks.scheduled_daily_market_analysis_pipeline",
             display_name="Market analysis pipeline (T-1)",
             description="Collect news and publish daily market recap.",
             tag="market_analysis",
             task_type="update",
-            depends_on=[1, 3, 6, 8, 10, 13],
+            depends_on=[1, 3, 6, 7, 9, 13],
             schedule_cadence="Everyday",
             scheduled_for=None,
             started_at=None,
@@ -220,29 +220,33 @@ class TestListScheduledTaskRunsForRunDate(TestCase):
             call_kwargs=ScheduledTaskCallKwargs(event_id=15),
             result=None,
         )
-        # Afternoon analysis is the last daily slot (id 22).
+        # Afternoon weekly recap is the last daily slot (id 24).
         assert daily["rows"][-1] == ScheduledTaskRunRow(
-            event_id=22,
-            task_name="market_analysis.tasks.scheduled_analysis_pipeline",
-            display_name="Market analysis pipeline (T-1)",
-            description="Collect news and publish daily market recap.",
+            event_id=24,
+            task_name="llm_analysis.tasks.scheduled_weekly_market_recap",
+            display_name="Weekly market recap (T-1)",
+            description=(
+                "Write the Mon–Fri weekly market recap after the afternoon T-1 "
+                "market analysis. Skips unless the session is Friday and all "
+                "required daily recaps exist."
+            ),
             tag="market_analysis",
             task_type="update",
-            depends_on=[16, 17, 18, 19, 20, 21],
+            depends_on=[23],
             schedule_cadence="Everyday",
             scheduled_for=None,
             started_at=None,
             ran_at=None,
             run_time_seconds=None,
             outcome=None,
-            call_kwargs=ScheduledTaskCallKwargs(event_id=22),
+            call_kwargs=ScheduledTaskCallKwargs(event_id=24),
             result=None,
         )
         lookback: ScheduledTaskRunRow = next(
-            slot for slot in weekly["rows"] if slot["event_id"] == 23
+            slot for slot in weekly["rows"] if slot["event_id"] == 25
         )
         assert lookback == ScheduledTaskRunRow(
-            event_id=23,
+            event_id=25,
             task_name=(
                 "economic_overview.tasks.scheduled_economic_data_lookback_reingest"
             ),
@@ -260,7 +264,7 @@ class TestListScheduledTaskRunsForRunDate(TestCase):
             ran_at=None,
             run_time_seconds=None,
             outcome=None,
-            call_kwargs=ScheduledTaskCallKwargs(event_id=23),
+            call_kwargs=ScheduledTaskCallKwargs(event_id=25),
             result=None,
         )
         # 2026-03-03 is a Tuesday, so weekly/monthly groups are off-day.
@@ -268,10 +272,10 @@ class TestListScheduledTaskRunsForRunDate(TestCase):
         assert weekly["is_expected_run_day"] is False
         assert monthly["is_expected_run_day"] is False
         monthly_cleanup: ScheduledTaskRunRow = next(
-            slot for slot in monthly["rows"] if slot["event_id"] == 24
+            slot for slot in monthly["rows"] if slot["event_id"] == 26
         )
         assert monthly_cleanup == ScheduledTaskRunRow(
-            event_id=24,
+            event_id=26,
             task_name="market_overview.tasks.scheduled_holidays_ingestion",
             display_name="Holidays",
             description="Refresh holidays and clean past ones.",
@@ -284,7 +288,7 @@ class TestListScheduledTaskRunsForRunDate(TestCase):
             ran_at=None,
             run_time_seconds=None,
             outcome=None,
-            call_kwargs=ScheduledTaskCallKwargs(event_id=24),
+            call_kwargs=ScheduledTaskCallKwargs(event_id=26),
             result=None,
         )
 
@@ -372,7 +376,7 @@ class TestListScheduledTaskRunsForRunDate(TestCase):
             slot for slot in daily_rows if slot["event_id"] == 1
         )
         afternoon: ScheduledTaskRunRow = next(
-            slot for slot in daily_rows if slot["event_id"] == 16
+            slot for slot in daily_rows if slot["event_id"] == 17
         )
         assert morning == ScheduledTaskRunRow(
             event_id=1,
@@ -392,7 +396,7 @@ class TestListScheduledTaskRunsForRunDate(TestCase):
             result={"status": "skipped"},
         )
         assert afternoon == ScheduledTaskRunRow(
-            event_id=16,
+            event_id=17,
             task_name="market_overview.tasks.scheduled_market_prices_ingestion",
             display_name="Market prices (T-1)",
             description="Ingest daily FX, rates and equity prices.",
@@ -405,6 +409,6 @@ class TestListScheduledTaskRunsForRunDate(TestCase):
             ran_at=None,
             run_time_seconds=None,
             outcome=None,
-            call_kwargs=ScheduledTaskCallKwargs(event_id=16, as_of_lag=1),
+            call_kwargs=ScheduledTaskCallKwargs(event_id=17, as_of_lag=1),
             result=None,
         )

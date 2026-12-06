@@ -20,8 +20,8 @@ from bond_market_overview.services.bond_holders import (
 from bond_market_overview.services.scrapers.bond_holders.common import (
     ScrapedBondHolder,
 )
+from core.models import LocationChoices
 from core.services.locks import ResourceLocked
-from market_overview.models.common import LocationChoices
 
 
 class TestListBondHolders(TestCase):

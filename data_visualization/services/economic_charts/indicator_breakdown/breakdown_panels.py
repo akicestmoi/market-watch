@@ -1,5 +1,6 @@
 """Composition panel assembly."""
 
+from core.models import LocationChoices
 from core.services.calculations.time_series import TimeSeriesPoint
 from data_visualization.services.config import (
     COMPOSITION_PANEL_CONFIGS,
@@ -33,7 +34,6 @@ from data_visualization.services.economic_charts.indicator_breakdown.trend_and_p
 from data_visualization.services.economic_charts.line_charts.series_window_alignment import (
     get_time_series_by_indicator_id,
 )
-from economic_overview.models.common import EconomicDataLocationChoices
 from economic_overview.models.economic_indicators import (
     EconomicIndicatorInformationModel,
 )
@@ -157,7 +157,7 @@ def _get_composition_location_data_from_share_tables(
 
 
 def _build_composition_location_data(
-    location: EconomicDataLocationChoices,
+    location: LocationChoices,
     period_window: ChartPeriodWindow,
     panel: CompositionPanelConfig,
 ) -> CompositionLocationData | None:
@@ -214,10 +214,10 @@ def _build_composition_location_data(
 
 
 def _list_composition_locations(
-    location: EconomicDataLocationChoices | None,
+    location: LocationChoices | None,
     *,
     cross_region: bool,
-) -> list[EconomicDataLocationChoices]:
+) -> list[LocationChoices]:
     """Return countries to build composition payloads for."""
     if cross_region:
         return list(ECONOMIC_CHARTS_CROSS_REGION_LOCATIONS)
@@ -227,11 +227,11 @@ def _list_composition_locations(
 
 
 def _build_one_composition_panel(
-    locations: list[EconomicDataLocationChoices],
+    locations: list[LocationChoices],
     period_window: ChartPeriodWindow,
     panel: CompositionPanelConfig,
     *,
-    default_location: EconomicDataLocationChoices | None,
+    default_location: LocationChoices | None,
 ) -> CompositionChartPanel | None:
     """Build one composition card across the requested locations."""
     # Usage of dict: location code → per-country composition payload.
@@ -272,13 +272,13 @@ def _build_one_composition_panel(
 
 
 def get_composition_chart_panels(
-    location: EconomicDataLocationChoices | None,
+    location: LocationChoices | None,
     period_window: ChartPeriodWindow,
     *,
     cross_region: bool,
 ) -> list[CompositionChartPanel]:
     """Build Budget and GDP composition cards for the charts page."""
-    locations: list[EconomicDataLocationChoices] = _list_composition_locations(
+    locations: list[LocationChoices] = _list_composition_locations(
         location=location, cross_region=cross_region
     )
     if not locations:

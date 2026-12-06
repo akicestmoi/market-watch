@@ -227,6 +227,6 @@ def market_recap_view(request: HttpRequest) -> HttpResponse:
     )
     return render(
         request=request,
-        template_name="data_visualization/market_recap.html",
+        template_name="market_recap.html",
         context=context,
     )

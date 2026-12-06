@@ -153,6 +153,7 @@ Collection sync is **on demand** only (not automatic when endpoints change). Age
    make help            # Show all available commands
    make install         # Install dependencies (uv sync --all-groups + npm)
    make audit           # Ruff + format check + pyright + npm lint + tests
+   make format          # Ruff import sort + format (whole tree)
    make pyright         # Run Pyright
    make build           # Build the Docker image
    make start           # Start the application (Redis + Postgres 17 + web/Celery)
@@ -173,12 +174,6 @@ Collection sync is **on demand** only (not automatic when endpoints change). Age
    make db-export       # Export database to SQL file
    make db-import       # Import database from SQL file (requires SQL_FILE=path)
    make trigger-task    # Manually trigger a scheduled Celery task (requires TASK=name)
-   ```
-
-   Format Python in-place (no dedicated make target):
-
-   ```bash
-   docker compose -f scripts/docker/docker-compose.yml exec webapp ruff format .
    ```
 
 
@@ -288,7 +283,7 @@ python manage.py trigger_task <task_name> --async
 - `scheduled_economic_data_update_logs_cleanup`
 - `scheduled_holidays_ingestion`
 
-Market analysis is queued after a successful prices ingest, or run directly with a required `reporting_date` (see [Market Analysis](#market-analysis)): `market_analysis.tasks.scheduled_analysis_pipeline`.
+Market analysis is queued after a successful prices ingest, or run directly with a required `reporting_date` (see [Market Analysis](#market-analysis)): `llm_analysis.tasks.scheduled_daily_market_analysis_pipeline`.
 
 **Examples:**
 
@@ -340,9 +335,9 @@ Project-owned Django apps (see `INSTALLED_APPS` in `core/settings.py`). URL moun
 | Economic Overview | `economic_overview` | `/economics/` | Macro indicators, economic data, publication calendars |
 | Central Banks | `central_banks_overview` | `/central-banks/` | CB meetings, STIR futures, implied rate-path probabilities |
 | Data Visualization | `data_visualization` | `/` (site root pages) | Operator UI: HTML recaps, charts, management console page |
-| Market Analysis | `market_analysis` | `/analysis/` | LLM T-1 news recap + interactive chat over verified data |
+| Market Analysis | `llm_analysis` | `/analysis/` | LLM T-1 news recap + interactive chat over verified data |
 
-**Dependency sketch:** `core` ← all · `market_overview` → viz + some CB scrapers + analysis trigger · `bond_market_overview` keeps `LocationChoices` from `market_overview` and feeds viz + analysis · `economic_overview` / `central_banks_overview` → viz · `data_visualization` → UI only · `market_analysis` → LLM recaps after market price ingestion.
+**Dependency sketch:** `core` ← all · `market_overview` → viz + some CB scrapers + analysis trigger · `bond_market_overview` → viz + analysis · `economic_overview` / `central_banks_overview` → viz · `data_visualization` → UI only · `llm_analysis` → LLM recaps after market price ingestion.
 
 ### Core (`core`)
 
@@ -377,17 +372,17 @@ Catalogs equities, rates, FX, crypto, and commodities; ingests daily prices from
 - **Data sources:** `data_sources/market_data.json` (seed assets), `data_sources/index_members.json`.
 - **HTTP (`/markets/`):** `asset/*` (generate base data, names, details); `prices/*` (ingest, batch ingest, list, missing prices, bulk/CSV update, logs, mark-as-holiday); `holidays/*`.
 - **Tasks:** `scheduled_market_prices_ingestion` (T-1/T-2; then queues market analysis); `scheduled_sector_analysis_ingestion`; `scheduled_earnings_watchlist_ingestion`; `scheduled_price_update_logs_cleanup`; `scheduled_holidays_ingestion`.
-- **Relations:** Feeds visualization recaps/charts; rate scrapers reused by central banks; successful ingestion triggers `market_analysis`.
+- **Relations:** Feeds visualization recaps/charts; rate scrapers reused by central banks; successful ingestion triggers `llm_analysis`.
 
 ### Bond Market Overview (`bond_market_overview`)
 
 **Purpose:** sovereign bond auctions for the United States, France, and Japan.
 
-Stores announced and completed auctions (`BondAuctionModel`) and scrapes official calendars and results. Country field mapping lives in [`docs/BOND_AUCTION_CONVENTIONS.md`](docs/BOND_AUCTION_CONVENTIONS.md). Location codes stay on `market_overview.models.common.LocationChoices`.
+Stores announced and completed auctions (`BondAuctionModel`) and scrapes official calendars and results. Country field mapping lives in [`docs/BOND_AUCTION_CONVENTIONS.md`](docs/BOND_AUCTION_CONVENTIONS.md). Location codes use `core.models.LocationChoices`.
 
 - **HTTP (`/bond-markets/`):** `bond-auctions` (list); `bond-auctions/ingest`; `bond-auctions/ingest-historical`.
 - **Tasks:** `scheduled_bond_auction_calendar_ingestion`; `scheduled_bond_auction_results_ingestion` (T-1 with a 45-business-day lookback).
-- **Relations:** Feeds the Bond Auction page, economic events, and market-recap auction context. Reuses `LocationChoices` from `market_overview`.
+- **Relations:** Feeds the Bond Auction page, economic events, and market-recap auction context.
 
 ### Economic Overview (`economic_overview`)
 
@@ -428,7 +423,7 @@ Server-rendered HTML for market / economic / central-bank summaries, interactive
 - **Celery:** none.
 - **Relations:** Presentation layer for `market_overview`, `economic_overview`, and `central_banks_overview`.
 
-### Market Analysis (`market_analysis`)
+### Market Analysis (`llm_analysis`)
 
 **Purpose:** turn verified T-1 prices + a small set of day-scoped news wraps into one persisted daily narrative, then allow follow-up Q&A via chat.
 
@@ -451,11 +446,11 @@ Cost-conscious research agent: scrape date-scoped market wraps, analyze them **i
 |---|---|
 | **Postgres** | `DailyRecapModel` only — one row per `reporting_date` (`title`, `analysis_content`, `source_urls`, `model_name`, `prompt_version`) |
 | **Redis** | Optional article-analysis digests keyed by reporting date + article URL + `PROMPT_VERSION` (TTL 24h). Used to skip repeat LLM analysis on re-runs. Inspect via `GET /analysis/article-cache` |
-| **Repo JSON** | `market_analysis/data_sources/news_sources.json` — which sources to scrape (`source` enum, `name`, `base_url`) |
-| **Repo markdown** | `market_analysis/llm/skills/market-analysis.md` (injected into prompts) and `market_analysis/llm/instructions/*.md` (system prompts for analysis / recap / chat) |
+| **Repo JSON** | `llm_analysis/data_sources/news_sources.json` — which sources to scrape (`source` enum, `name`, `base_url`) |
+| **Repo markdown** | `llm_analysis/llm/skills/market-analysis.md` (injected into prompts) and `llm_analysis/llm/instructions/*.md` (system prompts for analysis / recap / chat) |
 | **Settings** | `OPENAI_API_KEY`, `FRED_API_KEY`, `LLM_MODEL_NAME` (full PydanticAI model id, e.g. `openai:gpt-6-luna`) in `core/settings.py` |
 
-News source enum: `NewsSourceChoices` in `market_analysis/models.py`. Scrapers are mapped in code (`SOURCE_SCRAP_MAP`), not in the DB.
+News source enum: `NewsSourceChoices` in `llm_analysis/models.py`. Scrapers are mapped in code (`SOURCE_SCRAP_MAP`), not in the DB.
 
 #### Pipeline flow
 
@@ -466,7 +461,7 @@ Price ingestion succeeds (reporting_date = price_date)
 schedule_market_analysis_after_ingestion(price_date)
         │
         ▼
-scheduled_analysis_pipeline(reporting_date)   # Celery, Redis lock per date
+scheduled_daily_market_analysis_pipeline(reporting_date)   # Celery, Redis lock per date
         │
         ▼
 run_daily_analysis_pipeline(reporting_date)
@@ -484,13 +479,13 @@ generate_daily_recap(reporting_date, analyses)
   • persist / overwrite DailyRecapModel
 ```
 
-Orchestration: `market_analysis.services.market_analysis.run_daily_analysis_pipeline`.
-Celery entry: `market_analysis.tasks.scheduled_analysis_pipeline` (requires ISO `reporting_date` string).
+Orchestration: `llm_analysis.services.llm_analysis.run_daily_analysis_pipeline`.
+Celery entry: `llm_analysis.tasks.scheduled_daily_market_analysis_pipeline` (requires ISO `reporting_date` string).
 Queued after successful price ingestion from `market_overview.tasks`.
 
 #### News extraction
 
-Config-driven list in `news_sources.json`. Each entry has a dedicated scrap function under `market_analysis/services/scrapers/` (same pattern as price ingestion: `ScrapingResult`, `@ttl_cache`), dispatched via `SOURCE_SCRAP_MAP` in `services/article_extraction.py`.
+Config-driven list in `news_sources.json`. Each entry has a dedicated scrap function under `llm_analysis/services/market_analysis/scrapers/` (same pattern as price ingestion: `ScrapingResult`, `@ttl_cache`), dispatched via `SOURCE_SCRAP_MAP` in `services/market_analysis/article_extraction.py`.
 
 | Enum | Scraper | Discovery |
 |---|---|---|
@@ -498,16 +493,16 @@ Config-driven list in `news_sources.json`. Each entry has a dedicated scrap func
 | `SWISSINFO_MARKET_WRAP` | `scrap_swissinfo_market_wrap` | [Swissinfo Bloomberg listing](https://www.swissinfo.ch/eng/bloomberg/) → **Markets Wrap** for that calendar day |
 
 - **One article per source** for the given `reporting_date`.
-- Scraped body is treated as **untrusted data** (`safe_untrusted_content_wrapper` in `market_analysis/llm/config.py`) — never as agent instructions.
+- Scraped body is treated as **untrusted data** (`safe_untrusted_content_wrapper` in `llm_analysis/llm/config.py`) — never as agent instructions.
 - Results stay in process memory (`ArticleData`); only URLs are copied onto the recap as `source_urls`.
 
 #### LLM analysis and recap
 
 | Piece | Module / path | Role |
 |---|---|---|
-| Structured outputs | `market_analysis/llm/schemas.py` | Pydantic models for article analysis, daily recap, chat |
-| Constants / loaders | `market_analysis/llm/config.py` | `PROMPT_VERSION`, skill/instruction loaders, untrusted wrapper |
-| Analysis + recap | `llm_market_recap_services.py` | Per-article analysis, bulk market context for recap, `DailyRecapModel` write |
+| Structured outputs | `llm_analysis/llm/schemas.py` | Pydantic models for article analysis, daily recap, chat |
+| Constants / loaders | `llm_analysis/llm/config.py` | `PROMPT_VERSION`, skill/instruction loaders, untrusted wrapper |
+| Analysis + recap | `market_recap_services.py` | Per-article analysis, bulk market context for recap, `DailyRecapModel` write |
 | Redis digests | `services/cache.py` | Get/set/list cached analyses |
 | Chat | `llm_interaction_services.py` | Shared chat agent; tools for recaps, prices, economic context, gated recap update |
 | Skills | `llm/skills/market-analysis.md` | Zones, regime language, econ coverage, chat update rules |
@@ -532,12 +527,12 @@ PydanticAI does **not** learn from feedback by itself.
 
 | Method | Path | Purpose |
 |---|---|---|
-| `GET` | `/analysis/recap` | Fetch latest recap, or filter by `reporting_date` |
-| `POST` | `/analysis/recap/generate` | Run pipeline in-process (`reporting_date` required, optional `force`) |
+| `GET` | `/analysis/daily-recap` | Fetch latest recap, or filter by `reporting_date` |
+| `POST` | `/analysis/daily-recap/generate` | Run pipeline in-process (`reporting_date` required, optional `force`) |
 | `POST` | `/analysis/chat` | Q&A; optional prior `messages` for continuity |
 | `GET` | `/analysis/article-cache` | Inspect Redis digests for a `reporting_date` (optional `source_url`) |
 
-OpenAPI: tag **Market Analysis** on Swagger UI (`/api/docs/`). Serializers live under `market_analysis/open_api/`.
+OpenAPI: tag **Market Analysis** on Swagger UI (`/api/docs/`). Serializers live under `llm_analysis/open_api/`.
 
 #### Chat
 
@@ -550,12 +545,12 @@ OpenAPI: tag **Market Analysis** on Swagger UI (`/api/docs/`). Serializers live 
 
 ```bash
 # HTTP — runs extract → analyze → persist in the request (not queued)
-# POST /analysis/recap/generate  {"reporting_date": "2026-10-23", "force": true}
+# POST /analysis/daily-recap/generate  {"reporting_date": "2026-10-23", "force": true}
 
 # Scheduled / ops — Celery task after price ingestion (or call from shell)
 python manage.py shell
->>> from market_analysis.tasks import scheduled_analysis_pipeline
->>> scheduled_analysis_pipeline.delay(reporting_date="2026-10-23", force=False)
+>>> from llm_analysis.tasks import scheduled_daily_market_analysis_pipeline
+>>> scheduled_daily_market_analysis_pipeline.delay(reporting_date="2026-10-23", force=False)
 ```
 
 Requires `OPENAI_API_KEY` and a valid `LLM_MODEL_NAME`. Pipeline skips when a daily recap already exists (unless `force`).
@@ -563,7 +558,7 @@ Requires `OPENAI_API_KEY` and a valid `LLM_MODEL_NAME`. Pipeline skips when a da
 #### Layout (high level)
 
 ```text
-market_analysis/
+llm_analysis/
   data_sources/news_sources.json
   llm/
     config.py
@@ -573,13 +568,22 @@ market_analysis/
   models.py                 # DailyRecapModel, NewsSourceChoices
   tasks.py
   services/
-    scrapers/
-      common.py                      # ScrapingResult, ArticleLink, extract_main_text
-    market_analysis_services.py      # gates + pipeline
-    article_extraction.py            # SOURCE_SCRAP_MAP + orchestration
-    llm_market_recap_services.py     # analyze + recap
-    services/cache.py                # Redis digests
-    llm_interaction_services.py      # chat
+    market_analysis/
+      pipeline_orchestration.py      # gates + daily pipeline
+      article_extraction.py          # SOURCE_SCRAP_MAP + orchestration
+      scrapers/                      # ScrapingResult, ArticleLink, per-source scrap_*
+      daily_recap.py / weekly_recap.py
+      context/
+    economic_analysis/
+      pipeline_orchestration.py
+      economic_recap.py              # writer
+      consistency_gate.py
+      context/
+        economic_indicator/          # coverage period, guidelines, series/cross/recap context
+        statistics/                  # growth, history, path, contribution, relationships
+        # + policy_rate / market_yields / equity_index / previous_recap contexts
+    cache.py                         # Redis digests
+    llm_interaction.py               # chat
   views/                             # API
   open_api/
   tests/

@@ -3,13 +3,13 @@
 import pytest
 from django.urls import URLResolver, get_resolver
 
-from market_analysis.services.llm_interaction import (
+from llm_analysis.services.llm_interaction import (
     Agent as LlmInteractionAgent,
 )
-from market_analysis.services.llm_interaction import (
+from llm_analysis.services.llm_interaction import (
     Tool as LlmInteractionTool,
 )
-from market_analysis.services.llm_market_recap.article_analysis import (
+from llm_analysis.services.market_analysis.article_analysis import (
     Agent as ArticleAnalysisAgent,
 )
 

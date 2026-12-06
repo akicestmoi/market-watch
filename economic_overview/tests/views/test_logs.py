@@ -6,8 +6,8 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.test import APITestCase
 
+from core.models import LocationChoices
 from economic_overview.models.common import (
-    EconomicDataLocationChoices,
     EconomicDataSourceChoices,
 )
 from economic_overview.models.economic_indicators import (
@@ -28,7 +28,7 @@ class GetEconomicDataUpdateLogsViewTests(APITestCase):
         self.indicator: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=91050,
-                location=EconomicDataLocationChoices.FR,
+                location=LocationChoices.FR,
                 category=EconomicDataCategoryChoices.BUSINESS,
                 subcategory=EconomicDataSubcategoryChoices.PRODUCTION,
                 series_label="Test Series",

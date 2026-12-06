@@ -6,6 +6,7 @@ from django.test import Client, TestCase
 from django.urls import resolve
 from freezegun import freeze_time
 
+from core.models import LocationChoices
 from core.testing import DjangoTemplateTestResponse, read_file_content
 from data_visualization.services.cache import bump_sector_analysis_page_cache
 from data_visualization.services.sector_analysis import SectorAnalysisPageData
@@ -13,7 +14,7 @@ from data_visualization.views.sector_analysis import (
     _SectorAnalysisPageContext,
     sector_analysis_view,
 )
-from market_overview.models.common import EquityIndexChoices, LocationChoices
+from market_overview.models.common import EquityIndexChoices
 
 _EXPECTED_US_HTML: bytes = read_file_content(
     file_path="data_visualization/tests/mock_web_data/sector_analysis/placeholder.html"

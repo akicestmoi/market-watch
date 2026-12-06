@@ -6,8 +6,8 @@ from datetime import date
 from django.test import Client, TestCase
 from freezegun import freeze_time
 
+from core.models import LocationChoices
 from core.testing import DjangoTemplateTestResponse
-from market_overview.models.common import LocationChoices
 from market_overview.models.market_prices import (
     AssetClassChoices,
     AssetModel,
@@ -109,9 +109,11 @@ class TestMarketChartsView(TestCase):
             "locations": [
                 "United States",
                 "Europe",
-                "Germany",
                 "France",
                 "Japan",
+                "Germany",
+                "Spain",
+                "Italy",
             ],
         }
         selected_values_str = response.context.get("selected_values")

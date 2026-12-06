@@ -5,11 +5,11 @@ from typing import NamedTuple, TypedDict
 
 from django.db.models import QuerySet
 
+from core.models import LocationChoices
 from data_visualization.services.economic_recap.table_content.display_values import (
     format_amount_unit_label,
 )
 from economic_overview.models.common import (
-    EconomicDataLocationChoices,
     IndicatorAmountMagnitudeChoices,
     IndicatorBaseCurrencyChoices,
 )
@@ -171,7 +171,7 @@ def _list_trade_flow_options() -> list[TradeFlowOption]:
 
 
 def _get_trade_display_scale(
-    location: EconomicDataLocationChoices,
+    location: LocationChoices,
     max_abs_trade_value: float,
 ) -> TradeDisplayScale:
     """Pick a K/M/B/T divisor so chart values stay roughly within 1–999."""
@@ -261,10 +261,10 @@ class _TradeCrossSelection(NamedTuple):
 
 
 def _list_trade_locations(
-    location: EconomicDataLocationChoices | None,
+    location: LocationChoices | None,
     *,
     cross_region: bool,
-) -> list[EconomicDataLocationChoices]:
+) -> list[LocationChoices]:
     """Return locations to build panels for, or an empty list when none apply."""
     if cross_region:
         return list(TRADE_RANKING_LOCATIONS)
@@ -317,7 +317,7 @@ def _get_topn_item_code_and_label(
 
 
 def _list_trade_available_years(
-    location: EconomicDataLocationChoices,
+    location: LocationChoices,
     *,
     trade_type: TradeTypeChoices,
 ) -> list[int]:
@@ -335,7 +335,7 @@ def _list_trade_available_years(
 
 
 def _list_trade_observations(
-    location: EconomicDataLocationChoices,
+    location: LocationChoices,
     *,
     trade_type: TradeTypeChoices,
 ) -> list[TradeRankingObservation]:
@@ -375,7 +375,7 @@ def _list_trade_observations(
 
 
 def _list_trade_product_partner_observations(
-    location: EconomicDataLocationChoices,
+    location: LocationChoices,
     product_codes: list[str],
     *,
     trade_type: TradeTypeChoices,
@@ -612,7 +612,7 @@ class _ScaledTradeObservations(NamedTuple):
 
 
 def _get_scaled_trade_observations(
-    location: EconomicDataLocationChoices,
+    location: LocationChoices,
     raw_observations: list[TradeRankingObservation],
     *,
     trade_type: TradeTypeChoices,
@@ -687,7 +687,7 @@ def _get_trade_cross_selection(
 
 
 def _get_trade_ranking_charts_panel(
-    location: EconomicDataLocationChoices,
+    location: LocationChoices,
     *,
     trade_type: TradeTypeChoices,
     panel: _TradeRankingPanel,
@@ -740,7 +740,7 @@ class _ScaledTradePanelData(NamedTuple):
 
 def _list_scaled_bars_for_trade_panel(
     *,
-    location: EconomicDataLocationChoices,
+    location: LocationChoices,
     trade_type: TradeTypeChoices,
     as_of_year: int,
     flow: TradeFlowChoices,
@@ -778,7 +778,7 @@ def _list_scaled_bars_for_trade_panel(
 
 
 def _get_trade_ranking_panel(
-    location: EconomicDataLocationChoices,
+    location: LocationChoices,
     *,
     trade_type: TradeTypeChoices,
     year: int | None = None,
@@ -828,7 +828,7 @@ def _get_trade_ranking_panel(
 
 
 def get_trade_ranking_panels(
-    location: EconomicDataLocationChoices | None,
+    location: LocationChoices | None,
     *,
     cross_region: bool = False,
 ) -> list[TradeRankingChartsPanel]:

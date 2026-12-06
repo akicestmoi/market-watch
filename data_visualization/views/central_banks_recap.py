@@ -139,6 +139,6 @@ def central_banks_recap_view(request: HttpRequest) -> HttpResponse:
         context["error_messages"] = json.dumps(obj=errors)
     return render(
         request=request,
-        template_name="data_visualization/central_banks_recap.html",
+        template_name="central_banks_recap.html",
         context=context,
     )

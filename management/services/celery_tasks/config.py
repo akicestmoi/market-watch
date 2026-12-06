@@ -27,8 +27,8 @@ DAY_INGEST_EVENT_ID_BY_STEP_NAME: dict[DayIngestStepName, int] = {
     DayIngestStepName.MARKET_PRICES: 1,
     DayIngestStepName.STIR: 3,
     DayIngestStepName.BOND_AUCTIONS: 6,
-    DayIngestStepName.SECTOR_ANALYSIS: 8,
-    DayIngestStepName.EARNINGS: 10,
+    DayIngestStepName.SECTOR_ANALYSIS: 7,
+    DayIngestStepName.EARNINGS: 9,
     DayIngestStepName.ECONOMICS: 13,
 }
 

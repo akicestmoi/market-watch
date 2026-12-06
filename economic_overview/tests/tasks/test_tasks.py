@@ -8,10 +8,9 @@ import pytest
 from django.test import TestCase
 from freezegun import freeze_time
 
-from core.models import OperationOutcomeChoices
+from core.models import LocationChoices, OperationOutcomeChoices
 from core.testing import MockResponse, parse_query_for_testing, read_file_content
 from economic_overview.models.common import (
-    EconomicDataLocationChoices,
     EconomicDataSourceChoices,
 )
 from economic_overview.models.economic_indicators import (
@@ -50,7 +49,7 @@ class TestScheduledEconomicDataAndScheduleUpdate(TestCase):
         self.indicator: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=1,
-                location=EconomicDataLocationChoices.FR,
+                location=LocationChoices.FR,
                 category=EconomicDataCategoryChoices.BUSINESS,
                 subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
                 series_label="Test Indicator",
@@ -417,7 +416,7 @@ class TestScheduledEconomicDataUpdateLogsCleanup(TestCase):
         indicator: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=2,
-                location=EconomicDataLocationChoices.FR,
+                location=LocationChoices.FR,
                 category=EconomicDataCategoryChoices.BUSINESS,
                 subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
                 series_label="Test Indicator",
@@ -496,7 +495,7 @@ class TestScheduledEconomicDataUpdateLogsCleanup(TestCase):
         indicator: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=2,
-                location=EconomicDataLocationChoices.FR,
+                location=LocationChoices.FR,
                 category=EconomicDataCategoryChoices.BUSINESS,
                 subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
                 series_label="Test Indicator",

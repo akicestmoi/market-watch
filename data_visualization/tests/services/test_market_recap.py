@@ -18,6 +18,7 @@ from central_banks_overview.models import (
     CentralBankDataModel,
     CentralBankMeetingModel,
 )
+from core.models import LocationChoices
 from data_visualization.services.config import FX_MATRIX_ORDER
 from data_visualization.services.market_recap.common import (
     DayEvent,
@@ -41,7 +42,6 @@ from data_visualization.services.market_recap.prices import (
     get_fx_prices_matrix,
 )
 from economic_overview.models.common import (
-    EconomicDataLocationChoices,
     EconomicDataSourceChoices,
     IndicatorBaseCurrencyChoices,
     IndicatorBaseUnitChoices,
@@ -56,7 +56,7 @@ from economic_overview.models.economic_indicators import (
     IndicatorMeasureTypeChoices,
 )
 from economic_overview.models.publication import PublicationScheduleModel
-from market_overview.models.common import EquityIndexChoices, LocationChoices
+from market_overview.models.common import EquityIndexChoices
 from market_overview.models.earnings import EarningsWatchlistModel
 from market_overview.models.holidays import HolidayModel
 from market_overview.models.market_prices import (
@@ -680,7 +680,7 @@ class TestDayEvents(TestCase):
         self.indicator: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=1,
-                location=EconomicDataLocationChoices.US,
+                location=LocationChoices.US,
                 category=EconomicDataCategoryChoices.HOUSEHOLD,
                 subcategory=EconomicDataSubcategoryChoices.PRICES,
                 series_label="CPI",
@@ -918,7 +918,7 @@ class TestDayEvents(TestCase):
         retail_sales: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=2,
-                location=EconomicDataLocationChoices.US,
+                location=LocationChoices.US,
                 category=EconomicDataCategoryChoices.HOUSEHOLD,
                 subcategory=EconomicDataSubcategoryChoices.SALES,
                 series_label="Retail Sales",
@@ -1005,7 +1005,7 @@ class TestDayEvents(TestCase):
         expenditures: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=3,
-                location=EconomicDataLocationChoices.US,
+                location=LocationChoices.US,
                 category=EconomicDataCategoryChoices.GOVERNMENT,
                 subcategory=EconomicDataSubcategoryChoices.BUDGET,
                 series_label="Annual Government Expenditures",
@@ -1023,7 +1023,7 @@ class TestDayEvents(TestCase):
         nominal_gdp: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=4,
-                location=EconomicDataLocationChoices.US,
+                location=LocationChoices.US,
                 category=EconomicDataCategoryChoices.MACROECONOMICS,
                 subcategory=EconomicDataSubcategoryChoices.GROWTH,
                 series_label="Nominal GDP",
@@ -1093,7 +1093,7 @@ class TestDayEvents(TestCase):
         real_gdp: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=5,
-                location=EconomicDataLocationChoices.US,
+                location=LocationChoices.US,
                 category=EconomicDataCategoryChoices.MACROECONOMICS,
                 subcategory=EconomicDataSubcategoryChoices.GROWTH,
                 series_label="Real GDP",
@@ -1111,7 +1111,7 @@ class TestDayEvents(TestCase):
         business_investment: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=6,
-                location=EconomicDataLocationChoices.US,
+                location=LocationChoices.US,
                 category=EconomicDataCategoryChoices.MACROECONOMICS,
                 subcategory=EconomicDataSubcategoryChoices.GROWTH,
                 series_label="Business Investment",
@@ -1178,7 +1178,7 @@ class TestDayEvents(TestCase):
         euro_hicp: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=8,
-                location=EconomicDataLocationChoices.EU,
+                location=LocationChoices.EU,
                 category=EconomicDataCategoryChoices.HOUSEHOLD,
                 subcategory=EconomicDataSubcategoryChoices.PRICES,
                 series_label="Consumer Price Index",
@@ -1238,7 +1238,7 @@ class TestDayEvents(TestCase):
         """
         EconomicIndicatorInformationModel.objects.create(
             id=7,
-            location=EconomicDataLocationChoices.US,
+            location=LocationChoices.US,
             category=EconomicDataCategoryChoices.MACROECONOMICS,
             subcategory=EconomicDataSubcategoryChoices.GROWTH,
             series_label="Estimated Annual GDP Growth",

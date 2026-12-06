@@ -6,7 +6,8 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.test import APITestCase
 
-from market_overview.models.common import EquityIndexChoices, LocationChoices
+from core.models import LocationChoices
+from market_overview.models.common import EquityIndexChoices
 from market_overview.models.sector_analysis import IndexSubsectorDailyMoveModel
 from market_overview.services.sector_analysis import (
     SubsectorDailyMove,

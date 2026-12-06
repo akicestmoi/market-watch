@@ -36,7 +36,7 @@ class ApiTags(StrEnum):
     CENTRAL_BANKS = "Central Banks"
     LOGS = "Logs"
     HOLIDAYS = "Holidays"
-    MARKET_ANALYSIS = "Market Analysis"
+    LLM_ANALYSIS = "LLM Analysis"
     SECTOR_ANALYSIS = "Sector Analysis"
     BOND_AUCTIONS = "Bond Auctions"
     BOND_HOLDERS = "Bond Holders"

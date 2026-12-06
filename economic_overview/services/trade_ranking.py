@@ -7,7 +7,7 @@ from typing import NamedTuple, TypedDict
 from django.db import transaction
 from django.db.models import QuerySet
 
-from core.models import OperationOutcomeChoices
+from core.models import LocationChoices, OperationOutcomeChoices
 from core.services.cache import (
     VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME,
     VersionedRedisCacheName,
@@ -16,7 +16,6 @@ from core.services.cache import (
 from core.services.calendar import get_local_today
 from core.services.concurrency import map_concurrently
 from economic_overview.models.common import (
-    EconomicDataLocationChoices,
     EconomicDataSourceChoices,
 )
 from economic_overview.models.trade_ranking import (
@@ -96,7 +95,7 @@ def _get_trade_ranking_set_key(
 
 
 def _replace_trade_ranking_set(
-    location: EconomicDataLocationChoices,
+    location: LocationChoices,
     ranking_set: list[_TradeRankingToUpsert],
     *,
     trade_type: TradeTypeChoices,
@@ -143,7 +142,7 @@ def _replace_trade_ranking_set(
 
 
 def upsert_trade_rankings(
-    location: EconomicDataLocationChoices,
+    location: LocationChoices,
     trade_rankings: list[_TradeRankingToUpsert],
     *,
     trade_type: TradeTypeChoices,
@@ -187,7 +186,7 @@ def upsert_trade_rankings(
 class TradeRankingLocationResult(TypedDict):
     """Ingest result for one charts location and trade type."""
 
-    location: EconomicDataLocationChoices
+    location: LocationChoices
     trade_type: TradeTypeChoices
     status: OperationOutcomeChoices
     upserted_count: int
@@ -242,7 +241,7 @@ def _list_years_to_scrape(
 
 
 def _scrape_trade_rankings_for_location(
-    location: EconomicDataLocationChoices,
+    location: LocationChoices,
     years: list[int],
     *,
     profile: TradeRankingProfile,
@@ -251,21 +250,21 @@ def _scrape_trade_rankings_for_location(
     # Usage of dict: keys are provider classification '@code' values; values are human labels.
     product_label_by_code: dict[str, str] | None = profile.product_label_by_code or None
     match location:
-        case EconomicDataLocationChoices.FR:
+        case LocationChoices.FR:
             return get_trade_rankings_from_comext(
                 years,
                 top_n=profile.ingest_top_n,
                 product_codes=profile.product_codes,
                 product_label_by_code=product_label_by_code,
             )
-        case EconomicDataLocationChoices.US:
+        case LocationChoices.US:
             return get_trade_rankings_from_census(
                 years,
                 top_n=profile.ingest_top_n,
                 product_codes=profile.product_codes,
                 product_label_by_code=product_label_by_code,
             )
-        case EconomicDataLocationChoices.JP:
+        case LocationChoices.JP:
             return get_trade_rankings_from_jp_customs(
                 years,
                 top_n=profile.ingest_top_n,
@@ -352,7 +351,7 @@ def _list_trade_product_codes_by_period_flow(
 
 
 def _scrape_trade_partners_by_product(
-    location: EconomicDataLocationChoices,
+    location: LocationChoices,
     years: list[int],
     trade_product_codes_by_period_flow: list[TradeProductCodesByPeriodFlow],
     *,
@@ -364,21 +363,21 @@ def _scrape_trade_partners_by_product(
     # Usage of dict: keys are provider classification '@code' values; values are human labels.
     product_label_by_code: dict[str, str] | None = profile.product_label_by_code or None
     match location:
-        case EconomicDataLocationChoices.FR:
+        case LocationChoices.FR:
             return list_trade_partners_by_product_from_comext(
                 years=years,
                 trade_product_codes_by_period_flow=trade_product_codes_by_period_flow,
                 top_n=profile.ingest_top_n,
                 product_label_by_code=product_label_by_code,
             )
-        case EconomicDataLocationChoices.US:
+        case LocationChoices.US:
             return list_trade_partners_by_product_from_census(
                 years=years,
                 trade_product_codes_by_period_flow=trade_product_codes_by_period_flow,
                 top_n=profile.ingest_top_n,
                 product_label_by_code=product_label_by_code,
             )
-        case EconomicDataLocationChoices.JP:
+        case LocationChoices.JP:
             return list_trade_partners_by_product_from_jp_customs(
                 years=years,
                 trade_product_codes_by_period_flow=trade_product_codes_by_period_flow,
@@ -412,7 +411,7 @@ def _list_trade_rankings_from_product_partner_scrape(
 
 
 def _replace_trade_ranking_product_partner_sets(
-    location: EconomicDataLocationChoices,
+    location: LocationChoices,
     trade_product_codes_by_period_flow: list[TradeProductCodesByPeriodFlow],
     trade_rankings: list[_TradeRankingToUpsert],
     *,
@@ -460,7 +459,7 @@ def _replace_trade_ranking_product_partner_sets(
 class _TradeRankingLocationScrapeRequest(NamedTuple):
     """One location × trade-type scrape job for concurrent trade ranking ingest."""
 
-    location: EconomicDataLocationChoices
+    location: LocationChoices
     trade_type: TradeTypeChoices
     as_of: date
     full_history: bool
@@ -469,7 +468,7 @@ class _TradeRankingLocationScrapeRequest(NamedTuple):
 class _TradeRankingLocationScrape(TypedDict):
     """HTTP scrape payload for one location × trade type (no ORM writes)."""
 
-    location: EconomicDataLocationChoices
+    location: LocationChoices
     trade_type: TradeTypeChoices
     error: str | None
     topn_rankings: list[_TradeRankingToUpsert]
@@ -554,7 +553,7 @@ def _scrape_trade_rankings_location(
 
 
 def _get_upsert_trade_ranking_location_result(
-    location: EconomicDataLocationChoices,
+    location: LocationChoices,
     *,
     trade_type: TradeTypeChoices,
     upserted_count: int,

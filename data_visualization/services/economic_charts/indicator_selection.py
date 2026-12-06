@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 from typing import NamedTuple, TypedDict
 
+from core.models import LocationChoices
 from data_visualization.services.config import (
     CROSS_REGION_COMPARABILITY_WARNING_BY_SERIES_LABEL,
     CROSS_REGION_INFO_DESCRIPTION_BY_SERIES_LABEL,
@@ -20,7 +21,6 @@ from data_visualization.services.economic_charts.common import (
     is_composition_owned_series,
     list_category_subcategory_pairs,
 )
-from economic_overview.models.common import EconomicDataLocationChoices
 from economic_overview.models.economic_indicators import (
     EconomicDataCategoryChoices,
     EconomicDataSubcategoryChoices,
@@ -90,7 +90,7 @@ def get_selected_indicators_by_category_subcategory(
 
 
 def _get_default_mode_for_series_label(
-    location: EconomicDataLocationChoices,
+    location: LocationChoices,
     series_label: str,
 ) -> IndicatorDisplayModeChoices:
     """Return the stored default display mode for a location and series label.
@@ -113,7 +113,7 @@ def _get_default_mode_for_series_label(
 def _encode_indicator_selection(
     series_label: str,
     mode: IndicatorDisplayModeChoices,
-    location: EconomicDataLocationChoices | None = None,
+    location: LocationChoices | None = None,
 ) -> str:
     """Encode a chart selection for form / URL values.
 
@@ -161,14 +161,14 @@ def _encode_cross_region_default_selection(
     return _encode_indicator_selection(
         series_label=series_label,
         mode=_get_default_mode_for_series_label(
-            location=EconomicDataLocationChoices.US,
+            location=LocationChoices.US,
             series_label=series_label,
         ),
     )
 
 
 def _get_default_series_labels_for_chart(
-    location: EconomicDataLocationChoices,
+    location: LocationChoices,
     category: EconomicDataCategoryChoices,
     subcategory: EconomicDataSubcategoryChoices,
 ) -> list[str]:
@@ -191,7 +191,7 @@ def _get_default_series_labels_for_chart(
 
 
 def _encode_default_selection_for_chart(
-    location: EconomicDataLocationChoices | None,
+    location: LocationChoices | None,
     category: EconomicDataCategoryChoices,
     subcategory: EconomicDataSubcategoryChoices,
     *,
@@ -200,8 +200,8 @@ def _encode_default_selection_for_chart(
     """Encode the default selection string for one chart slot (empty when absent)."""
     # Cross-Region has no single country, so resolve defaults as if the chart were US
     # (then the shared ALL entry). The value is still encoded without a location prefix.
-    lookup_location: EconomicDataLocationChoices | None = (
-        EconomicDataLocationChoices.US if cross_region else location
+    lookup_location: LocationChoices | None = (
+        LocationChoices.US if cross_region else location
     )
     if lookup_location is None:
         return ""
@@ -240,7 +240,7 @@ def _encode_default_selection_for_chart(
 
 
 def get_default_indicator_selections(
-    location: EconomicDataLocationChoices,
+    location: LocationChoices,
     # Usage of dict: keys are runtime-derived strings; values match the annotated value type.
 ) -> dict[str, str]:
     """Return chart defaults for one location, keyed by the form field suffix."""
@@ -300,10 +300,10 @@ def _format_eu_cross_region_info_section(
     description_by_location: dict[str, str],
 ) -> str:
     """Build the EU block of a Cross-Region info note from DE / ES / IT / Europe text."""
-    eu_label_by_location: Mapping[EconomicDataLocationChoices, str] = (
+    eu_label_by_location: Mapping[LocationChoices, str] = (
         CROSS_REGION_INFO_LABEL_BY_LOCATION_BY_GROUP[CrossRegionInfoGroup.EU]
     )
-    locations_with_description: list[tuple[EconomicDataLocationChoices, str]] = [
+    locations_with_description: list[tuple[LocationChoices, str]] = [
         (location, location_label)
         for location, location_label in eu_label_by_location.items()
         if description_by_location.get(location.value, "").strip()
@@ -348,7 +348,7 @@ def _build_cross_region_info_description(
     )
     if curated_description:
         return curated_description
-    core_label_by_location: Mapping[EconomicDataLocationChoices, str] = (
+    core_label_by_location: Mapping[LocationChoices, str] = (
         CROSS_REGION_INFO_LABEL_BY_LOCATION_BY_GROUP[CrossRegionInfoGroup.CORE]
     )
     core_lines: list[str] = []
@@ -361,7 +361,7 @@ def _build_cross_region_info_description(
             f"{location_description or 'No series description available.'}"
         )
     fr_description: str = description_by_location.get(
-        EconomicDataLocationChoices.FR.value, ""
+        LocationChoices.FR.value, ""
     ).strip()
     eu_description: str = _format_eu_cross_region_info_section(
         fr_description=fr_description, description_by_location=description_by_location
@@ -393,7 +393,7 @@ def get_indicator_for_line_chart_comparison(
     preferred_indicator: str | None = (
         CROSS_REGION_PREFERRED_INDICATORS_FOR_LINE_CHART_COMPARISON.get(
             (
-                EconomicDataLocationChoices(value=template_candidate.location),
+                LocationChoices(value=template_candidate.location),
                 EconomicDataCategoryChoices(value=template_candidate.category),
                 EconomicDataSubcategoryChoices(value=template_candidate.subcategory),
             )
@@ -458,7 +458,7 @@ def _get_chart_multiselect_indicator(
 
 
 def _list_single_location_chart_multiselect_indicators(
-    location: EconomicDataLocationChoices,
+    location: LocationChoices,
     category: EconomicDataCategoryChoices,
     subcategory: EconomicDataSubcategoryChoices,
 ) -> list[_ChartMultiselectIndicator]:
@@ -548,9 +548,7 @@ def _append_cross_region_chart_multiselect_indicator(
     # US supplies default_mode / measure_type for the shared Cross-Region option.
     us_sample: EconomicIndicatorInformationModel | None = (
         get_indicator_for_line_chart_comparison(
-            candidates=location_candidates.get(
-                EconomicDataLocationChoices.US.value, []
-            ),
+            candidates=location_candidates.get(LocationChoices.US.value, []),
             cross_region=True,
         )
     )
@@ -622,7 +620,7 @@ def _list_cross_region_chart_multiselect_indicators(
 def get_economic_charts_dropdown_values(
     *,
     cross_region: bool,
-    location: EconomicDataLocationChoices | None,
+    location: LocationChoices | None,
 ) -> EconomicChartsDropdownValues:
     """Return location, category, and indicator options for the economic charts page."""
     indicators_by_category_subcategory: list[_IndicatorsByCategorySubcategory] = []

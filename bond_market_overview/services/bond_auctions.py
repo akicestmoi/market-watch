@@ -12,7 +12,6 @@ from bond_market_overview.models.bond_auctions import (
     BondAuctionStatusChoices,
     BondAuctionTenorBucketChoices,
 )
-from bond_market_overview.services.config import BOND_AUCTION_LOCATIONS
 from bond_market_overview.services.scrapers.bond_auctions.aft import (
     list_aft_bond_auctions,
 )
@@ -25,6 +24,7 @@ from bond_market_overview.services.scrapers.bond_auctions.mof import (
 from bond_market_overview.services.scrapers.bond_auctions.ust import (
     list_us_treasury_bond_auctions,
 )
+from core.models import LocationChoices
 from core.services.cache import (
     VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME,
     VersionedRedisCacheName,
@@ -32,7 +32,6 @@ from core.services.cache import (
 )
 from core.services.calendar import get_previous_business_day
 from core.services.concurrency import map_concurrently
-from market_overview.models.common import LocationChoices
 
 # MOF workbooks and Fiscal Data often lag auction day by weeks; keep a wide window.
 _RESULTS_LOOKBACK_BUSINESS_DAYS: int = 45
@@ -297,12 +296,121 @@ def _get_upsert_defaults(
     return defaults
 
 
+def _get_japan_auction_issue_number(security_identifier: str) -> str | None:
+    """Return the MOF issue number when the id is an issued JGB or T-bill."""
+    suffix: str
+    if security_identifier.startswith("TBILL-"):
+        suffix = security_identifier.removeprefix("TBILL-")
+    elif security_identifier.startswith("JGB-"):
+        suffix = security_identifier.rsplit(sep="-", maxsplit=1)[-1]
+    else:
+        return None
+    if suffix.isdigit():
+        return suffix
+    return None
+
+
+def _list_same_tenor_bond_auctions(
+    scraped_auction: ScrapedBondAuction,
+) -> list[BondAuctionModel]:
+    """Return stored auctions on the same day with the same announced tenor."""
+    announced_tenor_label: str | None = scraped_auction["announced_tenor_label"]
+    if announced_tenor_label is None:
+        return []
+    return list(
+        BondAuctionModel.objects.filter(
+            location=scraped_auction["location"],
+            auction_date=scraped_auction["auction_date"],
+            announced_tenor_label=announced_tenor_label,
+        )
+    )
+
+
+def _collapse_japan_placeholder_bond_auction(
+    scraped_auction: ScrapedBondAuction,
+) -> bool:
+    """Fold a tenor-only Japan id into the issued auction.
+
+    Returns False when this scrape is the tenor-only copy and the issued
+    auction is already stored, so the caller should not insert it again.
+    """
+    siblings: list[BondAuctionModel] = _list_same_tenor_bond_auctions(
+        scraped_auction=scraped_auction
+    )
+    issue_number: str | None = _get_japan_auction_issue_number(
+        security_identifier=scraped_auction["security_identifier"]
+    )
+    if issue_number is None:
+        return not any(
+            _get_japan_auction_issue_number(
+                security_identifier=sibling.security_identifier
+            )
+            is not None
+            for sibling in siblings
+        )
+    placeholder: BondAuctionModel | None = next(
+        (
+            sibling
+            for sibling in siblings
+            if sibling.security_identifier != scraped_auction["security_identifier"]
+            and _get_japan_auction_issue_number(
+                security_identifier=sibling.security_identifier
+            )
+            is None
+        ),
+        None,
+    )
+    if placeholder is None:
+        return True
+    issued_exists: bool = any(
+        sibling.security_identifier == scraped_auction["security_identifier"]
+        for sibling in siblings
+    )
+    if issued_exists:
+        placeholder.delete()
+        return True
+    placeholder.security_identifier = scraped_auction["security_identifier"]
+    placeholder.save(update_fields=["security_identifier", "last_modified"])
+    return True
+
+
+def _drop_placeholder_bond_auctions_with_issued_sibling() -> None:
+    """Delete tenor-only Japan auctions that already have an issued sibling."""
+    japan_auctions: list[BondAuctionModel] = list(
+        BondAuctionModel.objects.filter(location=LocationChoices.JP)
+    )
+    for auction in japan_auctions:
+        if (
+            _get_japan_auction_issue_number(
+                security_identifier=auction.security_identifier
+            )
+            is not None
+            or auction.announced_tenor_label is None
+        ):
+            continue
+        issued_sibling_exists: bool = any(
+            _get_japan_auction_issue_number(
+                security_identifier=sibling.security_identifier
+            )
+            is not None
+            for sibling in japan_auctions
+            if sibling.pk != auction.pk
+            and sibling.auction_date == auction.auction_date
+            and sibling.announced_tenor_label == auction.announced_tenor_label
+        )
+        if issued_sibling_exists:
+            auction.delete()
+
+
 def _upsert_scraped_bond_auction(scraped_auction: ScrapedBondAuction) -> None:
     """Insert or advance one auction on its natural identity key.
 
     A later calendar-only scrape must not downgrade an existing completed
-    result back to scheduled / announced.
+    result back to scheduled / announced. A Japan tenor-only id (for example
+    'TBILL-3-month') is the same auction as the later issued id ('TBILL-1425').
     """
+    if not _collapse_japan_placeholder_bond_auction(scraped_auction=scraped_auction):
+        return
     lookup_kwargs: _BondAuctionLookupKwargs = _BondAuctionLookupKwargs(
         location=scraped_auction["location"],
         auction_date=scraped_auction["auction_date"],
@@ -352,7 +460,7 @@ def ingest_bond_auctions(
             f"{start_date.isoformat()}."
         )
     locations: list[LocationChoices] = (
-        [location] if location is not None else list(BOND_AUCTION_LOCATIONS)
+        [location] if location is not None else LocationChoices.main_coverage()
     )
 
     def _scrape_location(
@@ -373,6 +481,7 @@ def ingest_bond_auctions(
         scraped_auctions: list[ScrapedBondAuction] = location_scraped.auctions
         for scraped_auction in scraped_auctions:
             _upsert_scraped_bond_auction(scraped_auction=scraped_auction)
+        _drop_placeholder_bond_auctions_with_issued_sibling()
         results.append(
             BondAuctionIngestionResult(
                 location=auction_location.value,
@@ -435,7 +544,7 @@ def list_bond_auction_models_for_date_window(
         BondAuctionModel.objects.filter(
             auction_date__gte=start_date,
             auction_date__lte=end_date,
-            location__in=[location.value for location in BOND_AUCTION_LOCATIONS],
+            location__in=LocationChoices.get_main_coverage_values(),
             status__in=[
                 BondAuctionStatusChoices.SCHEDULED,
                 BondAuctionStatusChoices.ANNOUNCED,
@@ -507,7 +616,9 @@ def list_bond_auction_results(
     return results
 
 
-def get_latest_bond_auction_date(location: LocationChoices) -> date | None:
+def get_latest_bond_auction_date(
+    location: LocationChoices,
+) -> date | None:
     """Return the newest stored auction date for one location, if any."""
     latest_auction: BondAuctionModel | None = (
         BondAuctionModel.objects.filter(location=location)

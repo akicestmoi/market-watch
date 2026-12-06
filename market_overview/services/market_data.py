@@ -8,8 +8,8 @@ from typing import Literal, TypedDict
 import pandas as pd
 from django.db.models import QuerySet
 
+from core.models import LocationChoices
 from core.services.orm import update_with_logs
-from market_overview.models.common import LocationChoices
 from market_overview.models.market_prices import (
     AssetClassChoices,
     AssetModel,

@@ -4,6 +4,7 @@ from collections import defaultdict
 from collections.abc import Iterator
 from typing import NamedTuple, TypedDict
 
+from core.models import LocationChoices
 from data_visualization.services.config import (
     REAL_GDP_SERIES_LABEL,
     TIME_SERIES_HISTORY_WINDOW,
@@ -18,7 +19,6 @@ from data_visualization.services.economic_recap.table_content.display_values imp
     get_indicator_price_basis,
 )
 from economic_overview.models.common import (
-    EconomicDataLocationChoices,
     EconomicDataSourceChoices,
     IndicatorBaseCurrencyChoices,
     IndicatorBaseUnitChoices,
@@ -54,7 +54,7 @@ class RecapLineKey(NamedTuple):
 class _IndicatorAtLocation(NamedTuple):
     """One indicator contributing a cell on a recap line."""
 
-    location: EconomicDataLocationChoices
+    location: LocationChoices
     indicator: EconomicIndicatorInformationModel
 
 
@@ -146,7 +146,7 @@ def group_indicators_by_recap_line(
         )
         indicators_at_locations_for_line[recap_line_key].append(
             _IndicatorAtLocation(
-                location=EconomicDataLocationChoices(value=indicator.location),
+                location=LocationChoices(value=indicator.location),
                 indicator=indicator,
             )
         )
@@ -194,7 +194,7 @@ class EconomicRecapItem(TypedDict):
 
     category: EconomicDataCategoryChoices
     subcategory: EconomicDataSubcategoryChoices
-    location: EconomicDataLocationChoices
+    location: LocationChoices
     name: str
     display_name: str
     frequency: EconomicPublicationFrequencyChoices
@@ -298,7 +298,7 @@ def _get_recap_current_previous_values(
 
 def get_recap_item_from_economic_data_values(
     indicator: EconomicIndicatorInformationModel,
-    location: EconomicDataLocationChoices,
+    location: LocationChoices,
     line_name: str,
     economic_data_values: list[EconomicDataModel],
 ) -> EconomicRecapItem:
@@ -406,7 +406,7 @@ def _get_recap_line_shared_fields(
 
 def _get_missing_location_recap_item(
     recap_line_key: RecapLineKey,
-    location: EconomicDataLocationChoices,
+    location: LocationChoices,
     shared_fields: _RecapLineSharedFields,
     template_indicator: EconomicIndicatorInformationModel,
 ) -> EconomicRecapItem:
@@ -445,7 +445,7 @@ def _get_missing_location_recap_item(
 
 def _get_recap_item_for_location_on_line(
     recap_line_key: RecapLineKey,
-    location: EconomicDataLocationChoices,
+    location: LocationChoices,
     indicator_for_location: EconomicIndicatorInformationModel,
     shared_fields: _RecapLineSharedFields,
     # Usage of dict: keys are runtime indicator primary keys from the DB query.
@@ -507,7 +507,7 @@ def _build_recap_items_for_one_line(
     recap_line_key: RecapLineKey,
     indicators_at_locations: list[_IndicatorAtLocation],
     template_indicator: EconomicIndicatorInformationModel,
-    locations: list[EconomicDataLocationChoices],
+    locations: list[LocationChoices],
     # Usage of dict: keys are runtime indicator primary keys from the DB query.
     time_series_by_indicator_id: dict[int, list[EconomicDataModel]],
     # Usage of dict: location code → newest-first Real GDP economic data.
@@ -587,7 +587,7 @@ def get_real_gdp_series_by_location(
 
 
 def get_realized_annual_gdp_growth_series_by_location(
-    locations: list[EconomicDataLocationChoices],
+    locations: list[LocationChoices],
 ) -> dict[str, list[EconomicDataModel]]:
     """Return hidden national annual growth series per location for GDP Previous."""
     realized_annual_indicators: list[EconomicIndicatorInformationModel] = list(
@@ -618,7 +618,7 @@ class RecapLineWithItems(NamedTuple):
 
 def list_recap_lines_with_items(
     line_grouping: RecapLineGrouping,
-    locations: list[EconomicDataLocationChoices],
+    locations: list[LocationChoices],
     time_series_by_indicator_id: dict[int, list[EconomicDataModel]],
     real_gdp_series: RealGdpSeriesByLocation,
     realized_annual_series_by_location: dict[str, list[EconomicDataModel]],

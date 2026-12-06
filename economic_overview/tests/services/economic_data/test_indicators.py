@@ -5,11 +5,11 @@ from datetime import UTC, date, datetime, timedelta
 from django.db.models.query import QuerySet
 from django.test import TestCase
 
+from core.models import LocationChoices
 from core.services.calendar import get_local_today
 from core.services.orm import convert_query_to_dictionary_list
 from core.testing import parse_query_for_testing
 from economic_overview.models.common import (
-    EconomicDataLocationChoices,
     EconomicDataSourceChoices,
 )
 from economic_overview.models.economic_indicators import (
@@ -41,7 +41,7 @@ def _expected_fr_indicator_dict() -> dict[str, object]:
     """Return the ORM dump shape for the default FR test indicator."""
     # Usage of dict: convert_query_to_dictionary_list ORM dump shape.
     return {
-        "location": EconomicDataLocationChoices.FR.value,
+        "location": LocationChoices.FR.value,
         "category": EconomicDataCategoryChoices.BUSINESS.value,
         "subcategory": EconomicDataSubcategoryChoices.CONFIDENCE,
         "series_label": "Test Indicator",
@@ -69,7 +69,7 @@ def _expected_jp_indicator_dict() -> dict[str, object]:
     """Return the ORM dump shape for the JP companion test indicator."""
     # Usage of dict: convert_query_to_dictionary_list ORM dump shape.
     return {
-        "location": EconomicDataLocationChoices.JP.value,
+        "location": LocationChoices.JP.value,
         "category": EconomicDataCategoryChoices.GOVERNMENT.value,
         "subcategory": EconomicDataSubcategoryChoices.BUDGET,
         "series_label": "Other Indicator",
@@ -97,7 +97,7 @@ def _create_jp_indicator(*, indicator_id: int = 2) -> EconomicIndicatorInformati
     """Create the JP companion indicator used across several tests."""
     return EconomicIndicatorInformationModel.objects.create(
         id=indicator_id,
-        location=EconomicDataLocationChoices.JP,
+        location=LocationChoices.JP,
         category=EconomicDataCategoryChoices.GOVERNMENT,
         subcategory=EconomicDataSubcategoryChoices.BUDGET,
         series_label="Other Indicator",
@@ -113,7 +113,7 @@ def _create_us_indicator(*, indicator_id: int = 2) -> EconomicIndicatorInformati
     """Create the US companion indicator used across several tests."""
     return EconomicIndicatorInformationModel.objects.create(
         id=indicator_id,
-        location=EconomicDataLocationChoices.US,
+        location=LocationChoices.US,
         category=EconomicDataCategoryChoices.MACROECONOMICS,
         subcategory=EconomicDataSubcategoryChoices.GROWTH,
         series_label="Other Indicator",
@@ -133,7 +133,7 @@ class TestEconomicDataIndicators(TestCase):
         self.indicator: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=1,
-                location=EconomicDataLocationChoices.FR,
+                location=LocationChoices.FR,
                 category=EconomicDataCategoryChoices.BUSINESS,
                 subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
                 series_label="Test Indicator",
@@ -336,7 +336,7 @@ class TestEconomicDataIndicators(TestCase):
         assert result == [
             ScheduleNotSyncedIndicator(
                 full_name="Other Indicator Name",
-                location=EconomicDataLocationChoices.JP.value,
+                location=LocationChoices.JP.value,
                 source=EconomicDataSourceChoices.JP_CABINET_OFFICE.value,
                 is_hidden=True,
                 schedule_sync_status=ScheduleSyncStatusChoices.NOT_SYNCED.value,
@@ -345,7 +345,7 @@ class TestEconomicDataIndicators(TestCase):
             ),
             ScheduleNotSyncedIndicator(
                 full_name="Test Indicator Name",
-                location=EconomicDataLocationChoices.FR.value,
+                location=LocationChoices.FR.value,
                 source=EconomicDataSourceChoices.INSEE.value,
                 is_hidden=False,
                 schedule_sync_status=ScheduleSyncStatusChoices.NOT_SYNCED.value,

@@ -19,13 +19,11 @@ INSEE_CSV_NAME_BY_FREQUENCY: dict[EconomicPublicationFrequencyChoices, str] = {
     EconomicPublicationFrequencyChoices.ANNUAL: "valeurs_annuelles",
 }
 
-
 # Derived France household tickers (INSEE levels).
 INSEE_RDB_NOMINAL_TICKER: str = "011794746"
 INSEE_HH_FCE_CURRENT_PRICE_TICKER: str = "011794863"
 INSEE_HH_FCE_CHAINED_VOLUME_TICKER: str = "011794864"
 INSEE_REAL_RDB_TICKER: str = "011794746_real"
-
 
 # Seeded 'technical_name' → one or more INSEE agenda labels (EN / FR).
 # Usage of tuple: fixed ordered agenda titles whose release days are all kept.

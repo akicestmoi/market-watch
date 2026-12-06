@@ -25,7 +25,7 @@ from bond_market_overview.services.bond_holders import (
     ingest_bond_holders,
     list_bond_holders,
 )
-from bond_market_overview.services.config import BOND_HOLDER_LOCATIONS
+from core.models import LocationChoices
 from core.open_api.schema import (
     ApiTags,
     BadRequestOpenApiResponse,
@@ -37,7 +37,6 @@ from core.open_api.schema import (
 from core.open_api.serializers import get_serializer_payload
 from core.services.locks import ResourceLocked
 from core.views import BaseAPIView
-from market_overview.models.common import LocationChoices
 
 
 class _IngestBondHoldersValidatedData(TypedDict):
@@ -70,13 +69,13 @@ def _parse_optional_bond_holder_location(
     """Return a supported location, None for all, or a 400 Response if invalid."""
     if not location_raw:
         return None
-    location: LocationChoices = LocationChoices(value=location_raw)
-    if location not in BOND_HOLDER_LOCATIONS:
+    try:
+        return LocationChoices(value=location_raw)
+    except ValueError:
         return Response(
             data={"message": "location must be US, FR, or JP"},
             status=status.HTTP_400_BAD_REQUEST,
         )
-    return location
 
 
 def _parse_optional_bond_holder_instrument_type(

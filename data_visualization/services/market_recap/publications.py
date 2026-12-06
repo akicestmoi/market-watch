@@ -6,6 +6,7 @@ from typing import NamedTuple
 from dateutil.relativedelta import relativedelta
 from django.db.models import Q
 
+from core.models import LocationChoices
 from core.services.calculations.time_series import (
     TimeSeriesPoint,
     build_ratio_percent_time_series,
@@ -43,7 +44,6 @@ from data_visualization.services.time_series import (
     scale_amount_between_magnitudes,
 )
 from economic_overview.models.common import (
-    EconomicDataLocationChoices,
     IndicatorAmountMagnitudeChoices,
     IndicatorBaseUnitChoices,
 )
@@ -541,7 +541,7 @@ def _format_indicator_as_day_event(
     )
     return DayEvent(
         name=indicator.series_label,
-        location=str(EconomicDataLocationChoices(value=indicator.location).label),
+        location=str(LocationChoices(value=indicator.location).label),
         mode=indicator_default_display_mode.value,
         value=format_indicator_value(
             value=indicator_value_triplet.current,

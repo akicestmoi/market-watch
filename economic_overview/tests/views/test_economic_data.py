@@ -7,8 +7,8 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.test import APITestCase
 
+from core.models import LocationChoices
 from economic_overview.models.common import (
-    EconomicDataLocationChoices,
     EconomicDataSourceChoices,
 )
 from economic_overview.models.economic_indicators import (
@@ -27,7 +27,7 @@ def _fr_indicator_response_payload() -> dict[str, object]:
     # Usage of dict: DRF response.json() wire shape.
     return {
         "full_name": "Test Indicator Name",
-        "location": EconomicDataLocationChoices.FR.value,
+        "location": LocationChoices.FR.value,
         "category": EconomicDataCategoryChoices.BUSINESS.value,
         "subcategory": EconomicDataSubcategoryChoices.CONFIDENCE.value,
         "series_label": "Test Indicator",
@@ -51,7 +51,7 @@ def _jp_indicator_response_payload() -> dict[str, object]:
     # Usage of dict: DRF response.json() wire shape.
     return {
         "full_name": "Second test indicator name",
-        "location": EconomicDataLocationChoices.JP.value,
+        "location": LocationChoices.JP.value,
         "category": EconomicDataCategoryChoices.MACROECONOMICS.value,
         "subcategory": EconomicDataSubcategoryChoices.GROWTH.value,
         "series_label": "Second test indicator",
@@ -100,7 +100,7 @@ class TestGenerateBaseEconomicIndicatorInformationView(APITestCase):
         self.indicator: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=1,
-                location=EconomicDataLocationChoices.FR,
+                location=LocationChoices.FR,
                 category=EconomicDataCategoryChoices.BUSINESS,
                 subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
                 series_label="Test Indicator",
@@ -114,7 +114,7 @@ class TestGenerateBaseEconomicIndicatorInformationView(APITestCase):
         self.indicator_next: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=2,
-                location=EconomicDataLocationChoices.JP,
+                location=LocationChoices.JP,
                 category=EconomicDataCategoryChoices.MACROECONOMICS,
                 subcategory=EconomicDataSubcategoryChoices.GROWTH,
                 series_label="Second test indicator",
@@ -191,7 +191,7 @@ class TestGenerateBaseEconomicIndicatorInformationView(APITestCase):
         }
         assert EconomicIndicatorInformationModel.objects.filter(
             id=2,
-            location=EconomicDataLocationChoices.FR,
+            location=LocationChoices.FR,
             category=EconomicDataCategoryChoices.BUSINESS,
             subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
             series_label="New Test Indicator",
@@ -481,7 +481,7 @@ class TestIngestLatestEconomicDataView(APITestCase):
         self.indicator: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=1,
-                location=EconomicDataLocationChoices.FR,
+                location=LocationChoices.FR,
                 category=EconomicDataCategoryChoices.BUSINESS,
                 subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
                 series_label="Test Indicator",

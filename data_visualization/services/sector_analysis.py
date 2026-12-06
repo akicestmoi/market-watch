@@ -6,12 +6,13 @@ from typing import TypedDict
 
 from pydantic import TypeAdapter
 
+from core.models import LocationChoices
 from data_visualization.services.cache import (
     get_cached_sector_analysis_page,
     set_cached_sector_analysis_page,
 )
 from data_visualization.services.config import SECTOR_ANALYSIS_HISTORY_CALENDAR_DAYS
-from market_overview.models.common import EquityIndexChoices, LocationChoices
+from market_overview.models.common import EquityIndexChoices
 from market_overview.services.config import EQUITY_INDEX_BY_LOCATION
 from market_overview.services.earnings_watchlist.watchlist_companies_listings import (
     EarningsWatchlistCompany,

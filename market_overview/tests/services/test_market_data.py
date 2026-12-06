@@ -4,9 +4,9 @@ from datetime import date, datetime, timedelta
 
 from django.test import TestCase
 
+from core.models import LocationChoices
 from core.services.orm import convert_query_to_dictionary_list
 from core.testing import parse_query_for_testing
-from market_overview.models.common import LocationChoices
 from market_overview.models.market_prices import (
     AssetClassChoices,
     AssetModel,

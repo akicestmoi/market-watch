@@ -73,6 +73,15 @@ class GenerateBaseScheduledTasksResponseSerializer(APISerializer):
     upserted_count: IntegerField = serializers.IntegerField()
 
 
+class RunScheduledTaskResponseSerializer(APISerializer):
+    """Response after handing one scheduled-task slot to the worker."""
+
+    message: CharField = serializers.CharField()
+    event_id: IntegerField = serializers.IntegerField()
+    task_name: CharField = serializers.CharField()
+    celery_task_id: CharField = serializers.CharField()
+
+
 class ScheduledTaskRunRecordSerializer(APISerializer):
     """One stored ScheduledTaskRun from the database."""
 

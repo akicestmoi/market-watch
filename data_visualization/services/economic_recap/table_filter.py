@@ -4,6 +4,7 @@ from datetime import date
 from enum import StrEnum
 from typing import NamedTuple
 
+from core.models import LocationChoices
 from core.services.calendar import get_market_watch_as_of_date, get_month_end_date
 from data_visualization.services.config import (
     ECONOMIC_RECAP_AS_OF_YEAR_START,
@@ -13,14 +14,13 @@ from data_visualization.services.config import (
 from data_visualization.services.economic_recap.table_structure import (
     EconomicRecapCategoryGroup,
 )
-from economic_overview.models.common import EconomicDataLocationChoices
 
 
 class EconomicRecapSelectedLocation(NamedTuple):
     """Selected recap region code and matching location enum."""
 
     selected_region: str
-    selected_location: EconomicDataLocationChoices
+    selected_location: LocationChoices
 
 
 def get_selected_location_for_economic_recap(
@@ -34,7 +34,7 @@ def get_selected_location_for_economic_recap(
     # First configured region is the default when the query omits or invents one.
     default_region: str = region_codes[0]
     selected_region: str | None = region if region in region_codes else default_region
-    selected_location: EconomicDataLocationChoices = EconomicDataLocationChoices(
+    selected_location: LocationChoices = LocationChoices(
         value=selected_region,
     )
     return EconomicRecapSelectedLocation(

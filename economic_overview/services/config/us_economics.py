@@ -66,7 +66,6 @@ FRED_RELEASE_EASTERN_TIME_BY_RELEASE_ID: dict[int, tuple[int, int]] = {
     97: (8, 30),  # New Residential Construction
 }
 
-
 # US household ratios derived from FRED levels.
 FRED_HH_SAVING_AMOUNT_TICKER: str = "PMSAVE"
 FRED_HH_SAVING_INCOME_TICKER: str = "DSPI"
@@ -152,7 +151,6 @@ FRED_GOVERNMENT_DEBT_SECURITIES_TICKER: str = "BOGZ1FL374122005Q"
 FRED_GOVERNMENT_DEBT_LOANS_TICKER: str = "BOGZ1FL374123005Q"
 FRED_GOVERNMENT_DEBT_TICKER: str = "gg_debt_securities_loans"
 
-
 # ---------------------------------------------------------------------------
 # BEA — NIPA government expenditures by function
 # ---------------------------------------------------------------------------
@@ -181,7 +179,6 @@ BEA_GOVERNMENT_EXPENDITURES_LINE_BY_TICKER: dict[str, str] = {
     "bea_t31600_income_security": "36",
 }
 
-
 # ---------------------------------------------------------------------------
 # Census ACS / PUMS inequality
 # ---------------------------------------------------------------------------
@@ -209,7 +206,6 @@ CENSUS_ACS_RELEASE_SCHEDULE_URL: str = (
 # ACS public release clock is Eastern morning when Census posts a civil date.
 CENSUS_ACS_EASTERN_RELEASE_HOUR: int = 12
 CENSUS_ACS_EASTERN_RELEASE_MINUTE: int = 0
-
 
 # ---------------------------------------------------------------------------
 # University of Michigan — Surveys of Consumers
@@ -244,7 +240,6 @@ NAHB_HMI_RELEASE_DATES_URL: str = (
 # Official HMI embargo clock (NAHB release-dates page).
 NAHB_HMI_EASTERN_RELEASE_HOUR: int = 10
 NAHB_HMI_EASTERN_RELEASE_MINUTE: int = 0
-
 
 # ---------------------------------------------------------------------------
 # ISM — Manufacturing / Services PMI
@@ -283,7 +278,6 @@ ISM_2026_RELEASE_DAY_BY_MONTH: dict[int, tuple[int, int]] = {
     11: (2, 4),
     12: (1, 3),
 }
-
 
 # BLS Employment Cost Index schedule (FRED release 11 often has no future rows).
 # Official dates/times from https://www.bls.gov/schedule/news_release/eci.htm

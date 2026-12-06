@@ -20,7 +20,7 @@ from bond_market_overview.services.bond_auctions import (
 from bond_market_overview.views.bond_auctions import (
     _IngestBondAuctionsResponse,
 )
-from market_overview.models.common import LocationChoices
+from core.models import LocationChoices
 
 LOCK_ACQUIRED = sentinel.LOCK_ACQUIRED
 

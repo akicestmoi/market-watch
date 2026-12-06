@@ -6,15 +6,8 @@ from rest_framework import serializers
 from rest_framework.fields import ChoiceField, DateField
 
 from bond_market_overview.models.bond_holders import BondHolderInstrumentTypeChoices
-from bond_market_overview.services.config import (
-    BOND_AUCTION_LOCATIONS,
-    BOND_HOLDER_LOCATIONS,
-)
+from core.models import LocationChoices
 from core.open_api.serializers import APISerializer
-
-_BOND_AUCTION_LOCATION_CHOICES: list[tuple[str, object]] = [
-    (location.value, location.label) for location in BOND_AUCTION_LOCATIONS
-]
 
 
 class IngestBondAuctionsSerializer(APISerializer):
@@ -25,7 +18,7 @@ class IngestBondAuctionsSerializer(APISerializer):
         help_text="Auction day to ingest (usually Market Watch as-of).",
     )
     location: ChoiceField = serializers.ChoiceField(
-        choices=_BOND_AUCTION_LOCATION_CHOICES,
+        choices=LocationChoices.main_coverage_choices(),
         required=False,
         allow_blank=True,
         allow_null=True,
@@ -38,7 +31,7 @@ class IngestHistoricalBondAuctionsSerializer(APISerializer):
     start_date: DateField = serializers.DateField(required=True)
     end_date: DateField = serializers.DateField(required=True)
     location: ChoiceField = serializers.ChoiceField(
-        choices=_BOND_AUCTION_LOCATION_CHOICES,
+        choices=LocationChoices.main_coverage_choices(),
         required=False,
         allow_blank=True,
         allow_null=True,
@@ -68,7 +61,7 @@ class GetBondAuctionsSerializer(APISerializer):
     """List stored bond auctions filtered by location and optional date window."""
 
     location: ChoiceField = serializers.ChoiceField(
-        choices=_BOND_AUCTION_LOCATION_CHOICES,
+        choices=LocationChoices.main_coverage_choices(),
         required=False,
         allow_blank=True,
         allow_null=True,
@@ -77,26 +70,17 @@ class GetBondAuctionsSerializer(APISerializer):
     end_date: DateField = serializers.DateField(required=False)
 
 
-_BOND_HOLDER_LOCATION_CHOICES: list[tuple[str, object]] = [
-    (location.value, location.label) for location in BOND_HOLDER_LOCATIONS
-]
-_BOND_HOLDER_INSTRUMENT_CHOICES: list[tuple[str, object]] = [
-    (instrument_type.value, instrument_type.label)
-    for instrument_type in BondHolderInstrumentTypeChoices
-]
-
-
 class GetBondHoldersSerializer(APISerializer):
     """List stored bond holders filtered by location, instrument, and date window."""
 
     location: ChoiceField = serializers.ChoiceField(
-        choices=_BOND_HOLDER_LOCATION_CHOICES,
+        choices=LocationChoices.main_coverage_choices(),
         required=False,
         allow_blank=True,
         allow_null=True,
     )
     instrument_type: ChoiceField = serializers.ChoiceField(
-        choices=_BOND_HOLDER_INSTRUMENT_CHOICES,
+        choices=BondHolderInstrumentTypeChoices.choices,
         required=False,
         allow_blank=True,
         allow_null=True,
@@ -110,7 +94,7 @@ class IngestBondHoldersSerializer(APISerializer):
 
     date: DateField = serializers.DateField(required=True)
     location: ChoiceField = serializers.ChoiceField(
-        choices=_BOND_HOLDER_LOCATION_CHOICES,
+        choices=LocationChoices.main_coverage_choices(),
         required=False,
         allow_blank=True,
         allow_null=True,
@@ -123,7 +107,7 @@ class IngestHistoricalBondHoldersSerializer(APISerializer):
     start_date: DateField = serializers.DateField(required=True)
     end_date: DateField = serializers.DateField(required=True)
     location: ChoiceField = serializers.ChoiceField(
-        choices=_BOND_HOLDER_LOCATION_CHOICES,
+        choices=LocationChoices.main_coverage_choices(),
         required=False,
         allow_blank=True,
         allow_null=True,

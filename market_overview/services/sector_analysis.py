@@ -13,12 +13,13 @@ from dateutil.relativedelta import relativedelta
 from django.db.models import QuerySet
 from pydantic import TypeAdapter, ValidationError
 
+from core.models import LocationChoices
 from core.services.cache import (
     VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME,
     VersionedRedisCacheName,
     bump_versioned_redis_cache,
 )
-from market_overview.models.common import EquityIndexChoices, LocationChoices
+from market_overview.models.common import EquityIndexChoices
 from market_overview.models.sector_analysis import (
     IndexMemberModel,
     IndexSubsectorDailyMoveModel,

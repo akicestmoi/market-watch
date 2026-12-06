@@ -5,6 +5,7 @@ from typing import NamedTuple, TypedDict
 from django.db.models import Q
 from pydantic import TypeAdapter
 
+from core.models import LocationChoices
 from core.services.calculations.time_series import TimeSeriesPoint
 from data_visualization.services.cache import (
     EconomicDisplayCacheType,
@@ -59,7 +60,6 @@ from data_visualization.services.economic_recap.table_content.display_values imp
 from data_visualization.services.time_series import (
     transform_time_series_for_display_mode,
 )
-from economic_overview.models.common import EconomicDataLocationChoices
 from economic_overview.models.economic_indicators import (
     EconomicDataCategoryChoices,
     EconomicDataSubcategoryChoices,
@@ -78,7 +78,7 @@ def _format_chart_series_legend_label(
 ) -> str:
     """Return the legend label for one plotted series."""
     if legend_location_only:
-        return str(EconomicDataLocationChoices(value=indicator.location).label)
+        return str(LocationChoices(value=indicator.location).label)
     return format_series_legend_label(
         indicator=indicator,
         mode=mode,
@@ -482,11 +482,11 @@ def _list_chart_indicators_for_slot(
 
 
 def _list_detailed_selections_for_chart_slot(
-    region: EconomicDataLocationChoices | None,
+    region: LocationChoices | None,
     selected_raw: list[str],
     *,
     cross_region: bool,
-    countries: list[EconomicDataLocationChoices] | None,
+    countries: list[LocationChoices] | None,
 ) -> list[SelectedIndicatorAndModeWithLocation]:
     """Parse raw selections and attach the locations whose series to load."""
     selected_indicators_and_modes: list[SelectedIndicatorAndMode] = (
@@ -543,11 +543,11 @@ class _ChartSlotSeriesInputs(NamedTuple):
 def _get_chart_slot_series_inputs(
     category: EconomicDataCategoryChoices,
     subcategory: EconomicDataSubcategoryChoices,
-    region: EconomicDataLocationChoices | None,
+    region: LocationChoices | None,
     selected_raw: list[str],
     *,
     cross_region: bool,
-    countries: list[EconomicDataLocationChoices] | None,
+    countries: list[LocationChoices] | None,
 ) -> _ChartSlotSeriesInputs | None:
     """Return series inputs for one chart slot, or None when nothing is selected."""
     detailed_selection: list[SelectedIndicatorAndModeWithLocation] = (
@@ -594,12 +594,12 @@ def _get_chart_slot_series_inputs(
 def _build_chart_data_for_one_category_subcategory(
     category: EconomicDataCategoryChoices,
     subcategory: EconomicDataSubcategoryChoices,
-    region: EconomicDataLocationChoices | None,
+    region: LocationChoices | None,
     selected_raw: list[str],
     period_window: ChartPeriodWindow,
     *,
     cross_region: bool,
-    countries: list[EconomicDataLocationChoices] | None = None,
+    countries: list[LocationChoices] | None = None,
 ) -> EconomicChartsData:
     """Build the chart series payload for one category and subcategory."""
     empty_chart: EconomicChartsData = _get_empty_economic_charts_data(
@@ -653,12 +653,12 @@ def _build_charts_cache_fingerprint(
 
 
 def _build_economic_charts_data(
-    location: EconomicDataLocationChoices | None,
+    location: LocationChoices | None,
     selected_indicators_by_chart: list[SelectedIndicatorsByCategorySubcategory],
     period_window: ChartPeriodWindow,
     *,
     cross_region: bool,
-    countries: list[EconomicDataLocationChoices] | None = None,
+    countries: list[LocationChoices] | None = None,
 ) -> list[EconomicChartsData]:
     """Build chart series payloads for every category and subcategory slot."""
     # Usage of dict: keys are category/subcategory pairs from the request.
@@ -684,14 +684,14 @@ def _build_economic_charts_data(
 
 
 def get_economic_charts_data(
-    location: EconomicDataLocationChoices | None,
+    location: LocationChoices | None,
     selected_indicators_by_chart: (
         list[SelectedIndicatorsByCategorySubcategory] | None
     ) = None,
     period_window: ChartPeriodWindow = ChartPeriodWindow.TEN_YEARS,
     *,
     cross_region: bool = False,
-    countries: list[EconomicDataLocationChoices] | None = None,
+    countries: list[LocationChoices] | None = None,
 ) -> list[EconomicChartsData]:
     """Return economic charts data for every category and subcategory slot.
 
@@ -703,7 +703,7 @@ def get_economic_charts_data(
     fingerprint_location: str = (
         "CROSS" if cross_region else (location.value if location is not None else "")
     )
-    active_countries: list[EconomicDataLocationChoices] = (
+    active_countries: list[LocationChoices] = (
         list(countries)
         if countries is not None
         else list(ECONOMIC_CHARTS_CROSS_REGION_LOCATIONS)

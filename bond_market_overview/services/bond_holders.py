@@ -11,10 +11,7 @@ from bond_market_overview.models.bond_holders import (
     BondHolderModel,
     BondHolderUpdateLogModel,
 )
-from bond_market_overview.services.config import (
-    BOND_HOLDER_HISTORY_START,
-    BOND_HOLDER_LOCATIONS,
-)
+from bond_market_overview.services.config import BOND_HOLDER_HISTORY_START
 from bond_market_overview.services.scrapers.bond_holders.bdf import (
     list_bdf_det2_bond_holders,
 )
@@ -28,6 +25,7 @@ from bond_market_overview.services.scrapers.bond_holders.common import (
 from bond_market_overview.services.scrapers.bond_holders.fred import (
     list_fred_z1_bond_holders,
 )
+from core.models import LocationChoices
 from core.services.cache import (
     VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME,
     VersionedRedisCacheName,
@@ -36,7 +34,6 @@ from core.services.cache import (
 from core.services.calendar import get_local_today
 from core.services.locks import acquire_redis_lock
 from core.services.orm import upsert_with_logs
-from market_overview.models.common import LocationChoices
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -216,7 +213,7 @@ def ingest_bond_holders(
     if window_end < window_start:
         raise ValueError("end_date is before start_date.")
     locations: list[LocationChoices] = (
-        [location] if location is not None else list(BOND_HOLDER_LOCATIONS)
+        [location] if location is not None else LocationChoices.main_coverage()
     )
     results: list[BondHolderIngestionResult] = []
     with acquire_redis_lock(

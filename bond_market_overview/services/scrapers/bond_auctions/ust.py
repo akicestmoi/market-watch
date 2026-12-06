@@ -26,7 +26,7 @@ from bond_market_overview.services.scrapers.bond_auctions.downloads import (
 from bond_market_overview.services.scrapers.bond_auctions.schedules import (
     list_us_treasury_direct_upcoming_auctions,
 )
-from market_overview.models.common import LocationChoices
+from core.models import LocationChoices
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 

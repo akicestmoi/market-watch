@@ -1,0 +1,223 @@
+{% load static %}
+{% load humanize %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Market Data for {{ reference_date|default:default_reference_date }}</title>
+    <link href="{% static 'css/navbar.css' %}?v=20261205v" rel="stylesheet">
+    <link href="{% static 'css/market_recap.css' %}?v=20261205u" rel="stylesheet">
+    <link href="{% static 'css/error_modal.css' %}" rel="stylesheet">
+</head>
+
+<body>
+    {% csrf_token %}
+    {% include "_navbar.html" %}
+    <!-- Header -->
+    <div class="header">
+        <div class="header-bar">
+            <div class="header-week" id="headerWeek">
+                <div class="header-week-pager">
+                    <button type="button" class="header-week-nav" id="previousWeekBtn"
+                        aria-label="Previous week">&lsaquo;</button>
+                    <span class="header-week-label" id="weekLabel">{{ week_label }}</span>
+                    <button type="button" class="header-week-nav" id="nextWeekBtn"
+                        aria-label="Next week">&rsaquo;</button>
+                </div>
+                <button type="button" class="btn-primary" id="weeklyRecapBtn"
+                    {% if not weekly_recap_unlocked %}disabled{% endif %}
+                    title="{% if weekly_recap_unlocked %}Open weekly recap{% else %}Unlocks on the Saturday after this week's Friday{% endif %}">
+                    Weekly recap
+                </button>
+            </div>
+            <div class="header-form">
+                <form method="get" class="header-date-form">
+                    <label for="reference_date">Target Date:</label>
+                    <input type="date" id="reference_date" name="reference_date"
+                        value="{{ reference_date|default:default_reference_date }}">
+                    <label for="previous_date">Previous Date:</label>
+                    <input type="date" id="previous_date" name="previous_date"
+                        value="{{ previous_date|default:default_previous_date }}">
+                    <button type="button" class="btn-primary" id="lastBtn">Last</button>
+                    {% with comparison_period=request.GET.comparison_period|default:"day" %}
+                    <label for="comparisonPeriod">Compared to:</label>
+                    <select id="comparisonPeriod" name="comparison_period"
+                        class="comparison-period-select" aria-label="Compared to">
+                        <option value="day"{% if comparison_period == "day" %} selected{% endif %}>Day</option>
+                        <option value="week"{% if comparison_period == "week" %} selected{% endif %}>Week</option>
+                        <option value="month"{% if comparison_period == "month" %} selected{% endif %}>Month</option>
+                        <option value="year"{% if comparison_period == "year" %} selected{% endif %}>Year</option>
+                        <option value="custom"{% if comparison_period == "custom" %} selected{% endif %}>Custom</option>
+                    </select>
+                    {% endwith %}
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Daily Market Recap -->
+    <div class="daily-recap-panel" id="dailyRecapPanel">
+        <div class="daily-recap-card" id="dailyRecapCard">
+            <div class="daily-recap-header">
+                <button type="button" class="daily-recap-toggle" id="dailyRecapToggle" aria-expanded="false">
+                    <span class="daily-recap-toggle-icon" aria-hidden="true">▸</span>
+                    <h2 id="dailyRecapTitle">Daily Market Recap</h2>
+                </button>
+                <div class="daily-recap-actions">
+                    <button type="button" class="btn-primary" id="generateRecapBtn">
+                        Generate new recap
+                    </button>
+                    <button type="button" class="btn-primary" id="openChatBtn">
+                        Fix recap with agent
+                    </button>
+                </div>
+            </div>
+            <div class="daily-recap-body" id="dailyRecapBody">
+                <div id="dailyRecapContent">Loading…</div>
+                {% include "_day_economic_events.html" %}
+                <div class="daily-recap-detail" id="dailyRecapDetail" hidden></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Agent Chat Modal -->
+    <div class="agent-chat-overlay" id="agentChatOverlay" aria-hidden="true">
+        <div class="agent-chat-card" role="dialog" aria-modal="true" aria-labelledby="agentChatTitle">
+            <div class="agent-chat-header">
+                <h2 id="agentChatTitle">Fix recap with agent</h2>
+                <button type="button" class="agent-chat-close" id="agentChatClose" aria-label="Close">&times;</button>
+            </div>
+            <div class="agent-chat-history-label">Chat history</div>
+            <div class="agent-chat-messages" id="agentChatMessages" aria-live="polite"></div>
+            <div class="agent-chat-form" id="agentChatForm">
+                <textarea id="agentChatInput" rows="3" placeholder="Fix recap with agent"></textarea>
+                <button type="button" class="btn-primary" id="agentChatSendBtn">Send</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Columns -->
+    <div class="columns">
+        <!-- LEFT COLUMN -->
+        <div class="market-recap-column">
+            {% for asset_class_data in data_to_display %}
+            {% if asset_class_data.asset_class in left_asset_classes %}
+            {% include "_asset_class_card.html" with asset_classes=data_to_display %}
+            {% endif %}
+            {% endfor %}
+        </div>
+
+        <!-- RIGHT COLUMN -->
+        <div class="market-recap-column">
+            {% for asset_class_data in data_to_display %}
+            {% if asset_class_data.asset_class in right_asset_classes %}
+            {% include "_asset_class_card.html" with asset_classes=data_to_display %}
+            {% endif %}
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- FX Heatmap + Metrics Section -->
+    <div class="fx-matrix-container" id="fxMatrixContainer" style="display: none;">
+        <div class="fx-section-row">
+            <div class="asset-class-card fx-heatmap-card">
+                <h2>FX Heatmap</h2>
+                <div class="location-card">
+                    <table class="fx-matrix-table" id="fxMatrixTable">
+                        <thead id="fxMatrixHeader"></thead>
+                        <tbody id="fxMatrixBody"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="asset-class-card fx-metrics-card">
+                <h2>FX Metrics</h2>
+                <div class="location-card">
+                    <table class="fx-matrix-table fx-metrics-table" id="fxMetricsTable">
+                        <thead id="fxMetricsHeader"></thead>
+                        <tbody id="fxMetricsBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Loading Modal -->
+    <div class="loading-modal-overlay" id="loading-modal-overlay">
+        <div class="loading-modal">
+            <div class="loading-spinner"></div>
+            <p class="loading-text" id="loading-modal-text">Processing request...</p>
+        </div>
+    </div>
+
+    <!-- Generate Recap Confirmation Modal -->
+    <div class="confirm-modal-overlay" id="generate-recap-confirm-overlay">
+        <div class="confirm-modal">
+            <div class="confirm-modal-header">
+                <h3 class="confirm-modal-title">Confirm Generate Recap</h3>
+                <button type="button" class="modal-close" id="generateRecapConfirmClose" aria-label="Close">&times;</button>
+            </div>
+            <div class="confirm-modal-body">
+                <p id="generateRecapConfirmMessage">
+                    Generate a new daily market recap? This will run in the background and may take a while. You can keep using the site. A notice will appear when the recap is ready.
+                </p>
+            </div>
+            <div class="confirm-modal-footer">
+                <button type="button" class="btn-cancel" id="generateRecapConfirmCancel">Cancel</button>
+                <button type="button" class="btn-primary" id="generateRecapConfirmOk">Generate</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Weekly Recap Modal -->
+    <div class="weekly-recap-overlay" id="weeklyRecapOverlay" aria-hidden="true">
+        <div class="weekly-recap-card" role="dialog" aria-modal="true" aria-labelledby="weeklyRecapTitle">
+            <div class="weekly-recap-header">
+                <h2 id="weeklyRecapTitle">Weekly Market Recap</h2>
+                <div class="weekly-recap-actions">
+                    <button type="button" class="btn-primary" id="regenerateWeeklyRecapBtn">
+                        Regenerate weekly recap
+                    </button>
+                    <button type="button" class="weekly-recap-close" id="weeklyRecapClose" aria-label="Close">&times;</button>
+                </div>
+            </div>
+            <div class="weekly-recap-body" id="weeklyRecapBody">
+                <div id="weeklyRecapContent">Loading…</div>
+                <div class="weekly-recap-detail" id="weeklyRecapDetail"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        window.defaultReferenceDate = "{{ default_reference_date }}";
+        window.defaultPreviousDate = "{{ default_previous_date }}";
+        window.weekFriday = "{{ week_friday }}";
+        window.previousWeekFriday = "{{ previous_week_friday }}";
+        window.nextWeekFriday = "{{ next_week_friday }}";
+        window.weeklyRecapUnlocked = {{ weekly_recap_unlocked|yesno:"true,false" }};
+        window.parisToday = "{{ paris_today }}";
+        window.fxMatrixOrder = {{ fx_matrix_order | safe }};
+        {% if fx_matrix %}
+        window.fxMatrix = {{ fx_matrix | safe }};
+        {% else %}
+        window.fxMatrix = null;
+        {% endif %}
+    </script>
+    {{ fx_currency_metrics|json_script:"fx-currency-metrics-data" }}
+    <script src="{% static 'js/errors.js' %}"></script>
+    {% if error_messages %}
+    <script>
+        window.errorMessages = {{ error_messages | safe }};
+    </script>
+    {% endif %}
+    <script src="{% static 'js/comparison_period.js' %}"></script>
+    <script src="{% static 'js/location_flags.js' %}"></script>
+    <script src="{% static 'js/market_recap/agent_chat_storage.js' %}"></script>
+    <script src="{% static 'js/market_recap/header_controls.js' %}"></script>
+    <script src="{% static 'js/market_recap/daily_recap.js' %}?v=20261205w"></script>
+    <script src="{% static 'js/market_recap/weekly_recap.js' %}?v=20261205w"></script>
+    <script src="{% static 'js/market_recap/agent_chat.js' %}"></script>
+    <script src="{% static 'js/market_recap/init.js' %}"></script>
+</body>
+
+</html>

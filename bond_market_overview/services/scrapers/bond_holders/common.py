@@ -8,8 +8,8 @@ from bond_market_overview.models.bond_holders import (
     BondHolderInstrumentTypeChoices,
     BondHolderTypeChoices,
 )
+from core.models import LocationChoices
 from core.services.calendar import get_month_end_date
-from market_overview.models.common import LocationChoices
 
 _QUARTER_START_MONTHS: set[int] = {1, 4, 7, 10}
 _QUARTER_END_MONTHS: set[int] = {3, 6, 9, 12}

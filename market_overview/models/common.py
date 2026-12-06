@@ -6,32 +6,6 @@ from django.utils.translation import gettext_lazy as _
 from core.models import get_choice_from_label, get_choice_labels
 
 
-class LocationChoices(models.TextChoices):
-    """Market and economy location codes for assets and prices."""
-
-    US = "US", _(message="United States")
-    EU = "EU", _(message="Europe")
-    DE = "DE", _(message="Germany")
-    FR = "FR", _(message="France")
-    JP = "JP", _(message="Japan")
-
-    @classmethod
-    def from_label(cls, label: str) -> LocationChoices:
-        """Return the location choice matching the given display label."""
-        return get_choice_from_label(choices=cls, label=label)
-
-    @classmethod
-    def ordered(cls) -> list[LocationChoices]:
-        """Ordered list of location choices."""
-        order: list[str] = ["US", "EU", "DE", "FR", "JP"]
-        return [cls[value] for value in order]
-
-    @classmethod
-    def get_labels(cls) -> list[str]:
-        """Display labels in 'ordered()' order."""
-        return get_choice_labels(choices=cls)
-
-
 class EquityIndexChoices(models.TextChoices):
     """Equity index whose members we rebuild for sector analysis."""
 

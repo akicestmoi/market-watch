@@ -12,6 +12,7 @@ from bond_market_overview.models.bond_auctions import (
     BondAuctionStatusChoices,
     BondAuctionTenorBucketChoices,
 )
+from core.models import LocationChoices
 from data_visualization.services.config import (
     ECONOMIC_EVENTS_CACHED_WEEKS,
     ECONOMIC_EVENTS_PAST_WEEKS,
@@ -43,7 +44,6 @@ from data_visualization.services.economic_events.publications import (
     get_upcoming_events_from_publication_schedules,
 )
 from economic_overview.models.common import (
-    EconomicDataLocationChoices,
     EconomicDataSourceChoices,
 )
 from economic_overview.models.economic_indicators import (
@@ -54,7 +54,7 @@ from economic_overview.models.economic_indicators import (
     EconomicPublicationFrequencyChoices,
 )
 from economic_overview.models.publication import PublicationScheduleModel
-from market_overview.models.common import EquityIndexChoices, LocationChoices
+from market_overview.models.common import EquityIndexChoices
 from market_overview.models.earnings import EarningsWatchlistModel
 from market_overview.models.holidays import HolidayModel
 
@@ -308,7 +308,7 @@ class TestUpcomingEvents(TestCase):
         self.indicator: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=1,
-                location=EconomicDataLocationChoices.FR,
+                location=LocationChoices.FR,
                 category=EconomicDataCategoryChoices.BUSINESS,
                 subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
                 series_label="Test Indicator",
@@ -631,9 +631,9 @@ class TestUpcomingEvents(TestCase):
             time=time(hour=10, minute=30, second=0),
         ).replace(tzinfo=UTC) + timedelta(days=5)
         for location, indicator_id in (
-            (EconomicDataLocationChoices.DE, 101),
-            (EconomicDataLocationChoices.ES, 102),
-            (EconomicDataLocationChoices.IT, 103),
+            (LocationChoices.DE, 101),
+            (LocationChoices.ES, 102),
+            (LocationChoices.IT, 103),
         ):
             excluded_indicator: EconomicIndicatorInformationModel = (
                 EconomicIndicatorInformationModel.objects.create(

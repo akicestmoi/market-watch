@@ -17,6 +17,7 @@ from economic_overview.views.logs import GetEconomicDataUpdateLogsView
 from economic_overview.views.publication_update import (
     ListScheduleNotSyncedIndicatorsView,
     RunMonthlyPublicationUpdateView,
+    SyncNotSyncedIndicatorsView,
     UpdatePublicationScheduleView,
 )
 from economic_overview.views.trade_rankings import IngestTradeRankingsView
@@ -50,6 +51,10 @@ urlpatterns: list[URLPattern] = [
     path(
         route="indicator/schedules-not-synced",
         view=ListScheduleNotSyncedIndicatorsView.as_view(),
+    ),
+    path(
+        route="indicator/sync-not-synced",
+        view=SyncNotSyncedIndicatorsView.as_view(),
     ),
     path(
         route="industry-profitability/ingest",

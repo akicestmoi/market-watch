@@ -1,0 +1,20 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Economic Events</title>
+    <link href="{% static 'css/navbar.css' %}?v=20261205v" rel="stylesheet">
+    <link href="{% static 'css/economic_events.css' %}" rel="stylesheet">
+</head>
+
+<body>
+    {% include "_navbar.html" %}
+    {% include "_upcoming_economic_events.html" %}
+    <script src="{% static 'js/location_flags.js' %}"></script>
+    {# Cache-bust: DEBUG serves unhashed static URLs, so filter-logic changes need a new query. #}
+    <script src="{% static 'js/economic_events.js' %}?v=holiday-filter-2"></script>
+</body>
+
+</html>

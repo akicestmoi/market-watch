@@ -36,4 +36,4 @@ Resolve the collection from `.cursor/postman.local.json` first (gitignored, per 
 
 ## Management tab
 
-Every new or changed JSON API endpoint must also be added or updated in the management console (`data_visualization/static/data_visualization/js/management/endpoints.js` `ENDPOINTS`), in the same change as the route / OpenAPI work.
+Every new or changed JSON API endpoint must also be added or updated in the management console (`data_visualization/static/js/management/endpoints.js` `ENDPOINTS`), in the same change as the route / OpenAPI work.

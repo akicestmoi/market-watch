@@ -9,9 +9,9 @@ import requests
 from cachetools.func import ttl_cache
 from pydantic import TypeAdapter, ValidationError
 
+from core.models import LocationChoices
 from core.services.cache import CACHE_MAXSIZE, CACHE_TTL_SECONDS
 from core.services.calendar import convert_local_wall_time_to_utc, get_local_today
-from economic_overview.models.common import EconomicDataLocationChoices
 from economic_overview.models.economic_indicators import (
     EconomicPublicationFrequencyChoices,
 )
@@ -452,7 +452,7 @@ def get_data_from_oecd(
     frequency: EconomicPublicationFrequencyChoices = (
         EconomicPublicationFrequencyChoices.ANNUAL
     ),
-    location: str = EconomicDataLocationChoices.US,
+    location: str = LocationChoices.US,
 ) -> list[ScrapingResult]:
     """Get OECD SDMX values for one configured ticker and location.
 

@@ -28,6 +28,6 @@ def economic_events_view(request: HttpRequest) -> HttpResponse:
     )
     return render(
         request=request,
-        template_name="data_visualization/economic_events.html",
+        template_name="economic_events.html",
         context=context,
     )

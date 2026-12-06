@@ -19,13 +19,12 @@ from management.models.celery_tasks import (
 )
 from management.services.celery_tasks.decorators import delayed_task, scheduled_task
 from management.services.celery_tasks.delayed_jobs import (
-    create_pending_delayed_job,
-    mark_delayed_job_failure,
-    mark_delayed_job_success,
+    _mark_delayed_job_failure,
+    _mark_delayed_job_success,
 )
 from management.services.celery_tasks.scheduled_tasks import (
+    _queue_all_dependent_tasks,
     get_retention_cutoff_for_month_minus_two,
-    maybe_queue_dependent_scheduled_tasks,
     seed_scheduled_task_events_from_json,
 )
 from management.tasks import scheduled_task_run_history_cleanup
@@ -50,7 +49,7 @@ class TestScheduledTaskDecorator(TestCase):
         )
 
     @patch(
-        target="management.services.celery_tasks.decorators.get_market_watch_as_of_date"
+        target="management.services.celery_tasks.scheduled_tasks.get_market_watch_as_of_date"
     )
     def test_scheduled_task_writes_success_run(
         self,
@@ -171,7 +170,7 @@ class TestMaybeQueueDependentScheduledTasks(TestCase):
         target="management.services.celery_tasks.scheduled_tasks.current_app.send_task"
     )
     @patch(target="management.services.celery_tasks.scheduled_tasks.get_redis_client")
-    def test_maybe_queue_dependent_waits_until_all_finished(
+    def test_queue_all_dependent_tasks_waits_until_all_finished(
         self,
         mock_get_redis: MagicMock,
         mock_send_task: MagicMock,
@@ -188,7 +187,7 @@ class TestMaybeQueueDependentScheduledTasks(TestCase):
             event_id=1,
             outcome=OperationOutcomeChoices.SUCCESS,
         )
-        maybe_queue_dependent_scheduled_tasks(
+        _queue_all_dependent_tasks(
             as_of_date=self.as_of,
             finished_event_id=1,
         )
@@ -198,7 +197,7 @@ class TestMaybeQueueDependentScheduledTasks(TestCase):
         target="management.services.celery_tasks.scheduled_tasks.current_app.send_task"
     )
     @patch(target="management.services.celery_tasks.scheduled_tasks.get_redis_client")
-    def test_maybe_queue_dependent_queues_on_any_outcome(
+    def test_queue_all_dependent_tasks_queues_on_any_outcome(
         self,
         mock_get_redis: MagicMock,
         mock_send_task: MagicMock,
@@ -211,7 +210,7 @@ class TestMaybeQueueDependentScheduledTasks(TestCase):
         mock_redis: MagicMock = MagicMock()
         mock_redis.set.return_value = True
         mock_get_redis.return_value = mock_redis
-        dependency_ids: list[int] = [1, 3, 6, 8, 10, 13]
+        dependency_ids: list[int] = [1, 3, 6, 7, 9, 13]
         for dependency_id in dependency_ids[:-1]:
             self._finish_dependency(
                 event_id=dependency_id,
@@ -224,12 +223,12 @@ class TestMaybeQueueDependentScheduledTasks(TestCase):
             event_id=last_dependency_id,
             outcome=OperationOutcomeChoices.ERROR,
         )
-        maybe_queue_dependent_scheduled_tasks(
+        _queue_all_dependent_tasks(
             as_of_date=self.as_of,
             finished_event_id=last_dependency_id,
         )
         mock_send_task.assert_called_once_with(
-            name="market_analysis.tasks.scheduled_analysis_pipeline",
+            name="llm_analysis.tasks.scheduled_daily_market_analysis_pipeline",
             kwargs={
                 "event_id": 15,
                 "reporting_date": self.as_of.isoformat(),
@@ -240,7 +239,7 @@ class TestMaybeQueueDependentScheduledTasks(TestCase):
         target="management.services.celery_tasks.scheduled_tasks.current_app.send_task"
     )
     @patch(target="management.services.celery_tasks.scheduled_tasks.get_redis_client")
-    def test_maybe_queue_dependent_queues_afternoon_analysis(
+    def test_queue_all_dependent_tasks_queues_afternoon_analysis(
         self,
         mock_get_redis: MagicMock,
         mock_send_task: MagicMock,
@@ -248,12 +247,12 @@ class TestMaybeQueueDependentScheduledTasks(TestCase):
         """
         GIVEN analysis depends_on afternoon T-1 ids
         WHEN the last afternoon dependency finishes
-        THEN afternoon analysis is queued with event_id 22
+        THEN afternoon analysis is queued with event_id 23
         """
         mock_redis: MagicMock = MagicMock()
         mock_redis.set.return_value = True
         mock_get_redis.return_value = mock_redis
-        dependency_ids: list[int] = [16, 17, 18, 19, 20, 21]
+        dependency_ids: list[int] = [17, 18, 19, 20, 21, 22]
         for dependency_id in dependency_ids:
             self._finish_dependency(
                 event_id=dependency_id,
@@ -261,14 +260,14 @@ class TestMaybeQueueDependentScheduledTasks(TestCase):
             )
         # dependency_ids[-1] is the final afternoon gate before analysis can queue.
         last_dependency_id: int = dependency_ids[-1]
-        maybe_queue_dependent_scheduled_tasks(
+        _queue_all_dependent_tasks(
             as_of_date=self.as_of,
             finished_event_id=last_dependency_id,
         )
         mock_send_task.assert_called_once_with(
-            name="market_analysis.tasks.scheduled_analysis_pipeline",
+            name="llm_analysis.tasks.scheduled_daily_market_analysis_pipeline",
             kwargs={
-                "event_id": 22,
+                "event_id": 23,
                 "reporting_date": self.as_of.isoformat(),
             },
         )
@@ -277,7 +276,7 @@ class TestMaybeQueueDependentScheduledTasks(TestCase):
         target="management.services.celery_tasks.scheduled_tasks.current_app.send_task"
     )
     @patch(target="management.services.celery_tasks.scheduled_tasks.get_redis_client")
-    def test_maybe_queue_dependent_queues_t2_analysis(
+    def test_queue_all_dependent_tasks_queues_t2_analysis(
         self,
         mock_get_redis: MagicMock,
         mock_send_task: MagicMock,
@@ -285,12 +284,12 @@ class TestMaybeQueueDependentScheduledTasks(TestCase):
         """
         GIVEN analysis depends_on morning T-2 ingest ids plus bond results T-1
         WHEN the last of those dependencies finishes
-        THEN T-2 analysis is queued with event_id 12
+        THEN T-2 analysis is queued with event_id 11
         """
         mock_redis: MagicMock = MagicMock()
         mock_redis.set.return_value = True
         mock_get_redis.return_value = mock_redis
-        dependency_ids: list[int] = [2, 4, 6, 9, 11]
+        dependency_ids: list[int] = [2, 4, 6, 8, 10]
         for dependency_id in dependency_ids:
             self._finish_dependency(
                 event_id=dependency_id,
@@ -298,14 +297,14 @@ class TestMaybeQueueDependentScheduledTasks(TestCase):
             )
         # dependency_ids[-1] is the final T-2 gate before analysis can queue.
         last_dependency_id: int = dependency_ids[-1]
-        maybe_queue_dependent_scheduled_tasks(
+        _queue_all_dependent_tasks(
             as_of_date=self.as_of,
             finished_event_id=last_dependency_id,
         )
         mock_send_task.assert_called_once_with(
-            name="market_analysis.tasks.scheduled_analysis_pipeline",
+            name="llm_analysis.tasks.scheduled_daily_market_analysis_pipeline",
             kwargs={
-                "event_id": 12,
+                "event_id": 11,
                 "reporting_date": self.as_of.isoformat(),
             },
         )
@@ -320,22 +319,22 @@ class TestDelayedJobHelpers(TestCase):
         WHEN marked success or failure
         THEN status fields update
         """
-        success_job: DelayedJob = create_pending_delayed_job(
+        success_job: DelayedJob = DelayedJob.objects.create(
             task_name="demo.success",
             request_payload={"args": None, "kwargs": {}},
         )
-        mark_delayed_job_success(
+        _mark_delayed_job_success(
             request_id=success_job.request_id,
             result_payload={"ok": True},
         )
         success_job.refresh_from_db()
         assert success_job.status == DelayedJobStatusChoices.SUCCESS
 
-        failure_job: DelayedJob = create_pending_delayed_job(
+        failure_job: DelayedJob = DelayedJob.objects.create(
             task_name="demo.failure",
             request_payload={"args": None, "kwargs": {}},
         )
-        mark_delayed_job_failure(
+        _mark_delayed_job_failure(
             request_id=failure_job.request_id,
             error_message="nope",
         )
@@ -362,6 +361,29 @@ class TestDelayedJobHelpers(TestCase):
         job: DelayedJob = DelayedJob.objects.get(request_id=request_id)
         assert job.task_name == fixture_delayed.name
         assert job.status == DelayedJobStatusChoices.SUCCESS
+
+    @override_settings(
+        CELERY_TASK_ALWAYS_EAGER=True,
+        CELERY_TASK_EAGER_PROPAGATES=True,
+    )
+    def test_delayed_task_delay_attaches_request_id(self) -> None:
+        """
+        GIVEN a '@delayed_task' function
+        WHEN delay is called with keyword arguments
+        THEN the result carries the delayed-job request id and the job succeeds
+        """
+
+        @delayed_task
+        def fixture_delayed_from_delay(*, label: str) -> dict[str, str]:
+            """Return the label passed in so the job payload can be checked."""
+            return {"label": label}
+
+        async_result = fixture_delayed_from_delay.delay(label="ready")
+        request_id = getattr(async_result, "delayed_job_request_id")
+        job: DelayedJob = DelayedJob.objects.get(request_id=request_id)
+        assert job.task_name == fixture_delayed_from_delay.name
+        assert job.status == DelayedJobStatusChoices.SUCCESS
+        assert job.result_payload == {"label": "ready"}
 
 
 class TestScheduledTaskRunHistoryCleanup(TestCase):
@@ -401,6 +423,6 @@ class TestScheduledTaskRunHistoryCleanup(TestCase):
             outcome=OperationOutcomeChoices.SUCCESS,
             details={},
         )
-        result: object = scheduled_task_run_history_cleanup.run(event_id=31)
+        result: object = scheduled_task_run_history_cleanup.run(event_id=33)
         assert ScheduledTaskRun.objects.filter(pk=old_run.pk).exists() is False
         assert isinstance(result, dict)

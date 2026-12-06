@@ -10,7 +10,7 @@ from bond_market_overview.models.bond_holders import (
     BondHolderMetricChoices,
     BondHolderTypeChoices,
 )
-from bond_market_overview.services.config import BOND_HOLDER_LOCATIONS
+from core.models import LocationChoices
 from data_visualization.services.bond_markets.bond_holder_metrics import (
     BondHolderComparison,
     BondHolderComparisonPoint,
@@ -35,7 +35,6 @@ from data_visualization.services.config import (
     BOND_OWNERSHIP_METRIC_LABEL_BY_METRIC,
     BOND_OWNERSHIP_SHARED_INSTRUMENTS,
 )
-from market_overview.models.common import LocationChoices
 
 _OWNERSHIP_PAGE_FINGERPRINT: str = "ownership"
 
@@ -255,7 +254,10 @@ def _get_pie_group(location: LocationChoices) -> _BondOwnershipPieGroup:
 
 def _list_pie_groups() -> list[_BondOwnershipPieGroup]:
     """Load holder pies for the United States, France, and Japan."""
-    return [_get_pie_group(location=location) for location in BOND_HOLDER_LOCATIONS]
+    return [
+        _get_pie_group(location=location)
+        for location in LocationChoices.main_coverage()
+    ]
 
 
 def _get_default_pie_reference_date(

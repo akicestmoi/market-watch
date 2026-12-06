@@ -3,6 +3,7 @@
 from datetime import date, datetime
 
 from central_banks_overview.models import CentralBankChoices, CentralBankMeetingModel
+from core.models import LocationChoices
 from core.services.calendar import convert_to_display_timezone
 from data_visualization.services.economic_events.common import (
     ECONOMIC_EVENTS_LOCATION_CODES,
@@ -11,8 +12,6 @@ from data_visualization.services.economic_events.common import (
     append_upcoming_event,
     get_lookback_start_in_utc,
 )
-from economic_overview.models.common import EconomicDataLocationChoices
-from market_overview.models.common import LocationChoices
 
 
 def get_upcoming_central_bank_events(
@@ -42,9 +41,7 @@ def get_upcoming_central_bank_events(
             events_by_date=events_by_date,
             event=UpcomingEvent(
                 name=f"{central_bank.label} Rates Decision",
-                location=str(
-                    EconomicDataLocationChoices(value=meeting_location.value).label
-                ),
+                location=str(LocationChoices(value=meeting_location.value).label),
                 publication_date=meeting.date,
                 time_str=display_dt.strftime(format="%H:%M"),
                 is_holiday=False,

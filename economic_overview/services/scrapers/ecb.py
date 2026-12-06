@@ -10,9 +10,9 @@ from datetime import date, datetime
 import requests
 from cachetools.func import ttl_cache
 
+from core.models import LocationChoices
 from core.services.cache import CACHE_MAXSIZE, CACHE_TTL_SECONDS
 from core.services.calendar import convert_local_wall_time_to_utc
-from economic_overview.models.common import EconomicDataLocationChoices
 from economic_overview.models.economic_indicators import (
     EconomicPublicationFrequencyChoices,
 )
@@ -41,7 +41,7 @@ logger: logging.Logger = logging.getLogger(name=__name__)
 
 def _get_ecb_ref_area(location: str) -> str:
     """Map our indicator location code to an ECB REF_AREA code."""
-    if location == EconomicDataLocationChoices.EU.value:
+    if location == LocationChoices.EU.value:
         return ECB_REF_AREA_FOR_EU_LOCATION
     return location
 
@@ -185,7 +185,7 @@ def get_data_from_ecb(
     frequency: EconomicPublicationFrequencyChoices = (
         EconomicPublicationFrequencyChoices.QUARTERLY
     ),
-    location: str = EconomicDataLocationChoices.EU,
+    location: str = LocationChoices.EU,
 ) -> list[ScrapingResult]:
     """Get ECB QSA or DWA series values for one location.
 

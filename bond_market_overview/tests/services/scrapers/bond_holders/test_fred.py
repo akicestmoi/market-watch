@@ -17,8 +17,8 @@ from bond_market_overview.services.scrapers.bond_holders.common import (
 from bond_market_overview.services.scrapers.bond_holders.fred import (
     list_fred_z1_bond_holders,
 )
+from core.models import LocationChoices
 from core.testing import MockResponse, load_json_mock
-from market_overview.models.common import LocationChoices
 
 
 class TestFredZ1BondHolders(TestCase):

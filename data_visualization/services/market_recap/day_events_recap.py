@@ -2,6 +2,7 @@
 
 from datetime import date
 
+from core.models import LocationChoices
 from data_visualization.services.market_recap.bond_auctions import (
     get_day_bond_auction_events,
 )
@@ -17,7 +18,6 @@ from data_visualization.services.market_recap.holidays import get_day_holiday_ev
 from data_visualization.services.market_recap.publications import (
     get_day_publication_events,
 )
-from market_overview.models.common import LocationChoices
 
 
 def get_day_events_grouped_by_location(

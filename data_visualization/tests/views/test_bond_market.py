@@ -7,6 +7,7 @@ from django.test import Client, TestCase
 from django.urls import resolve
 from freezegun import freeze_time
 
+from core.models import LocationChoices
 from core.testing import DjangoTemplateTestResponse
 from data_visualization.services.bond_markets.bond_auction import BondAuctionPageData
 from data_visualization.services.bond_markets.bond_ownership_page import (
@@ -16,7 +17,6 @@ from data_visualization.views.bond_market import (
     _BondMarketPageContext,
     bond_market_view,
 )
-from market_overview.models.common import LocationChoices
 
 
 def _auction_page_data(location: str, reference_date: str) -> BondAuctionPageData:

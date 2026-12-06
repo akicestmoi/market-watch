@@ -1,7 +1,7 @@
 """Industry profitability source config (Eurostat SBS / BEA / MOF / ESRI)."""
 
+from core.models import LocationChoices
 from economic_overview.models.common import (
-    EconomicDataLocationChoices,
     IndicatorBaseCurrencyChoices,
     IndicatorBaseUnitChoices,
 )
@@ -14,27 +14,25 @@ from economic_overview.models.industry_profitability import (
 # ---------------------------------------------------------------------------
 
 INDUSTRY_CLASSIFICATION_BY_LOCATION: dict[
-    EconomicDataLocationChoices, IndustryClassificationChoices
+    LocationChoices, IndustryClassificationChoices
 ] = {
-    EconomicDataLocationChoices.FR: IndustryClassificationChoices.NACE_REV2_DIVISION,
-    EconomicDataLocationChoices.US: IndustryClassificationChoices.BEA_INDUSTRY,
-    EconomicDataLocationChoices.JP: IndustryClassificationChoices.MOF_CORPORATE_INDUSTRY,
+    LocationChoices.FR: IndustryClassificationChoices.NACE_REV2_DIVISION,
+    LocationChoices.US: IndustryClassificationChoices.BEA_INDUSTRY,
+    LocationChoices.JP: IndustryClassificationChoices.MOF_CORPORATE_INDUSTRY,
 }
 
 # Japan GVA contribution uses ESRI SNA economic-activity lines (not MOF).
 INDUSTRY_CONTRIBUTION_CLASSIFICATION_BY_LOCATION: dict[
-    EconomicDataLocationChoices, IndustryClassificationChoices
+    LocationChoices, IndustryClassificationChoices
 ] = {
-    EconomicDataLocationChoices.FR: IndustryClassificationChoices.NACE_REV2_DIVISION,
-    EconomicDataLocationChoices.US: IndustryClassificationChoices.BEA_INDUSTRY,
-    EconomicDataLocationChoices.JP: IndustryClassificationChoices.ESRI_ECONOMIC_ACTIVITY,
+    LocationChoices.FR: IndustryClassificationChoices.NACE_REV2_DIVISION,
+    LocationChoices.US: IndustryClassificationChoices.BEA_INDUSTRY,
+    LocationChoices.JP: IndustryClassificationChoices.ESRI_ECONOMIC_ACTIVITY,
 }
 
-INDUSTRY_PROFITABILITY_LOCATIONS: list[EconomicDataLocationChoices] = [
-    EconomicDataLocationChoices.US,
-    EconomicDataLocationChoices.FR,
-    EconomicDataLocationChoices.JP,
-]
+INDUSTRY_PROFITABILITY_LOCATIONS: list[LocationChoices] = list(
+    LocationChoices.main_coverage()
+)
 
 # Shared earliest calendar / fiscal year kept for industry profitability charts.
 INDUSTRY_PROFITABILITY_START_YEAR: int = 2010
@@ -130,16 +128,16 @@ JP_CAO_SEISANQNA_TOP_URL: str = (
 ESRI_GVA_TEN_OKU_YEN_TO_MILLION: float = 1000.0
 
 INDUSTRY_PROFITABILITY_UNIT_BY_LOCATION: dict[
-    EconomicDataLocationChoices, IndicatorBaseUnitChoices
+    LocationChoices, IndicatorBaseUnitChoices
 ] = {
-    EconomicDataLocationChoices.FR: IndicatorBaseUnitChoices.M,
-    EconomicDataLocationChoices.US: IndicatorBaseUnitChoices.B,
-    EconomicDataLocationChoices.JP: IndicatorBaseUnitChoices.M,
+    LocationChoices.FR: IndicatorBaseUnitChoices.M,
+    LocationChoices.US: IndicatorBaseUnitChoices.B,
+    LocationChoices.JP: IndicatorBaseUnitChoices.M,
 }
 INDUSTRY_PROFITABILITY_CURRENCY_BY_LOCATION: dict[
-    EconomicDataLocationChoices, IndicatorBaseCurrencyChoices
+    LocationChoices, IndicatorBaseCurrencyChoices
 ] = {
-    EconomicDataLocationChoices.FR: IndicatorBaseCurrencyChoices.EUR,
-    EconomicDataLocationChoices.US: IndicatorBaseCurrencyChoices.USD,
-    EconomicDataLocationChoices.JP: IndicatorBaseCurrencyChoices.JPY,
+    LocationChoices.FR: IndicatorBaseCurrencyChoices.EUR,
+    LocationChoices.US: IndicatorBaseCurrencyChoices.USD,
+    LocationChoices.JP: IndicatorBaseCurrencyChoices.JPY,
 }

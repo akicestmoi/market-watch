@@ -2,6 +2,7 @@
 
 from typing import NamedTuple, TypedDict
 
+from core.models import LocationChoices
 from core.services.calculations.time_series import TimeSeriesPoint
 from data_visualization.services.config import (
     ECONOMIC_CHARTS_CROSS_REGION_LOCATIONS,
@@ -22,7 +23,6 @@ from data_visualization.services.time_series import (
     convert_points_to_period_level,
 )
 from economic_overview.models.common import (
-    EconomicDataLocationChoices,
     IndicatorBaseUnitChoices,
 )
 from economic_overview.models.economic_indicators import (
@@ -40,7 +40,7 @@ class SelectedIndicatorAndMode(TypedDict):
 
     series_label: str  # Indicator type display label from the UI
     mode: IndicatorDisplayModeChoices
-    location: EconomicDataLocationChoices | None
+    location: LocationChoices | None
 
 
 def parse_selected_indicator_and_mode(
@@ -56,14 +56,14 @@ def parse_selected_indicator_and_mode(
     tokens: list[str] = [
         token.strip() for token in selection_text.split(sep="|") if token.strip()
     ]
-    location_values: set[str] = {choice.value for choice in EconomicDataLocationChoices}
+    location_values: set[str] = {choice.value for choice in LocationChoices}
     mode_values: set[str] = {mode.value for mode in IndicatorDisplayModeChoices}
 
-    location: EconomicDataLocationChoices | None = None
+    location: LocationChoices | None = None
     # Selection may start with a location (e.g. FR|GDP|YOY); index 0 is that location.
     if tokens and tokens[0] in location_values:
         # list.pop's index argument is positional-only.
-        location = EconomicDataLocationChoices(value=tokens.pop(0))
+        location = LocationChoices(value=tokens.pop(0))
 
     mode: IndicatorDisplayModeChoices = IndicatorDisplayModeChoices.RAW
     # Selection may end with a display mode; index -1 is that mode when present.
@@ -83,7 +83,7 @@ class SelectedIndicatorAndModeWithLocation(NamedTuple):
     """Selected indicator+mode with the concrete location whose series to load."""
 
     selected_indicator_and_mode: SelectedIndicatorAndMode
-    location: EconomicDataLocationChoices
+    location: LocationChoices
 
 
 class IndicatorLocationTypeKey(NamedTuple):
@@ -94,11 +94,11 @@ class IndicatorLocationTypeKey(NamedTuple):
 
 
 def attach_series_locations_to_selected_indicators_and_modes(
-    region: EconomicDataLocationChoices | None,
+    region: LocationChoices | None,
     selected_indicators_and_modes: list[SelectedIndicatorAndMode],
     *,
     cross_region: bool,
-    countries: list[EconomicDataLocationChoices] | None = None,
+    countries: list[LocationChoices] | None = None,
 ) -> list[SelectedIndicatorAndModeWithLocation]:
     """Return the DB location to load for each selected indicator+mode.
 
@@ -108,7 +108,7 @@ def attach_series_locations_to_selected_indicators_and_modes(
     a location code (e.g. 'FR|GDP|YOY') keep that country when it is still in
     the active country set.
     """
-    active_countries: list[EconomicDataLocationChoices] = (
+    active_countries: list[LocationChoices] = (
         list(countries)
         if countries is not None
         else list(ECONOMIC_CHARTS_CROSS_REGION_LOCATIONS)
@@ -116,9 +116,9 @@ def attach_series_locations_to_selected_indicators_and_modes(
     active_country_codes: set[str] = {country.value for country in active_countries}
     with_locations: list[SelectedIndicatorAndModeWithLocation] = []
     for selected_indicator_and_mode in selected_indicators_and_modes:
-        series_location: EconomicDataLocationChoices | None = (
-            selected_indicator_and_mode["location"]
-        )
+        series_location: LocationChoices | None = selected_indicator_and_mode[
+            "location"
+        ]
         if series_location is None:
             if cross_region:
                 for country in active_countries:

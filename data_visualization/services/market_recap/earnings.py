@@ -2,13 +2,13 @@
 
 from datetime import UTC, date, datetime, timedelta
 
+from core.models import LocationChoices
 from core.services.calendar import convert_to_display_timezone
 from data_visualization.services.market_recap.common import (
     DayEvent,
     DayEventFormattedChange,
     format_day_event_change,
 )
-from market_overview.models.common import LocationChoices
 from market_overview.models.earnings import EarningsWatchlistModel
 from market_overview.services.earnings_watchlist.watchlist_companies_listings import (
     get_location_for_earnings_watchlist,

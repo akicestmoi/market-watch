@@ -7,9 +7,9 @@ from typing import NamedTuple, Protocol
 from django.db.models import QuerySet
 from django.utils import timezone
 
+from core.models import LocationChoices
 from core.services.concurrency import map_concurrently
 from economic_overview.models.common import (
-    EconomicDataLocationChoices,
     EconomicDataSourceChoices,
 )
 from economic_overview.models.economic_indicators import (
@@ -68,7 +68,7 @@ class _PublicationScheduleLookup(NamedTuple):
     """Technical name + location for a source calendar scrape."""
 
     technical_name: str
-    location: EconomicDataLocationChoices
+    location: LocationChoices
 
 
 class _PublicationScheduleScraper(Protocol):
@@ -280,7 +280,7 @@ def _fetch_upcoming_publication_dates_for_indicator(
     return publication_function(
         _PublicationScheduleLookup(
             technical_name=calendar_technical_name,
-            location=EconomicDataLocationChoices(value=indicator.location),
+            location=LocationChoices(value=indicator.location),
         )
     )
 

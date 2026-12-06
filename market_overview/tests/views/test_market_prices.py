@@ -8,9 +8,8 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.test import APITestCase
 
-from core.models import OperationOutcomeChoices
+from core.models import LocationChoices, OperationOutcomeChoices
 from core.services.calendar import get_local_today
-from market_overview.models.common import LocationChoices
 from market_overview.models.market_prices import (
     AssetClassChoices,
     AssetModel,
@@ -23,6 +22,7 @@ from market_overview.services.market_data import (
     BulkUpdateAssetsPricesItem,
 )
 from market_overview.services.price_ingestion import (
+    BatchPriceIngestionItem,
     BatchPriceIngestionResult,
     MarketData,
 )
@@ -32,6 +32,7 @@ class TestMarketPricesIngestionViews(APITestCase):
     """Test cases for Market Prices Ingestion Views."""
 
     INGEST_MARKET_PRICES_URL: str = "/ingest"
+    INGEST_MISSING_PRICES_URL: str = "/ingest-missing"
     INGEST_SPECIFIC_ASSET_MARKET_PRICES_URL: str = "/batch-ingest"
 
     def setUp(self) -> None:
@@ -595,6 +596,121 @@ class TestMarketPricesIngestionViews(APITestCase):
             "error_message": {
                 "non_field_errors": [
                     "List cannot be empty.",
+                ],
+            },
+        }
+
+    @patch(
+        target=(
+            "market_overview.services.price_ingestion."
+            "batch_ingest_specific_asset_market_prices"
+        )
+    )
+    def test_ingest_missing_prices(self, mock_batch_ingest: MagicMock) -> None:
+        """
+        GIVEN one asset missing a price
+        WHEN POST /markets/prices/ingest-missing is called with no dates
+        THEN only that asset is scraped and the missing row is listed
+        """
+        missing_date: date = self.price_date - timedelta(days=5)
+        MarketPriceModel.objects.create(
+            asset=self.asset,
+            date=missing_date,
+            price=None,
+        )
+        mock_batch_ingest.return_value = [
+            BatchPriceIngestionResult(
+                short_name="TEST",
+                status=OperationOutcomeChoices.SUCCESS,
+                error=None,
+                asset_not_updated=[],
+                asset_not_updated_holiday=[],
+            )
+        ]
+
+        response: Response = self.client.post(
+            path=f"{self.base_url}{self.INGEST_MISSING_PRICES_URL}",
+            data={},
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_201_CREATED
+        assert response.json() == {
+            "message": "Missing prices ingestion completed.",
+            "status": "success",
+            "assets": [
+                {
+                    "date": missing_date.isoformat(),
+                    "comment": "",
+                    "short_name": "TEST",
+                    "full_name": "Test Asset",
+                    "maturity": None,
+                }
+            ],
+            "results": [
+                BatchPriceIngestionResult(
+                    short_name="TEST",
+                    status=OperationOutcomeChoices.SUCCESS,
+                    error=None,
+                    asset_not_updated=[],
+                    asset_not_updated_holiday=[],
+                )
+            ],
+        }
+        mock_batch_ingest.assert_called_once_with(
+            batch_ingestion_items=[
+                BatchPriceIngestionItem(
+                    short_name="TEST",
+                    start_date=missing_date,
+                    end_date=missing_date,
+                )
+            ]
+        )
+
+    @patch(
+        target=(
+            "market_overview.services.price_ingestion."
+            "batch_ingest_specific_asset_market_prices"
+        )
+    )
+    def test_ingest_missing_prices_empty(self, mock_batch_ingest: MagicMock) -> None:
+        """
+        GIVEN no assets missing a price
+        WHEN POST /markets/prices/ingest-missing is called
+        THEN the response is success and no scrape is started
+        """
+        response: Response = self.client.post(
+            path=f"{self.base_url}{self.INGEST_MISSING_PRICES_URL}",
+            data={},
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_201_CREATED
+        assert response.json() == {
+            "message": "No assets are missing a price.",
+            "status": "success",
+            "assets": [],
+            "results": [],
+        }
+        mock_batch_ingest.assert_not_called()
+
+    def test_ingest_missing_prices_rejects_inverted_dates(self) -> None:
+        """
+        GIVEN an end date before the start date
+        WHEN POST /markets/prices/ingest-missing is called
+        THEN a 400 response is returned
+        """
+        response: Response = self.client.post(
+            path=f"{self.base_url}{self.INGEST_MISSING_PRICES_URL}",
+            data={"start_date": "2026-12-05", "end_date": "2026-12-01"},
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert response.json() == {
+            "error_message": {
+                "non_field_errors": [
+                    "end_date must be greater than or equal to start_date.",
                 ],
             },
         }

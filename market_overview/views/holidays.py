@@ -8,6 +8,7 @@ from django.db.models import QuerySet
 from rest_framework import status
 from rest_framework.response import Response
 
+from core.models import LocationChoices
 from core.open_api.schema import (
     ApiTags,
     BadRequestOpenApiResponse,
@@ -18,7 +19,6 @@ from core.open_api.schema import (
 from core.open_api.serializers import get_serializer_payload
 from core.services.calendar import get_local_today
 from core.views import BaseAPIView
-from market_overview.models.common import LocationChoices
 from market_overview.models.holidays import HolidayModel
 from market_overview.open_api.request_serializers import (
     DeleteHolidaysSerializer,
@@ -29,7 +29,6 @@ from market_overview.open_api.response_serializers import (
     DeleteHolidaysResponseSerializer,
     HolidayResponseSerializer,
 )
-from market_overview.services.config import HOLIDAY_COUNTRIES
 from market_overview.services.holidays import (
     delete_holidays_before_date,
     get_holidays,
@@ -70,7 +69,7 @@ class IngestHolidaysView(BaseAPIView):
         )
 
         all_locations: list[LocationChoices] = (
-            HOLIDAY_COUNTRIES if not location else [location]
+            LocationChoices.main_coverage() if not location else [location]
         )
         for location in all_locations:
             logger.info(

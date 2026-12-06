@@ -63,6 +63,7 @@ Source of truth: [`.cursor/rules/coding-conventions.mdc`](../../rules/coding-con
 ## Tests (when test files change, or production contract change updates tests)
 
 - [ ] Same production conventions apply under `**/tests/**`
+- [ ] Test file path mirrors the origin package (`services/x/y.py` → `tests/services/x/test_y.py`; no flatten / `test_x_y.py`)
 - [ ] JSON API tests use `APITestCase`
 - [ ] Test names verb-led after `test_`; no `test__` for private helpers
 - [ ] Docstrings GIVEN / WHEN / THEN

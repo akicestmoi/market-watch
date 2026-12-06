@@ -5,13 +5,13 @@ from typing import Literal, NamedTuple, TypedDict
 
 import pandas as pd
 
+from core.models import LocationChoices
 from data_visualization.services.config import (
     FX_MATRIX_ORDER,
     FX_PAIRS_FILTER,
     MARKET_RECAP_LOCATIONS_BY_GROUP,
-    MarketRecapLocationEnum,
+    MarketRecapGroupedLocationEnum,
 )
-from market_overview.models.common import LocationChoices
 from market_overview.models.market_prices import (
     AssetClassChoices,
     AssetTypeChoices,
@@ -36,7 +36,7 @@ class _DisplayAsset(TypedDict):
 class _DisplayAssetbyLocation(TypedDict):
     """Market-recap assets grouped under one display location."""
 
-    location: str  # MarketRecapLocationEnum value (e.g. "North America")
+    location: str  # MarketRecapGroupedLocationEnum value (e.g. "North America")
     assets: list[_DisplayAsset]
 
 
@@ -75,7 +75,7 @@ def _sort_by_location_and_maturity(
         loc.value: i
         for i, loc in enumerate(
             MARKET_RECAP_LOCATIONS_BY_GROUP.get(
-                MarketRecapLocationEnum(value=location_group), []
+                MarketRecapGroupedLocationEnum(value=location_group), []
             )
         )
     }
@@ -109,7 +109,7 @@ def _build_recap_display_data_from_price_frame(
             if assets:
                 locations.append(
                     _DisplayAssetbyLocation(
-                        location=MarketRecapLocationEnum(
+                        location=MarketRecapGroupedLocationEnum(
                             value=str(location_group)
                         ).value,
                         assets=assets,
@@ -150,9 +150,9 @@ def format_market_prices_for_recap_display(
 
     def _location_group_for_country(location: object) -> str:
         if not isinstance(location, str):
-            return MarketRecapLocationEnum.NO_LOCATION.value
+            return MarketRecapGroupedLocationEnum.NO_LOCATION.value
         return country_to_location.get(
-            location, MarketRecapLocationEnum.NO_LOCATION.value
+            location, MarketRecapGroupedLocationEnum.NO_LOCATION.value
         )
 
     df["location_group"] = df["location"].map(_location_group_for_country)

@@ -26,8 +26,8 @@ from bond_market_overview.services.scrapers.bond_auctions.downloads import (
     download_aft_oat_history_workbook,
     fetch_aft_page_html,
 )
+from core.models import LocationChoices
 from core.testing import read_file_content
-from market_overview.models.common import LocationChoices
 
 
 class TestListAftBondAuctions(TestCase):

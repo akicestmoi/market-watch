@@ -4,7 +4,7 @@ import logging
 from datetime import date
 from typing import NamedTuple, TypedDict
 
-from core.models import OperationOutcomeChoices
+from core.models import LocationChoices, OperationOutcomeChoices
 from core.services.cache import (
     VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME,
     VersionedRedisCacheName,
@@ -13,7 +13,6 @@ from core.services.cache import (
 from core.services.calendar import get_local_today
 from core.services.concurrency import map_concurrently
 from economic_overview.models.common import (
-    EconomicDataLocationChoices,
     EconomicDataSourceChoices,
     IndicatorBaseCurrencyChoices,
     IndicatorBaseUnitChoices,
@@ -43,7 +42,7 @@ logger: logging.Logger = logging.getLogger(name=__name__)
 
 
 def upsert_industry_profitabilities(
-    location: EconomicDataLocationChoices,
+    location: LocationChoices,
     scraped_industry_profitabilities: list[ScrapedIndustryProfitability],
     *,
     classification: IndustryClassificationChoices,
@@ -93,7 +92,7 @@ def upsert_industry_profitabilities(
 class _IndustryProfitabilityScrapeTarget(NamedTuple):
     """One survey scrape job (location × classification/source)."""
 
-    location: EconomicDataLocationChoices
+    location: LocationChoices
     classification: IndustryClassificationChoices
     source: EconomicDataSourceChoices
 
@@ -101,21 +100,21 @@ class _IndustryProfitabilityScrapeTarget(NamedTuple):
 class _IndustryProfitabilityScrapeBatch(TypedDict):
     """One classification/source scrape batch ready for upsert."""
 
-    location: EconomicDataLocationChoices
+    location: LocationChoices
     classification: IndustryClassificationChoices
     source: EconomicDataSourceChoices
     scraped_industry_profitabilities: list[ScrapedIndustryProfitability]
 
 
 def _list_industry_profitability_scrape_targets(
-    locations: list[EconomicDataLocationChoices],
+    locations: list[LocationChoices],
 ) -> list[_IndustryProfitabilityScrapeTarget]:
     """Build scrape targets for the given locations (JP yields MOF + ESRI)."""
     scrape_targets: list[_IndustryProfitabilityScrapeTarget] = []
-    location: EconomicDataLocationChoices
+    location: LocationChoices
     for location in locations:
         match location:
-            case EconomicDataLocationChoices.FR:
+            case LocationChoices.FR:
                 scrape_targets.append(
                     _IndustryProfitabilityScrapeTarget(
                         location=location,
@@ -123,7 +122,7 @@ def _list_industry_profitability_scrape_targets(
                         source=EconomicDataSourceChoices.EUROSTAT,
                     )
                 )
-            case EconomicDataLocationChoices.US:
+            case LocationChoices.US:
                 scrape_targets.append(
                     _IndustryProfitabilityScrapeTarget(
                         location=location,
@@ -131,7 +130,7 @@ def _list_industry_profitability_scrape_targets(
                         source=EconomicDataSourceChoices.BEA,
                     )
                 )
-            case EconomicDataLocationChoices.JP:
+            case LocationChoices.JP:
                 scrape_targets.append(
                     _IndustryProfitabilityScrapeTarget(
                         location=location,
@@ -163,18 +162,18 @@ def _scrape_industry_profitability_target(
         scraped_industry_profitabilities: list[ScrapedIndustryProfitability]
         match (scrape_target.location, scrape_target.source):
             case (
-                EconomicDataLocationChoices.FR,
+                LocationChoices.FR,
                 EconomicDataSourceChoices.EUROSTAT,
             ):
                 scraped_industry_profitabilities = (
                     get_industry_profitability_from_eurostat_sbs()
                 )
-            case (EconomicDataLocationChoices.US, EconomicDataSourceChoices.BEA):
+            case (LocationChoices.US, EconomicDataSourceChoices.BEA):
                 scraped_industry_profitabilities = get_industry_profitability_from_bea()
-            case (EconomicDataLocationChoices.JP, EconomicDataSourceChoices.MOF):
+            case (LocationChoices.JP, EconomicDataSourceChoices.MOF):
                 scraped_industry_profitabilities = get_industry_profitability_from_mof()
             case (
-                EconomicDataLocationChoices.JP,
+                LocationChoices.JP,
                 EconomicDataSourceChoices.JP_CABINET_OFFICE,
             ):
                 scraped_industry_profitabilities = (
@@ -216,7 +215,7 @@ class IndustryProfitabilityIngestReport(TypedDict):
 
 
 def _get_upsert_industry_profitability_location_result(
-    location: EconomicDataLocationChoices,
+    location: LocationChoices,
     *,
     upserted_count: int,
     error: str | None,
@@ -242,16 +241,16 @@ def _get_upsert_industry_profitability_location_result(
 
 
 def _upsert_industry_profitability_scrape_batches(
-    locations: list[EconomicDataLocationChoices],
+    locations: list[LocationChoices],
     scrape_targets: list[_IndustryProfitabilityScrapeTarget],
     scrape_batches: list[_IndustryProfitabilityScrapeBatch | None],
 ) -> list[IndustryProfitabilityLocationResult]:
     """Upsert scrape batches on this thread and assemble per-location results."""
     # Usage of dict: accumulate upsert counts / first error per charts location.
-    upserted_count_by_location: dict[EconomicDataLocationChoices, int] = {
+    upserted_count_by_location: dict[LocationChoices, int] = {
         location: 0 for location in locations
     }
-    error_by_location: dict[EconomicDataLocationChoices, str | None] = {
+    error_by_location: dict[LocationChoices, str | None] = {
         location: None for location in locations
     }
     scrape_target: _IndustryProfitabilityScrapeTarget
@@ -360,9 +359,7 @@ def ingest_industry_profitability(
             results=[],
         )
 
-    locations: list[EconomicDataLocationChoices] = list(
-        INDUSTRY_PROFITABILITY_LOCATIONS
-    )
+    locations: list[LocationChoices] = list(INDUSTRY_PROFITABILITY_LOCATIONS)
     scrape_targets: list[_IndustryProfitabilityScrapeTarget] = (
         _list_industry_profitability_scrape_targets(locations=locations)
     )

@@ -17,7 +17,7 @@ from bond_market_overview.services.config import (
     BOND_AUCTION_DEFAULT_MATURITY_DELTA,
     BOND_AUCTION_MATURITY_DELTA_BY_ANNOUNCED_UNIT,
 )
-from market_overview.models.common import LocationChoices
+from core.models import LocationChoices
 
 _AFT_DATE_PATTERN: re.Pattern[str] = re.compile(pattern=r"(\d{2})/(\d{2})/(\d{4})")
 _AFT_INFLATION_LABEL_FRAGMENTS: tuple[str, ...] = (

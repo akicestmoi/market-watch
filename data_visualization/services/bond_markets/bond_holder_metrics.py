@@ -13,11 +13,10 @@ from bond_market_overview.services.bond_holders import (
     BondHolderRecord,
     list_bond_holders,
 )
-from bond_market_overview.services.config import BOND_HOLDER_LOCATIONS
+from core.models import LocationChoices
 from data_visualization.services.config import (
     BOND_OWNERSHIP_HOLDER_TYPES_BY_METRIC_AND_LOCATION,
 )
-from market_overview.models.common import LocationChoices
 
 _AMOUNT_QUANTUM: Decimal = Decimal(value="0.01")
 _SHARE_QUANTUM: Decimal = Decimal(value="0.0001")
@@ -258,7 +257,7 @@ def _get_latest_common_bond_holder_reference_date() -> date | None:
     reference_dates_by_location: list[set[date]] = []
     location: LocationChoices
     stored_holders: list[BondHolderRecord]
-    for location in BOND_HOLDER_LOCATIONS:
+    for location in LocationChoices.main_coverage():
         stored_holders = _list_stored_bond_holders(
             location=location,
             instrument_type=BondHolderInstrumentTypeChoices.ALL,
@@ -343,7 +342,7 @@ def list_bond_holder_comparison(
     points: list[BondHolderComparisonPoint] = []
     location: LocationChoices
     point: BondHolderComparisonPoint | None
-    for location in BOND_HOLDER_LOCATIONS:
+    for location in LocationChoices.main_coverage():
         point = _get_metric_point(
             location=location,
             metric=metric,
@@ -419,7 +418,7 @@ def list_bond_holder_history(
     """
     series: list[BondHolderHistorySeries] = []
     location: LocationChoices
-    for location in BOND_HOLDER_LOCATIONS:
+    for location in LocationChoices.main_coverage():
         series.append(
             BondHolderHistorySeries(
                 location=location.value,

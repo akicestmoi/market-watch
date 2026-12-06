@@ -11,7 +11,6 @@ from bond_market_overview.models.bond_holders import (
     BondHolderInstrumentTypeChoices,
     BondHolderTypeChoices,
 )
-from market_overview.models.common import LocationChoices
 
 US_TREASURY_AUCTIONS_API_URL: str = (
     "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/"
@@ -41,12 +40,6 @@ AFT_AUCTION_CALENDAR_URL: str = (
 )
 # French key-figures page that links the cumulative OAT/BTAN auction-history workbook.
 AFT_OAT_KEY_FIGURES_URL: str = "https://www.aft.gouv.fr/fr/principaux-chiffres-oat"
-
-BOND_AUCTION_LOCATIONS: list[LocationChoices] = [
-    LocationChoices.US,
-    LocationChoices.FR,
-    LocationChoices.JP,
-]
 
 BOND_AUCTION_ANNOUNCED_TENOR_PATTERN: re.Pattern[str] = re.compile(
     pattern=r"(?P<count>\d+)\s*[- ]?\s*"
@@ -82,11 +75,6 @@ BOND_AUCTION_MATURITY_DELTA_BY_ANNOUNCED_UNIT: dict[tuple[str, int], relativedel
 BOND_AUCTION_DEFAULT_MATURITY_DELTA: relativedelta = relativedelta(years=10)
 
 # Sovereign debt ownership (quarterly holder stocks).
-BOND_HOLDER_LOCATIONS: list[LocationChoices] = [
-    LocationChoices.US,
-    LocationChoices.FR,
-    LocationChoices.JP,
-]
 BOND_HOLDER_HISTORY_START: date = date(year=2000, month=1, day=1)
 BOND_HOLDER_HTTP_TIMEOUT_SECONDS: int = 90
 BOND_HOLDER_HTTP_USER_AGENT: str = "market-watch"

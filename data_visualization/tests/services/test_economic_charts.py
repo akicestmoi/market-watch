@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 
 from django.test import SimpleTestCase, TestCase
 
+from core.models import LocationChoices
 from core.services.calculations.time_series import TimeSeriesPoint
 from data_visualization.services.config import ChartPeriodWindow
 from data_visualization.services.economic_charts.indicator_breakdown.breakdown_panels import (
@@ -46,7 +47,6 @@ from data_visualization.services.economic_charts.line_charts.series_window_align
     format_value_axis_label,
 )
 from economic_overview.models.common import (
-    EconomicDataLocationChoices,
     EconomicDataSourceChoices,
     IndicatorBaseCurrencyChoices,
     IndicatorBaseUnitChoices,
@@ -124,12 +124,12 @@ class TestEconomicChartServices(TestCase):
 
     def setUp(self) -> None:
         """Set up test fixtures."""
-        self.location = EconomicDataLocationChoices.US
+        self.location = LocationChoices.US
 
         self.indicator_growth: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=1,
-                location=EconomicDataLocationChoices.US,
+                location=LocationChoices.US,
                 category=EconomicDataCategoryChoices.MACROECONOMICS,
                 subcategory=EconomicDataSubcategoryChoices.GROWTH,
                 series_label="GDP Growth",
@@ -143,7 +143,7 @@ class TestEconomicChartServices(TestCase):
         self.indicator_inflation: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=2,
-                location=EconomicDataLocationChoices.US,
+                location=LocationChoices.US,
                 category=EconomicDataCategoryChoices.HOUSEHOLD,
                 subcategory=EconomicDataSubcategoryChoices.PRICES,
                 series_label="CPI",
@@ -157,7 +157,7 @@ class TestEconomicChartServices(TestCase):
         self.indicator_fr: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=3,
-                location=EconomicDataLocationChoices.FR,
+                location=LocationChoices.FR,
                 category=EconomicDataCategoryChoices.MACROECONOMICS,
                 subcategory=EconomicDataSubcategoryChoices.GROWTH,
                 series_label="GDP Growth",
@@ -369,7 +369,7 @@ class TestEconomicChartServices(TestCase):
         """
         EconomicIndicatorInformationModel.objects.create(
             id=101,
-            location=EconomicDataLocationChoices.US,
+            location=LocationChoices.US,
             category=EconomicDataCategoryChoices.MACROECONOMICS,
             subcategory=EconomicDataSubcategoryChoices.GROWTH,
             series_label="Real GDP",
@@ -382,7 +382,7 @@ class TestEconomicChartServices(TestCase):
         )
         EconomicIndicatorInformationModel.objects.create(
             id=102,
-            location=EconomicDataLocationChoices.US,
+            location=LocationChoices.US,
             category=EconomicDataCategoryChoices.HOUSEHOLD,
             subcategory=EconomicDataSubcategoryChoices.PRICES,
             series_label="Consumer Price Index",
@@ -395,7 +395,7 @@ class TestEconomicChartServices(TestCase):
         )
         EconomicIndicatorInformationModel.objects.create(
             id=103,
-            location=EconomicDataLocationChoices.US,
+            location=LocationChoices.US,
             category=EconomicDataCategoryChoices.GOVERNMENT,
             subcategory=EconomicDataSubcategoryChoices.DEBT,
             series_label="Government Debt",
@@ -408,7 +408,7 @@ class TestEconomicChartServices(TestCase):
         )
         EconomicIndicatorInformationModel.objects.create(
             id=104,
-            location=EconomicDataLocationChoices.US,
+            location=LocationChoices.US,
             category=EconomicDataCategoryChoices.HOUSEHOLD,
             subcategory=EconomicDataSubcategoryChoices.INCOME,
             series_label="Nominal Disposable Household Income",
@@ -421,7 +421,7 @@ class TestEconomicChartServices(TestCase):
         )
         EconomicIndicatorInformationModel.objects.create(
             id=105,
-            location=EconomicDataLocationChoices.US,
+            location=LocationChoices.US,
             category=EconomicDataCategoryChoices.HOUSEHOLD,
             subcategory=EconomicDataSubcategoryChoices.INCOME,
             series_label="Real Disposable Household Income",
@@ -434,7 +434,7 @@ class TestEconomicChartServices(TestCase):
         )
         EconomicIndicatorInformationModel.objects.create(
             id=106,
-            location=EconomicDataLocationChoices.US,
+            location=LocationChoices.US,
             category=EconomicDataCategoryChoices.HOUSEHOLD,
             subcategory=EconomicDataSubcategoryChoices.SAVING,
             series_label="Household Saving Ratio",
@@ -447,7 +447,7 @@ class TestEconomicChartServices(TestCase):
         )
         EconomicIndicatorInformationModel.objects.create(
             id=107,
-            location=EconomicDataLocationChoices.US,
+            location=LocationChoices.US,
             category=EconomicDataCategoryChoices.HOUSEHOLD,
             subcategory=EconomicDataSubcategoryChoices.DEBT,
             series_label="Household Debt Ratio",
@@ -459,7 +459,7 @@ class TestEconomicChartServices(TestCase):
             default_mode=IndicatorDisplayModeChoices.RAW,
         )
         result: dict[str, str] = get_default_indicator_selections(
-            location=EconomicDataLocationChoices.US
+            location=LocationChoices.US
         )
         assert result == {
             "macroeconomics_growth_indicator": "Real GDP|YoY",
@@ -499,7 +499,7 @@ class TestEconomicChartServices(TestCase):
         """
         EconomicIndicatorInformationModel.objects.create(
             id=301,
-            location=EconomicDataLocationChoices.US,
+            location=LocationChoices.US,
             category=EconomicDataCategoryChoices.HOUSEHOLD,
             subcategory=EconomicDataSubcategoryChoices.SALES,
             series_label="Retail Sales",
@@ -512,7 +512,7 @@ class TestEconomicChartServices(TestCase):
         )
         EconomicIndicatorInformationModel.objects.create(
             id=302,
-            location=EconomicDataLocationChoices.US,
+            location=LocationChoices.US,
             category=EconomicDataCategoryChoices.HOUSEHOLD,
             subcategory=EconomicDataSubcategoryChoices.SALES,
             series_label="Real Retail Sales",
@@ -525,7 +525,7 @@ class TestEconomicChartServices(TestCase):
         )
 
         result: dict[str, str] = get_default_indicator_selections(
-            location=EconomicDataLocationChoices.US
+            location=LocationChoices.US
         )
         assert result == {
             "macroeconomics_growth_indicator": "",
@@ -565,7 +565,7 @@ class TestEconomicChartServices(TestCase):
         parent: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=201,
-                location=EconomicDataLocationChoices.US,
+                location=LocationChoices.US,
                 category=EconomicDataCategoryChoices.GOVERNMENT,
                 subcategory=EconomicDataSubcategoryChoices.BUDGET,
                 series_label="Annual Government Expenditures",
@@ -580,7 +580,7 @@ class TestEconomicChartServices(TestCase):
         child_a: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=202,
-                location=EconomicDataLocationChoices.US,
+                location=LocationChoices.US,
                 category=EconomicDataCategoryChoices.GOVERNMENT,
                 subcategory=EconomicDataSubcategoryChoices.BUDGET,
                 series_label="Health",
@@ -597,7 +597,7 @@ class TestEconomicChartServices(TestCase):
         child_b: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=203,
-                location=EconomicDataLocationChoices.US,
+                location=LocationChoices.US,
                 category=EconomicDataCategoryChoices.GOVERNMENT,
                 subcategory=EconomicDataSubcategoryChoices.BUDGET,
                 series_label="Education",
@@ -614,7 +614,7 @@ class TestEconomicChartServices(TestCase):
         child_c: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=204,
-                location=EconomicDataLocationChoices.US,
+                location=LocationChoices.US,
                 category=EconomicDataCategoryChoices.GOVERNMENT,
                 subcategory=EconomicDataSubcategoryChoices.BUDGET,
                 series_label="Income Security",
@@ -643,7 +643,7 @@ class TestEconomicChartServices(TestCase):
         )
 
         dropdown: EconomicChartsDropdownValues = get_economic_charts_dropdown_values(
-            cross_region=False, location=EconomicDataLocationChoices.US
+            cross_region=False, location=LocationChoices.US
         )
         government_budget: _IndicatorsByCategorySubcategory = next(
             slot
@@ -668,7 +668,7 @@ class TestEconomicChartServices(TestCase):
         )
 
         panels: list[CompositionChartPanel] = get_composition_chart_panels(
-            location=EconomicDataLocationChoices.US,
+            location=LocationChoices.US,
             period_window=ChartPeriodWindow.FIVE_YEARS,
             cross_region=False,
         )
@@ -787,7 +787,7 @@ class TestEconomicChartServices(TestCase):
         parent: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=301,
-                location=EconomicDataLocationChoices.US,
+                location=LocationChoices.US,
                 category=EconomicDataCategoryChoices.MACROECONOMICS,
                 subcategory=EconomicDataSubcategoryChoices.GROWTH,
                 series_label="Real GDP",
@@ -802,7 +802,7 @@ class TestEconomicChartServices(TestCase):
         consumption: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=302,
-                location=EconomicDataLocationChoices.US,
+                location=LocationChoices.US,
                 category=EconomicDataCategoryChoices.MACROECONOMICS,
                 subcategory=EconomicDataSubcategoryChoices.GROWTH,
                 series_label="Personal Consumption",
@@ -819,7 +819,7 @@ class TestEconomicChartServices(TestCase):
         exports: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=303,
-                location=EconomicDataLocationChoices.US,
+                location=LocationChoices.US,
                 category=EconomicDataCategoryChoices.MACROECONOMICS,
                 subcategory=EconomicDataSubcategoryChoices.GROWTH,
                 series_label="Exports",
@@ -843,7 +843,7 @@ class TestEconomicChartServices(TestCase):
         )
 
         panels: list[CompositionChartPanel] = get_composition_chart_panels(
-            location=EconomicDataLocationChoices.US,
+            location=LocationChoices.US,
             period_window=ChartPeriodWindow.FIVE_YEARS,
             cross_region=False,
         )
@@ -1045,7 +1045,7 @@ class TestEconomicChartServices(TestCase):
         THEN only FR indicators are returned
         """
         result: EconomicChartsDropdownValues = get_economic_charts_dropdown_values(
-            cross_region=False, location=EconomicDataLocationChoices.FR
+            cross_region=False, location=LocationChoices.FR
         )
         assert result == EconomicChartsDropdownValues(
             categories=[
@@ -1279,12 +1279,12 @@ class TestEconomicChartServices(TestCase):
         assert parse_selected_indicator_and_mode(raw_selection="DE|GDP") == {
             "series_label": "GDP",
             "mode": IndicatorDisplayModeChoices.RAW,
-            "location": EconomicDataLocationChoices.DE,
+            "location": LocationChoices.DE,
         }
         assert parse_selected_indicator_and_mode(raw_selection="DE|GDP|YoY") == {
             "series_label": "GDP",
             "mode": IndicatorDisplayModeChoices.ANNUAL,
-            "location": EconomicDataLocationChoices.DE,
+            "location": LocationChoices.DE,
         }
         assert parse_selected_indicator_and_mode(raw_selection="GDP|QoQy") == {
             "series_label": "GDP",
@@ -1420,10 +1420,10 @@ class TestEconomicChartServices(TestCase):
         """
         period: date = date(year=2024, month=4, day=1)
         for indicator_id, location, name, ticker, value in [
-            (61, EconomicDataLocationChoices.DE, "Germany Real GDP", "gdp_de", 100.0),
-            (70, EconomicDataLocationChoices.ES, "Spain Real GDP", "gdp_es", 110.0),
-            (79, EconomicDataLocationChoices.IT, "Italy Real GDP", "gdp_it", 120.0),
-            (27, EconomicDataLocationChoices.FR, "France Real GDP", "gdp_fr", 130.0),
+            (61, LocationChoices.DE, "Germany Real GDP", "gdp_de", 100.0),
+            (70, LocationChoices.ES, "Spain Real GDP", "gdp_es", 110.0),
+            (79, LocationChoices.IT, "Italy Real GDP", "gdp_it", 120.0),
+            (27, LocationChoices.FR, "France Real GDP", "gdp_fr", 130.0),
         ]:
             indicator: EconomicIndicatorInformationModel = (
                 EconomicIndicatorInformationModel.objects.create(
@@ -1457,8 +1457,8 @@ class TestEconomicChartServices(TestCase):
             selected_indicators_by_chart=selected_indicators,
             cross_region=True,
             countries=[
-                EconomicDataLocationChoices.DE,
-                EconomicDataLocationChoices.FR,
+                LocationChoices.DE,
+                LocationChoices.FR,
             ],
         )
         assert result == _charts_payload_with_slot(
@@ -1578,7 +1578,7 @@ class TestCrossRegionUnemploymentPrefersMonthly(TestCase):
         quarterly: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=11,
-                location=EconomicDataLocationChoices.FR,
+                location=LocationChoices.FR,
                 category=EconomicDataCategoryChoices.HOUSEHOLD,
                 subcategory=EconomicDataSubcategoryChoices.LABOUR,
                 series_label="Unemployment Rate",
@@ -1594,7 +1594,7 @@ class TestCrossRegionUnemploymentPrefersMonthly(TestCase):
         monthly: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=452,
-                location=EconomicDataLocationChoices.FR,
+                location=LocationChoices.FR,
                 category=EconomicDataCategoryChoices.HOUSEHOLD,
                 subcategory=EconomicDataSubcategoryChoices.LABOUR,
                 series_label="Unemployment Rate",
@@ -1627,7 +1627,7 @@ class TestCrossRegionUnemploymentPrefersMonthly(TestCase):
                 )
             ],
             cross_region=True,
-            countries=[EconomicDataLocationChoices.FR],
+            countries=[LocationChoices.FR],
         )
         assert result == _charts_payload_with_slot(
             category="Household",

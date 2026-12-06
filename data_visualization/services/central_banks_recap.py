@@ -19,6 +19,7 @@ from central_banks_overview.services.probability_inference.output_probability_ma
     get_central_bank_probability_matrices,
     get_fall_back_rate,
 )
+from core.models import LocationChoices
 from core.services.calculations.time_series import (
     ValueChangeType,
     calculate_value_change,
@@ -27,7 +28,6 @@ from core.services.calendar import convert_to_display_timezone
 from data_visualization.services.economic_recap.display_modes import (
     get_lookback_period_for_mode_change,
 )
-from economic_overview.models.common import EconomicDataLocationChoices
 from economic_overview.models.economic_indicators import (
     EconomicDataCategoryChoices,
     EconomicDataModel,
@@ -68,7 +68,7 @@ def _format_inflation_rate_display(
 
 
 def _get_latest_yoy_inflation_rate(
-    location: EconomicDataLocationChoices,
+    location: LocationChoices,
 ) -> _InflationRateValue | None:
     """Compute latest monthly YoY % from stored inflation index levels.
 
@@ -144,7 +144,7 @@ def _list_central_bank_recap_inflation_figures(
         case CentralBankChoices.FRB:
             us_inflation: str = _format_inflation_rate_display(
                 inflation_rate=_get_latest_yoy_inflation_rate(
-                    location=EconomicDataLocationChoices.US
+                    location=LocationChoices.US
                 )
             )
             inflation_figures = [
@@ -153,7 +153,7 @@ def _list_central_bank_recap_inflation_figures(
         case CentralBankChoices.BOJ:
             japan_inflation: str = _format_inflation_rate_display(
                 inflation_rate=_get_latest_yoy_inflation_rate(
-                    location=EconomicDataLocationChoices.JP
+                    location=LocationChoices.JP
                 )
             )
             inflation_figures = [
@@ -164,12 +164,12 @@ def _list_central_bank_recap_inflation_figures(
         case CentralBankChoices.ECB:
             france_inflation: str = _format_inflation_rate_display(
                 inflation_rate=_get_latest_yoy_inflation_rate(
-                    location=EconomicDataLocationChoices.FR
+                    location=LocationChoices.FR
                 )
             )
             eurozone_inflation: str = _format_inflation_rate_display(
                 inflation_rate=_get_latest_yoy_inflation_rate(
-                    location=EconomicDataLocationChoices.EU
+                    location=LocationChoices.EU
                 )
             )
             inflation_figures = [

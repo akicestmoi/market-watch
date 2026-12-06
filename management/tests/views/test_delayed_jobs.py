@@ -5,13 +5,12 @@ from uuid import uuid4
 from rest_framework.response import Response
 from rest_framework.test import APITestCase
 
-from management.models.celery_tasks import DelayedJobStatusChoices
+from management.models.celery_tasks import DelayedJob, DelayedJobStatusChoices
 from management.services.celery_tasks.delayed_jobs import (
-    DelayedJobStatusPayload,
-    create_pending_delayed_job,
-    mark_delayed_job_failure,
-    mark_delayed_job_success,
+    _mark_delayed_job_failure,
+    _mark_delayed_job_success,
 )
+from management.views.delayed_jobs import _DelayedJobStatusPayload
 
 
 class TestDelayedJobStatusView(APITestCase):
@@ -20,7 +19,7 @@ class TestDelayedJobStatusView(APITestCase):
     def setUp(self) -> None:
         """Create a pending delayed job for poll tests."""
         self.request_id = uuid4()
-        create_pending_delayed_job(
+        DelayedJob.objects.create(
             task_name="management.tests.poll_job",
             request_payload={"kwargs": {"start_date": "2026-01-01"}},
             request_id=self.request_id,
@@ -36,7 +35,7 @@ class TestDelayedJobStatusView(APITestCase):
         response: Response = self.client.get(path=self.base_url)
 
         assert response.status_code == 202
-        assert response.json() == DelayedJobStatusPayload(
+        assert response.json() == _DelayedJobStatusPayload(
             request_id=str(self.request_id),
             status=DelayedJobStatusChoices.PENDING,
             task_name="management.tests.poll_job",
@@ -50,7 +49,7 @@ class TestDelayedJobStatusView(APITestCase):
         WHEN GET /management/delayed-jobs/<request_id>/ is called
         THEN a 200 response with the result payload is returned
         """
-        mark_delayed_job_success(
+        _mark_delayed_job_success(
             request_id=self.request_id,
             result_payload={
                 "status": "success",
@@ -61,7 +60,7 @@ class TestDelayedJobStatusView(APITestCase):
         response: Response = self.client.get(path=self.base_url)
 
         assert response.status_code == 200
-        assert response.json() == DelayedJobStatusPayload(
+        assert response.json() == _DelayedJobStatusPayload(
             request_id=str(self.request_id),
             status=DelayedJobStatusChoices.SUCCESS,
             task_name="management.tests.poll_job",
@@ -75,7 +74,7 @@ class TestDelayedJobStatusView(APITestCase):
         WHEN GET /management/delayed-jobs/<request_id>/ is called
         THEN a 200 response with status failed is returned
         """
-        mark_delayed_job_failure(
+        _mark_delayed_job_failure(
             request_id=self.request_id,
             error_message="worker boom",
         )
@@ -83,7 +82,7 @@ class TestDelayedJobStatusView(APITestCase):
         response: Response = self.client.get(path=self.base_url)
 
         assert response.status_code == 200
-        assert response.json() == DelayedJobStatusPayload(
+        assert response.json() == _DelayedJobStatusPayload(
             request_id=str(self.request_id),
             status=DelayedJobStatusChoices.FAILED,
             task_name="management.tests.poll_job",

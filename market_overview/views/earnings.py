@@ -7,7 +7,7 @@ import redis.lock
 from rest_framework import status
 from rest_framework.response import Response
 
-from core.models import OperationOutcomeChoices
+from core.models import LocationChoices, OperationOutcomeChoices
 from core.open_api.schema import (
     ApiTags,
     BadRequestOpenApiResponse,
@@ -20,7 +20,7 @@ from core.open_api.serializers import get_serializer_payload
 from core.services.calendar import get_market_watch_as_of_date
 from core.services.locks import release_redis_lock, try_acquire_redis_lock
 from core.views import BaseAPIView
-from market_overview.models.common import EquityIndexChoices, LocationChoices
+from market_overview.models.common import EquityIndexChoices
 from market_overview.open_api.request_serializers import (
     GetEarningsWatchlistSerializer,
     IngestEarningsWatchlistSerializer,

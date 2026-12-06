@@ -6,13 +6,13 @@ from typing import NamedTuple, TypedDict
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
 
+from core.models import LocationChoices
 from core.services.calendar import get_market_watch_as_of_date
 from data_visualization.services.config import SECTOR_ANALYSIS_PAGE_REGIONS
 from data_visualization.services.sector_analysis import (
     SectorAnalysisPageData,
     get_sector_analysis_page_data,
 )
-from market_overview.models.common import LocationChoices
 
 
 class _SectorAnalysisPageContext(TypedDict):
@@ -76,6 +76,6 @@ def sector_analysis_view(request: HttpRequest) -> HttpResponse:
     )
     return render(
         request=request,
-        template_name="data_visualization/sector_analysis.html",
+        template_name="sector_analysis.html",
         context=page_context,
     )

@@ -6,9 +6,8 @@ from unittest.mock import MagicMock, patch
 from django.test import TestCase
 from freezegun import freeze_time
 
-from core.models import OperationOutcomeChoices
+from core.models import LocationChoices, OperationOutcomeChoices
 from economic_overview.models.common import (
-    EconomicDataLocationChoices,
     EconomicDataSourceChoices,
     IndicatorBaseCurrencyChoices,
     IndicatorBaseUnitChoices,
@@ -54,7 +53,7 @@ class TestUpsertIndustryProfitabilities(TestCase):
             ),
         ]
         upserted_count: int = upsert_industry_profitabilities(
-            location=EconomicDataLocationChoices.FR,
+            location=LocationChoices.FR,
             scraped_industry_profitabilities=scraped_industry_profitabilities,
             classification=IndustryClassificationChoices.NACE_REV2_DIVISION,
             source=EconomicDataSourceChoices.EUROSTAT,
@@ -62,7 +61,7 @@ class TestUpsertIndustryProfitabilities(TestCase):
         assert upserted_count == 2
         stored: list[IndustryProfitabilityModel] = list(
             IndustryProfitabilityModel.objects.filter(
-                location=EconomicDataLocationChoices.FR.value
+                location=LocationChoices.FR.value
             ).order_by("industry_code")
         )
         assert [
@@ -126,19 +125,19 @@ class TestIngestIndustryProfitability(TestCase):
         mock_scrape_target.return_value = MagicMock()
         mock_apply_batches.return_value = [
             IndustryProfitabilityLocationResult(
-                location=EconomicDataLocationChoices.US.value,
+                location=LocationChoices.US.value,
                 status=OperationOutcomeChoices.SUCCESS,
                 upserted_count=2,
                 message="Upserted 2 industry-year profitability figure(s).",
             ),
             IndustryProfitabilityLocationResult(
-                location=EconomicDataLocationChoices.FR.value,
+                location=LocationChoices.FR.value,
                 status=OperationOutcomeChoices.SUCCESS,
                 upserted_count=2,
                 message="Upserted 2 industry-year profitability figure(s).",
             ),
             IndustryProfitabilityLocationResult(
-                location=EconomicDataLocationChoices.JP.value,
+                location=LocationChoices.JP.value,
                 status=OperationOutcomeChoices.SUCCESS,
                 upserted_count=2,
                 message="Upserted 2 industry-year profitability figure(s).",
@@ -151,19 +150,19 @@ class TestIngestIndustryProfitability(TestCase):
             message=("Industry profitability ingest: 3 location(s) updated, 0 failed."),
             results=[
                 IndustryProfitabilityLocationResult(
-                    location=EconomicDataLocationChoices.US.value,
+                    location=LocationChoices.US.value,
                     status=OperationOutcomeChoices.SUCCESS,
                     upserted_count=2,
                     message="Upserted 2 industry-year profitability figure(s).",
                 ),
                 IndustryProfitabilityLocationResult(
-                    location=EconomicDataLocationChoices.FR.value,
+                    location=LocationChoices.FR.value,
                     status=OperationOutcomeChoices.SUCCESS,
                     upserted_count=2,
                     message="Upserted 2 industry-year profitability figure(s).",
                 ),
                 IndustryProfitabilityLocationResult(
-                    location=EconomicDataLocationChoices.JP.value,
+                    location=LocationChoices.JP.value,
                     status=OperationOutcomeChoices.SUCCESS,
                     upserted_count=2,
                     message="Upserted 2 industry-year profitability figure(s).",

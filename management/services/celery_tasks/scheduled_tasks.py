@@ -2,8 +2,9 @@
 
 import json
 import logging
+from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
-from typing import NamedTuple, NotRequired, TypedDict
+from typing import NamedTuple, NotRequired, Required, TypedDict, TypeVar
 from zoneinfo import ZoneInfo
 
 from celery import current_app
@@ -12,10 +13,11 @@ from django.conf import settings
 from django.db.models import Q, QuerySet
 from django.utils import timezone
 from pydantic import TypeAdapter, ValidationError
+from redis import Redis
 
 from core.models import OperationOutcomeChoices
-from core.services.cache import get_redis_client
-from core.services.calendar import get_local_today
+from core.services.calendar import get_local_today, get_market_watch_as_of_date
+from core.services.locks import get_redis_client
 from management.models.celery_tasks import (
     ScheduledTaskEvent,
     ScheduledTaskRun,
@@ -68,7 +70,7 @@ _SCHEDULED_TASKS_JSON_ADAPTER: TypeAdapter[list[ScheduledTaskJsonEntry]] = TypeA
 ](type=list[ScheduledTaskJsonEntry])
 
 
-def load_scheduled_tasks_from_json() -> list[ScheduledTaskJsonEntry]:
+def _load_scheduled_tasks_from_json() -> list[ScheduledTaskJsonEntry]:
     """Read and validate 'scheduled_tasks.json'."""
     raw_payload: object = json.loads(SCHEDULED_TASKS_JSON.read_text(encoding="utf-8"))
     try:
@@ -77,37 +79,10 @@ def load_scheduled_tasks_from_json() -> list[ScheduledTaskJsonEntry]:
         raise ValueError(f"Invalid scheduled_tasks.json: {exc}") from exc
 
 
-def build_celery_beat_schedule() -> dict[str, dict[str, object]]:
-    """Build CELERY_BEAT_SCHEDULE from scheduled_tasks.json (cron slots only)."""
-    scheduled_task_entries: list[ScheduledTaskJsonEntry] = (
-        load_scheduled_tasks_from_json()
-    )
-    # Usage of dict: Celery Beat entries use nested task/schedule/kwargs keys.
-    beat_schedule: dict[str, dict[str, object]] = {}
-    for scheduled_task_entry in scheduled_task_entries:
-        schedule_parts: ScheduledTaskScheduleParts | None = scheduled_task_entry[
-            "schedule"
-        ]
-        if schedule_parts is None:
-            continue
-        beat_key: str = f"scheduled-task-event-{scheduled_task_entry['id']}"
-        # Usage of dict: kwargs passed into Celery Beat task calls.
-        call_kwargs: dict[str, object] = {_EVENT_ID_KWARG: scheduled_task_entry["id"]}
-        as_of_lag: int | None = scheduled_task_entry["as_of_lag"]
-        if as_of_lag is not None:
-            call_kwargs["as_of_lag"] = as_of_lag
-        beat_schedule[beat_key] = {
-            "task": scheduled_task_entry["task_name"],
-            "schedule": crontab(**schedule_parts),
-            "kwargs": call_kwargs,
-        }
-    return beat_schedule
-
-
 def seed_scheduled_task_events_from_json() -> int:
     """Upsert every scheduled_tasks.json slot into 'ScheduledTaskEvent'."""
     scheduled_task_entries: list[ScheduledTaskJsonEntry] = (
-        load_scheduled_tasks_from_json()
+        _load_scheduled_tasks_from_json()
     )
     upserted_count: int = 0
     for scheduled_task_entry in scheduled_task_entries:
@@ -134,182 +109,31 @@ def seed_scheduled_task_events_from_json() -> int:
     return upserted_count
 
 
-def maybe_queue_dependent_scheduled_tasks(
-    *,
-    as_of_date: date,
-    finished_event_id: int,
-) -> None:
-    """Queue dependents whose depends_on set has all finished for as_of."""
-    dependents: list[ScheduledTaskEvent] = [
-        event
-        for event in ScheduledTaskEvent.objects.all()
-        if finished_event_id in list(event.depends_on or [])
-    ]
-    for dependent in dependents:
-        _maybe_queue_one_dependent(
-            dependent=dependent,
-            as_of_date=as_of_date,
-        )
-
-
-def _maybe_queue_one_dependent(
-    *,
-    dependent: ScheduledTaskEvent,
-    as_of_date: date,
-) -> None:
-    """Queue 'dependent' once when every depends_on id has a finished run."""
-    dependency_ids: list[int] = [
-        int(raw_id) for raw_id in list(dependent.depends_on or [])
-    ]
-    if not dependency_ids:
-        return
-    for dependency_id in dependency_ids:
-        latest_run: ScheduledTaskRun | None = (
-            ScheduledTaskRun.objects.filter(
-                event_id=dependency_id,
-                as_of_date=as_of_date,
-                outcome__isnull=False,
-            )
-            .order_by("-finished_at", "-id")
-            .first()
-        )
-        if latest_run is None:
-            return
-    redis_key: str = (
-        f"scheduled-task-dependent-queued:{dependent.id}:{as_of_date.isoformat()}"
+def build_celery_beat_schedule() -> dict[str, dict[str, object]]:
+    """Build CELERY_BEAT_SCHEDULE from scheduled_tasks.json (cron slots only)."""
+    scheduled_task_entries: list[ScheduledTaskJsonEntry] = (
+        _load_scheduled_tasks_from_json()
     )
-    redis_client = get_redis_client(decode_responses=True)
-    # redis-py: SET NX returns True/None; stubs type the return as ResponseT.
-    was_set: object = redis_client.set(
-        name=redis_key,
-        value="1",
-        nx=True,
-        ex=DEPENDENT_QUEUE_REDIS_KEY_TTL_SECONDS,
-    )
-    if was_set is not True:
-        return
-    current_app.send_task(
-        name=dependent.task_name,
-        kwargs={
-            _EVENT_ID_KWARG: dependent.id,
-            "reporting_date": as_of_date.isoformat(),
-        },
-    )
-    logger.info(
-        "Queued dependent scheduled task event_id=%s as_of=%s",
-        dependent.id,
-        as_of_date.isoformat(),
-    )
-
-
-def record_day_ingest_scheduled_task_runs_and_queue_dependents(
-    *,
-    as_of_date: date,
-    step_name: DayIngestStepName,
-    outcome: OperationOutcomeChoices,
-    # Usage of dict: free-form day-ingest step detail / error payload.
-    details: dict[str, object] | None,
-) -> None:
-    """Write a finished scheduled-task run for a day-ingest step, then try dependents."""
-    event_id: int | None = DAY_INGEST_EVENT_ID_BY_STEP_NAME.get(step_name)
-    if event_id is None:
-        return
-    try:
-        event: ScheduledTaskEvent = ScheduledTaskEvent.objects.get(id=event_id)
-    except ScheduledTaskEvent.DoesNotExist:
-        logger.warning(
-            "Skipping day-ingest scheduled-task run: event id=%s is not seeded.",
-            event_id,
-        )
-        return
-    now = timezone.now()
-    ScheduledTaskRun.objects.create(
-        event=event,
-        celery_task_id=None,
-        as_of_date=as_of_date,
-        started_at=now,
-        finished_at=now,
-        outcome=outcome,
-        details=details,
-    )
-    maybe_queue_dependent_scheduled_tasks(
-        as_of_date=as_of_date,
-        finished_event_id=event_id,
-    )
-
-
-def get_string_key_payload(*, value: object) -> dict[str, object]:
-    """Validate a mapping into a string-key JSON payload dict."""
-    # Usage of dict: Celery / delayed-job JSON payloads use string keys.
-    # validate_python's first argument is positional-only.
-    return _STRING_KEY_PAYLOAD_ADAPTER.validate_python(value)
-
-
-def get_as_of_date_from_task_result(
-    *,
-    result: object,
-    fallback: date,
-) -> date:
-    """Prefer a 'date' field on the task return; otherwise use 'fallback'."""
-    try:
-        payload: dict[str, object] = get_string_key_payload(value=result)
-    except ValidationError:
-        return fallback
-    for key in ("date", "as_of", "reporting_date"):
-        raw_date: object = payload.get(key)
-        if isinstance(raw_date, str):
-            try:
-                return date.fromisoformat(raw_date)
-            except ValueError:
-                continue
-    return fallback
-
-
-def start_scheduled_task_run(
-    *,
-    celery_task_id: str | None,
-    event: ScheduledTaskEvent,
-    as_of_date: date,
-) -> ScheduledTaskRun:
-    """Create an in-progress scheduled task run for a scheduled-task event."""
-    now: datetime = timezone.now()
-    return ScheduledTaskRun.objects.create(
-        event=event,
-        celery_task_id=celery_task_id,
-        as_of_date=as_of_date,
-        started_at=now,
-    )
-
-
-def finish_scheduled_task_run(
-    *,
-    run: ScheduledTaskRun,
-    outcome: OperationOutcomeChoices,
-    details: dict[str, object] | None,
-    as_of_date: date | None = None,
-) -> ScheduledTaskRun:
-    """Mark a scheduled run finished with outcome and details; queue dependents."""
-    run.outcome = outcome
-    run.details = details
-    run.finished_at = timezone.now()
-    if as_of_date is not None:
-        run.as_of_date = as_of_date
-    run.save(
-        update_fields=[
-            "outcome",
-            "details",
-            "finished_at",
-            "as_of_date",
-            "last_modified",
+    # Usage of dict: Celery Beat entries use nested task/schedule/kwargs keys.
+    beat_schedule: dict[str, dict[str, object]] = {}
+    for scheduled_task_entry in scheduled_task_entries:
+        schedule_parts: ScheduledTaskScheduleParts | None = scheduled_task_entry[
+            "schedule"
         ]
-    )
-    finished_event: ScheduledTaskEvent | None = run.event
-    if finished_event is not None:
-        maybe_queue_dependent_scheduled_tasks(
-            as_of_date=run.as_of_date,
-            finished_event_id=finished_event.pk,
-        )
-    return run
+        if schedule_parts is None:
+            continue
+        beat_key: str = f"scheduled-task-event-{scheduled_task_entry['id']}"
+        # Usage of dict: kwargs passed into Celery Beat task calls.
+        call_kwargs: dict[str, object] = {_EVENT_ID_KWARG: scheduled_task_entry["id"]}
+        as_of_lag: int | None = scheduled_task_entry["as_of_lag"]
+        if as_of_lag is not None:
+            call_kwargs["as_of_lag"] = as_of_lag
+        beat_schedule[beat_key] = {
+            "task": scheduled_task_entry["task_name"],
+            "schedule": crontab(**schedule_parts),
+            "kwargs": call_kwargs,
+        }
+    return beat_schedule
 
 
 def delete_scheduled_task_runs_older_than(*, cutoff: datetime) -> int:
@@ -431,3 +255,315 @@ def get_retention_cutoff_for_month_minus_two(*, as_of: date | None = None) -> da
         tzinfo=display_timezone,
     )
     return local_midnight.astimezone(tz=UTC)
+
+
+_R = TypeVar(name="_R")
+
+
+class _CeleryTaskStatusPayload(TypedDict):
+    """Minimum Celery task return shape required for scheduled-run logging."""
+
+    status: Required[str]
+
+
+_CELERY_TASK_STATUS_ADAPTER: TypeAdapter[_CeleryTaskStatusPayload] = TypeAdapter[
+    _CeleryTaskStatusPayload
+](type=_CeleryTaskStatusPayload)
+
+
+class _CeleryTaskDetailsAndOutcome(NamedTuple):
+    """Validated Celery return details plus the mapped operation outcome."""
+
+    # Usage of dict: free-form Celery task return payload kept for run details.
+    details: dict[str, object]
+    outcome: OperationOutcomeChoices
+
+
+def _get_string_key_payload(*, value: object) -> dict[str, object]:
+    """Validate a mapping into a string-key JSON payload dict."""
+    # Usage of dict: Celery / delayed-job JSON payloads use string keys.
+    # validate_python's first argument is positional-only.
+    return _STRING_KEY_PAYLOAD_ADAPTER.validate_python(value)
+
+
+def _get_celery_task_details_and_outcome(
+    *,
+    result: object,
+) -> _CeleryTaskDetailsAndOutcome:
+    """Validate a Celery return payload and map its status to an outcome."""
+    try:
+        # validate_python's first argument is positional-only.
+        status_payload: _CeleryTaskStatusPayload = (
+            _CELERY_TASK_STATUS_ADAPTER.validate_python(result)
+        )
+        details: dict[str, object] = _get_string_key_payload(value=result)
+    except ValidationError as exc:
+        raise ValueError(
+            "Scheduled Celery tasks must return a mapping with a string 'status'."
+        ) from exc
+    return _CeleryTaskDetailsAndOutcome(
+        details=details,
+        outcome=OperationOutcomeChoices(status_payload["status"]),
+    )
+
+
+def _queue_one_dependent_task_if_all_dependencies_finished(
+    *,
+    event_with_dependencies: ScheduledTaskEvent,
+    as_of_date: date,
+) -> None:
+    """Queue 'dependent' once when every depends_on id has a finished run."""
+    dependency_ids: list[int] = [
+        int(raw_id) for raw_id in list(event_with_dependencies.depends_on or [])
+    ]
+    if not dependency_ids:
+        return
+    for dependency_id in dependency_ids:
+        latest_run: ScheduledTaskRun | None = (
+            ScheduledTaskRun.objects.filter(
+                event_id=dependency_id,
+                as_of_date=as_of_date,
+                outcome__isnull=False,
+            )
+            .order_by("-finished_at", "-id")
+            .first()
+        )
+        if latest_run is None:
+            return
+    redis_key: str = f"scheduled-task-dependent-queued:{event_with_dependencies.id}:{as_of_date.isoformat()}"
+    redis_client: Redis = get_redis_client(decode_responses=True)
+    # redis-py: SET NX returns True/None; stubs type the return as ResponseT.
+    was_set: object = redis_client.set(
+        name=redis_key,
+        value="1",
+        nx=True,
+        ex=DEPENDENT_QUEUE_REDIS_KEY_TTL_SECONDS,
+    )
+    if was_set is not True:
+        return
+    current_app.send_task(
+        name=event_with_dependencies.task_name,
+        kwargs={
+            _EVENT_ID_KWARG: event_with_dependencies.id,
+            "reporting_date": as_of_date.isoformat(),
+        },
+    )
+    logger.info(
+        "Queued dependent scheduled task event_id=%s as_of=%s",
+        event_with_dependencies.id,
+        as_of_date.isoformat(),
+    )
+
+
+def _queue_all_dependent_tasks(
+    *,
+    as_of_date: date,
+    finished_event_id: int,
+) -> None:
+    """Queue dependents of 'finished_event_id' once their depends_on set is finished."""
+    events_with_dependencies: list[ScheduledTaskEvent] = [
+        event
+        for event in ScheduledTaskEvent.objects.all()
+        if finished_event_id in list(event.depends_on or [])
+    ]
+    for event_with_dependencies in events_with_dependencies:
+        _queue_one_dependent_task_if_all_dependencies_finished(
+            event_with_dependencies=event_with_dependencies,
+            as_of_date=as_of_date,
+        )
+
+
+def record_day_ingest_scheduled_task_runs_and_queue_dependents(
+    *,
+    as_of_date: date,
+    step_name: DayIngestStepName,
+    outcome: OperationOutcomeChoices,
+    # Usage of dict: free-form day-ingest step detail / error payload.
+    details: dict[str, object] | None,
+) -> None:
+    """Write a finished scheduled-task run for a day-ingest step, then try dependents."""
+    event_id: int | None = DAY_INGEST_EVENT_ID_BY_STEP_NAME.get(step_name)
+    if event_id is None:
+        return
+    try:
+        event: ScheduledTaskEvent = ScheduledTaskEvent.objects.get(id=event_id)
+    except ScheduledTaskEvent.DoesNotExist:
+        logger.warning(
+            "Skipping day-ingest scheduled-task run: event id=%s is not seeded.",
+            event_id,
+        )
+        return
+    now: datetime = timezone.now()
+    ScheduledTaskRun.objects.create(
+        event=event,
+        celery_task_id=None,
+        as_of_date=as_of_date,
+        started_at=now,
+        finished_at=now,
+        outcome=outcome,
+        details=details,
+    )
+    _queue_all_dependent_tasks(
+        as_of_date=as_of_date,
+        finished_event_id=event_id,
+    )
+
+
+def _get_scheduled_task_as_of_fallback(
+    *,
+    event: ScheduledTaskEvent,
+    kwargs: dict[str, object],
+) -> date:
+    """Pick the wave as-of for a scheduled task run before the body returns."""
+    raw_reporting_date: object = kwargs.get("reporting_date")
+    if isinstance(raw_reporting_date, str):
+        try:
+            return date.fromisoformat(raw_reporting_date)
+        except ValueError:
+            pass
+    if (
+        event.as_of_lag is None
+        and event.schedule_group
+        == ScheduledTaskScheduleGroupChoices.DAILY_INGESTION.value
+    ):
+        return get_market_watch_as_of_date()
+    return get_local_today()
+
+
+def _start_scheduled_task_run(
+    *,
+    celery_task_id: str | None,
+    event: ScheduledTaskEvent,
+    as_of_date: date,
+) -> ScheduledTaskRun:
+    """Create an in-progress scheduled task run for a scheduled-task event."""
+    now: datetime = timezone.now()
+    return ScheduledTaskRun.objects.create(
+        event=event,
+        celery_task_id=celery_task_id,
+        as_of_date=as_of_date,
+        started_at=now,
+    )
+
+
+def _finish_scheduled_task_run(
+    *,
+    run: ScheduledTaskRun,
+    outcome: OperationOutcomeChoices,
+    details: dict[str, object] | None,
+    as_of_date: date | None = None,
+) -> ScheduledTaskRun:
+    """Mark a scheduled run finished with outcome and details; queue dependents."""
+    run.outcome = outcome
+    run.details = details
+    run.finished_at = timezone.now()
+    if as_of_date is not None:
+        run.as_of_date = as_of_date
+    run.save(
+        update_fields=[
+            "outcome",
+            "details",
+            "finished_at",
+            "as_of_date",
+            "last_modified",
+        ]
+    )
+    finished_event: ScheduledTaskEvent | None = run.event
+    if finished_event is not None:
+        _queue_all_dependent_tasks(
+            as_of_date=run.as_of_date,
+            finished_event_id=finished_event.pk,
+        )
+    return run
+
+
+def get_as_of_date_from_task_result(
+    *,
+    result: object,
+    fallback: date,
+) -> date:
+    """Prefer a 'date' field on the task return; otherwise use 'fallback'."""
+    try:
+        payload: dict[str, object] = _get_string_key_payload(value=result)
+    except ValidationError:
+        return fallback
+    for key in ("date", "as_of", "reporting_date"):
+        raw_date: object = payload.get(key)
+        if isinstance(raw_date, str):
+            try:
+                return date.fromisoformat(raw_date)
+            except ValueError:
+                continue
+    return fallback
+
+
+def _finish_scheduled_task_from_result(
+    *,
+    run: ScheduledTaskRun,
+    event: ScheduledTaskEvent,
+    result: _R,
+    as_of_fallback: date,
+) -> _R:
+    """Persist a successful scheduled run from the task return payload."""
+    details_and_outcome: _CeleryTaskDetailsAndOutcome = (
+        _get_celery_task_details_and_outcome(result=result)
+    )
+    details: dict[str, object] = details_and_outcome.details
+    outcome: OperationOutcomeChoices = details_and_outcome.outcome
+    # Lagged ingest returns the as-of in the payload; other daily slots keep
+    # Market Watch T-1 so the morning wave shares one as_of for the barrier.
+    as_of_date: date
+    if event.as_of_lag is not None:
+        as_of_date = get_as_of_date_from_task_result(
+            result=result,
+            fallback=as_of_fallback,
+        )
+    else:
+        as_of_date = as_of_fallback
+    _finish_scheduled_task_run(
+        run=run,
+        outcome=outcome,
+        details=details,
+        as_of_date=as_of_date,
+    )
+    return result
+
+
+def run_scheduled_task_with_logging(
+    *,
+    celery_task_id: str | None,
+    func: Callable[..., _R],
+    args: tuple[object, ...],
+    kwargs: dict[str, object],
+) -> _R:
+    """Run a scheduled task body and save the ScheduledTaskRun outcome to the database."""
+    raw_event_id: object = kwargs.pop(_EVENT_ID_KWARG, None)
+    if not isinstance(raw_event_id, int):
+        # Beat / barrier always pass event_id; bare calls skip run logging.
+        return func(*args, **kwargs)
+    event: ScheduledTaskEvent = ScheduledTaskEvent.objects.get(id=raw_event_id)
+    as_of_fallback: date = _get_scheduled_task_as_of_fallback(
+        event=event,
+        kwargs=kwargs,
+    )
+    run: ScheduledTaskRun = _start_scheduled_task_run(
+        celery_task_id=celery_task_id,
+        event=event,
+        as_of_date=as_of_fallback,
+    )
+    try:
+        # This call is the scheduled task body.
+        result: _R = func(*args, **kwargs)
+    except Exception as exc:
+        _finish_scheduled_task_run(
+            run=run,
+            outcome=OperationOutcomeChoices.ERROR,
+            details={"message": str(exc), "error": str(exc)},
+        )
+        raise
+    return _finish_scheduled_task_from_result(
+        run=run,
+        event=event,
+        result=result,
+        as_of_fallback=as_of_fallback,
+    )

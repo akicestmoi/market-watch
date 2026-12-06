@@ -7,8 +7,8 @@ import requests
 from cachetools.func import ttl_cache
 from pydantic import ValidationError
 
+from core.models import LocationChoices
 from core.services.cache import CACHE_MAXSIZE, CACHE_TTL_SECONDS
-from economic_overview.models.common import EconomicDataLocationChoices
 from economic_overview.models.economic_indicators import (
     EconomicPublicationFrequencyChoices,
 )
@@ -83,7 +83,7 @@ def _build_eurostat_request_params(
     )
     if template is None:
         return None
-    if location == EconomicDataLocationChoices.EU.value:
+    if location == LocationChoices.EU.value:
         geo: str = template.eu_geo or EUROSTAT_GEO_FOR_EU_LOCATION
         params: EurostatQueryParams = {**template.params, "geo": geo}
         if template.eu_params is not None:

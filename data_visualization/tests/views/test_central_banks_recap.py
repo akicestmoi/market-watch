@@ -18,10 +18,10 @@ from central_banks_overview.services.probability_inference.common import (
     CentralBankProbabilityMatrix,
     ProbabilitiesByStep,
 )
+from core.models import LocationChoices
 from core.testing import DjangoTemplateTestResponse
 from data_visualization.services.central_banks_recap import CentralBankRecapFigure
 from data_visualization.views.central_banks_recap import _CentralBankRecapPagePayload
-from market_overview.models.common import LocationChoices
 from market_overview.models.market_prices import (
     AssetClassChoices,
     AssetModel,

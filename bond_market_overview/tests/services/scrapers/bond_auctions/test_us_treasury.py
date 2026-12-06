@@ -20,8 +20,8 @@ from bond_market_overview.services.scrapers.bond_auctions.downloads import (
 from bond_market_overview.services.scrapers.bond_auctions.ust import (
     list_us_treasury_bond_auctions,
 )
+from core.models import LocationChoices
 from core.testing import MockResponse, load_json_mock, read_file_content
-from market_overview.models.common import LocationChoices
 
 
 class TestListUsTreasuryBondAuctions(TestCase):

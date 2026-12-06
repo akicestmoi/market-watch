@@ -9,10 +9,10 @@ from django.utils.translation import gettext_lazy as _
 from core.models import (
     BaseLogModel,
     BaseModel,
+    LocationChoices,
     get_choice_from_label,
     get_choice_labels,
 )
-from market_overview.models.common import LocationChoices
 
 
 class AssetClassChoices(models.TextChoices):
@@ -83,7 +83,7 @@ class AssetModel(BaseModel):
     )
     location: models.CharField[str | None, str | None] = models.CharField(
         max_length=2,
-        choices=LocationChoices.choices,
+        choices=LocationChoices.ordered_choices(),
         null=True,
         blank=True,
         help_text="Market / economy location when the asset is region-specific.",

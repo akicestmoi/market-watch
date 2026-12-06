@@ -1,0 +1,66 @@
+{% load static %}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@600&display=swap" rel="stylesheet">
+<link href="{% static 'css/llm_job_notice.css' %}?v=20261205w" rel="stylesheet">
+<script src="{% static 'js/llm_job_notice.js' %}?v=20261205w"></script>
+<nav class="navbar">
+    <div class="navbar-container">
+        <div class="navbar-brand">
+            <a href="{% url 'home' %}">
+                <img
+                    src="{% static 'assets/market-watch-logo.png' %}"
+                    alt="Market Watch"
+                    class="navbar-logo"
+                >
+            </a>
+        </div>
+        <ul class="navbar-menu">
+            <li class="navbar-item">
+                <a href="{% url 'market-recap' %}" class="navbar-link {% if request.resolver_match.url_name == 'market-recap' %}active{% endif %}">
+                    Market Recap
+                </a>
+            </li>
+            <li class="navbar-item">
+                <a href="{% url 'sector-analysis' %}" class="navbar-link {% if request.resolver_match.url_name == 'sector-analysis' %}active{% endif %}">
+                    Sector Analysis
+                </a>
+            </li>
+            <li class="navbar-item">
+                <a href="{% url 'market-charts' %}" class="navbar-link {% if request.resolver_match.url_name == 'market-charts' %}active{% endif %}">
+                    Market Charts
+                </a>
+            </li>
+            <li class="navbar-item">
+                <a href="{% url 'bond-market' %}" class="navbar-link {% if request.resolver_match.url_name == 'bond-market' %}active{% endif %}">
+                    Bond Market
+                </a>
+            </li>
+            <li class="navbar-item">
+                <a href="{% url 'economic-events' %}" class="navbar-link {% if request.resolver_match.url_name == 'economic-events' %}active{% endif %}">
+                    Economic Events
+                </a>
+            </li>
+            <li class="navbar-item">
+                <a href="{% url 'economic-recap-view' %}" class="navbar-link {% if request.resolver_match.url_name == 'economic-recap-view' %}active{% endif %}">
+                    Economic Recap
+                </a>
+            </li>
+            <li class="navbar-item">
+                <a href="{% url 'economic-charts-view' %}" class="navbar-link {% if request.resolver_match.url_name == 'economic-charts-view' %}active{% endif %}">
+                    Economic Charts
+                </a>
+            </li>
+            <li class="navbar-item">
+                <a href="{% url 'central-banks-recap' %}" class="navbar-link {% if request.resolver_match.url_name == 'central-banks-recap' %}active{% endif %}">
+                    Central Banks
+                </a>
+            </li>
+            <li class="navbar-item">
+                <a href="{% url 'management' %}" class="navbar-link {% if request.resolver_match.url_name == 'management' %}active{% endif %}">
+                    Management
+                </a>
+            </li>
+        </ul>
+    </div>
+</nav>

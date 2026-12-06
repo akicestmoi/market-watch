@@ -7,7 +7,8 @@ from typing import TypedDict
 from django.db.models import Q
 from pydantic import TypeAdapter
 
-from market_overview.models.common import EquityIndexChoices, LocationChoices
+from core.models import LocationChoices
+from market_overview.models.common import EquityIndexChoices
 from market_overview.models.earnings import EarningsWatchlistModel
 from market_overview.services.cache import (
     get_cached_earnings_watchlist_companies,

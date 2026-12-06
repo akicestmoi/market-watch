@@ -1,11 +1,11 @@
 # Market-wrap article scrapers
 
-How each catalog news source in `market_analysis` picks the daily close/wrap for a `reporting_date`, and how the article body is extracted.
+How each catalog news source in `llm_analysis` picks the daily close/wrap for a `reporting_date`, and how the article body is extracted.
 
-Catalog: [`market_analysis/data_sources/news_sources.json`](../market_analysis/data_sources/news_sources.json)  
-Dispatch: `SOURCE_SCRAP_MAP` in `market_analysis/services/article_extraction.py`  
-Shared helpers: `market_analysis/services/scrapers/common.py`  
-URLs / title cues: `market_analysis/services/config.py`
+Catalog: [`llm_analysis/data_sources/news_sources.json`](../llm_analysis/data_sources/news_sources.json)  
+Dispatch: `SOURCE_SCRAP_MAP` in `llm_analysis/services/market_analysis/article_extraction.py`  
+Shared helpers: `llm_analysis/services/market_analysis/scrapers/common.py`  
+URLs / title cues: `llm_analysis/services/config.py`
 
 ## Contents
 

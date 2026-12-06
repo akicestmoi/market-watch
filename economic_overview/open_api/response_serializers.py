@@ -56,6 +56,19 @@ class ListScheduleNotSyncedIndicatorsResponseSerializer(APISerializer):
     )
 
 
+class SyncNotSyncedIndicatorsResponseSerializer(APISerializer):
+    """Not-synced indicators that were synced, and any that still failed."""
+
+    message: CharField = serializers.CharField()
+    status: CharField = serializers.CharField()
+    indicators: ScheduleNotSyncedIndicatorSerializer = (
+        ScheduleNotSyncedIndicatorSerializer(many=True)
+    )
+    schedule_not_updated: serializers.ListField = serializers.ListField(
+        child=serializers.CharField()
+    )
+
+
 class LatestEconomicDataIngestionResponseSerializer(APISerializer):
     """Latest Economic Data Ingestion Response Serializer."""
 

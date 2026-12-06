@@ -1,10 +1,12 @@
 """Economic recap page view."""
 
 import json
+from datetime import date
 
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
 
+from core.services.calendar import get_local_today
 from data_visualization.services.config import (
     ECONOMIC_RECAP_AS_OF_MONTH_LABELS,
     ECONOMIC_RECAP_LOCATIONS,
@@ -32,6 +34,18 @@ from data_visualization.services.economic_recap.table_filter import (
 from data_visualization.services.economic_recap.table_structure import (
     EconomicRecapCategoryGroup,
 )
+
+
+def _build_economic_analysis_json() -> str:
+    """Serialize the locations and today's Paris quarter for the analysis popup."""
+    today: date = get_local_today()
+    return json.dumps(
+        obj={
+            "locations": [location.value for location in ECONOMIC_RECAP_LOCATIONS],
+            "today_year": today.year,
+            "today_quarter": (today.month - 1) // 3 + 1,
+        }
+    )
 
 
 def _build_economic_recap_as_of_json(
@@ -73,6 +87,7 @@ def _build_economic_recap_template_context(
     as_of_availability: EconomicRecapAsOfAvailability,
     as_of_years: list[int],
     as_of_query: str,
+    economic_analysis_json: str,
     # Usage of dict: Django template context keys for the page render payload.
 ) -> dict[str, object]:
     """Assemble template context for the economic recap page."""
@@ -107,6 +122,7 @@ def _build_economic_recap_template_context(
         "as_of_available_quarters": sorted(as_of_availability.quarters),
         "as_of_available_months": sorted(as_of_availability.months),
         "comparison": comparison.value,
+        "economic_analysis_json": economic_analysis_json,
         "as_of_json": _build_economic_recap_as_of_json(
             as_of_selection=as_of_selection,
             as_of_month_display=as_of_month_display,
@@ -156,9 +172,10 @@ def economic_recap_view(request: HttpRequest) -> HttpResponse:
             selection=as_of_selection,
             comparison=comparison,
         ),
+        economic_analysis_json=_build_economic_analysis_json(),
     )
     return render(
         request=request,
-        template_name="data_visualization/economic_recap.html",
+        template_name="economic_recap.html",
         context=context,
     )

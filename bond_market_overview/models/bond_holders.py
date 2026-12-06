@@ -7,8 +7,7 @@ from enum import StrEnum
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
-from core.models import BaseLogModel, BaseModel
-from market_overview.models.common import LocationChoices
+from core.models import BaseLogModel, BaseModel, LocationChoices
 
 
 class BondHolderInstrumentTypeChoices(models.TextChoices):
@@ -167,7 +166,7 @@ class BondHolderModel(BaseModel):
 
     location: models.CharField[str, str] = models.CharField(
         max_length=2,
-        choices=LocationChoices.choices,
+        choices=LocationChoices.main_coverage_choices(),
         help_text="Country whose sovereign debt is held (United States, France, or Japan).",
     )
     reference_date: models.DateField[date, date] = models.DateField(

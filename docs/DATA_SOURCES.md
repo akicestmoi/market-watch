@@ -297,5 +297,5 @@ Annual customs trade ranking panels on Economic Charts (`TradeRankingModel` with
 
 Daily close/wrap article extraction for market recaps (Swissinfo, The Edge, CNBC, Newsquawk, TBS, Tokyo Closing Bell, Boursier, Boursorama, Zonebourse).
 
-- **Catalog**: `market_analysis/data_sources/news_sources.json`
+- **Catalog**: `llm_analysis/data_sources/news_sources.json`
 - **Parsing strategy (per source)**: [`MARKET_WRAP_ARTICLES.md`](MARKET_WRAP_ARTICLES.md)

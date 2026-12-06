@@ -5,9 +5,8 @@ from datetime import date
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
-from core.models import BaseModel
+from core.models import BaseModel, LocationChoices
 from economic_overview.models.common import (
-    EconomicDataLocationChoices,
     EconomicDataSourceChoices,
     IndicatorBaseCurrencyChoices,
     IndicatorBaseUnitChoices,
@@ -40,7 +39,7 @@ class IndustryProfitabilityModel(BaseModel):
 
     location: models.CharField[str, str] = models.CharField(
         max_length=8,
-        choices=EconomicDataLocationChoices.choices,
+        choices=LocationChoices.main_coverage_choices(),
         help_text="Economy this industry figure belongs to (US, FR, or JP).",
     )
     classification: models.CharField[str, str] = models.CharField(

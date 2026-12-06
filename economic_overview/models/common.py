@@ -3,36 +3,6 @@
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
-from core.models import get_choice_from_label, get_choice_labels
-
-
-class EconomicDataLocationChoices(models.TextChoices):
-    """Country or region codes for economic data and charts."""
-
-    US = "US", _(message="United States")
-    EU = "EU", _(message="Europe")
-    DE = "DE", _(message="Germany")
-    ES = "ES", _(message="Spain")
-    IT = "IT", _(message="Italy")
-    FR = "FR", _(message="France")
-    JP = "JP", _(message="Japan")
-
-    @classmethod
-    def from_label(cls, label: str) -> EconomicDataLocationChoices:
-        """Return the location choice matching the given display label."""
-        return get_choice_from_label(choices=cls, label=label)
-
-    @classmethod
-    def ordered(cls) -> list[EconomicDataLocationChoices]:
-        """Ordered list of economic data location choices."""
-        order: list[str] = ["US", "EU", "FR", "JP", "DE", "ES", "IT"]
-        return [cls[value] for value in order]
-
-    @classmethod
-    def get_labels(cls) -> list[str]:
-        """Display labels in 'ordered()' order."""
-        return get_choice_labels(choices=cls)
-
 
 class EconomicDataSourceChoices(models.TextChoices):
     """Publishers and APIs we ingest economic series from."""

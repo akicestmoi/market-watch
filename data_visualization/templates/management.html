@@ -1,0 +1,233 @@
+{% load static %}
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Management — API Endpoint Manager</title>
+    <link href="{% static 'css/navbar.css' %}?v=20261205v" rel="stylesheet">
+    <link href="{% static 'css/management.css' %}?v=20261205u" rel="stylesheet">
+</head>
+
+<body>
+    {% include "_navbar.html" %}
+
+    <div class="management-container">
+        <div class="management-panel-tabs" role="tablist" aria-label="Management panels">
+            <button
+                type="button"
+                class="management-panel-tab is-active"
+                data-panel="monitoring"
+                role="tab"
+                aria-selected="true"
+            >Database &amp; Operations</button>
+            <button
+                type="button"
+                class="management-panel-tab"
+                data-panel="tasks"
+                role="tab"
+                aria-selected="false"
+            >Task Monitoring</button>
+            <button
+                type="button"
+                class="management-panel-tab"
+                data-panel="endpoints"
+                role="tab"
+                aria-selected="false"
+            >Endpoints</button>
+        </div>
+
+        <div class="management-categories">
+            <div class="management-panel is-active" data-panel="monitoring" role="tabpanel">
+                <div class="category-section">
+                    <div class="category-title-row">
+                        <h2 class="category-title">Database &amp; Operations</h2>
+                    </div>
+                    <div class="management-subcards management-subcards-horizontal">
+                        <div class="category-subcard">
+                            <h3 class="subcategory-title">Database Information</h3>
+                            <div class="database-info-container" id="database-info-container">
+                                <!-- Database information will be populated by JavaScript -->
+                            </div>
+                        </div>
+                        <div class="category-subcard">
+                            <h3 class="subcategory-title">Quick Actions</h3>
+                            <div class="endpoints-grid" id="quick-actions-endpoints">
+                                <!-- Endpoints will be populated by JavaScript -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="management-panel" data-panel="tasks" role="tabpanel" hidden>
+                <div class="category-section">
+                    <div class="category-title-row tasks-panel-header">
+                        <h2 class="category-title">Task Monitoring</h2>
+                        <div class="tasks-date-controls">
+                            <label class="tasks-date-picker">
+                                <span>Run date</span>
+                                <input type="date" id="tasks-run-date" />
+                            </label>
+                            <button type="button" class="tasks-last-btn" id="tasks-last-btn">
+                                Last
+                            </button>
+                        </div>
+                    </div>
+                    <div
+                        id="tasks-filter-bar"
+                        class="tasks-filter-bar"
+                        aria-label="Task filters"
+                    ></div>
+                    <div id="tasks-panel-content" class="tasks-panel-content">
+                        <!-- Scheduled task runs will be populated by JavaScript -->
+                    </div>
+                </div>
+            </div>
+
+            <div class="management-panel" data-panel="endpoints" role="tabpanel" hidden>
+                <div class="category-section">
+                    <div class="category-title-row">
+                        <h2 class="category-title">Endpoints</h2>
+                    </div>
+                    <div class="management-subcards">
+                        <div class="category-subcard collapsible-section is-collapsed">
+                            <h3 class="subcategory-title collapsible-toggle" role="button" tabindex="0" aria-expanded="false">
+                                    Management
+                            </h3>
+                            <div class="collapsible-body endpoints-grid" id="management-endpoints">
+                                <!-- Endpoints will be populated by JavaScript -->
+                            </div>
+                        </div>
+                        <div class="category-subcard collapsible-section is-collapsed">
+                            <h3 class="subcategory-title collapsible-toggle" role="button" tabindex="0" aria-expanded="false">
+                                    Market Data
+                            </h3>
+                            <div class="collapsible-body endpoints-grid" id="market-data-endpoints">
+                                <!-- Endpoints will be populated by JavaScript -->
+                            </div>
+                        </div>
+                        <div class="category-subcard collapsible-section is-collapsed">
+                            <h3 class="subcategory-title collapsible-toggle" role="button" tabindex="0" aria-expanded="false">
+                                    Bond Market
+                            </h3>
+                            <div class="collapsible-body endpoints-grid" id="bond-market-endpoints">
+                                <!-- Endpoints will be populated by JavaScript -->
+                            </div>
+                        </div>
+                        <div class="category-subcard collapsible-section is-collapsed">
+                            <h3 class="subcategory-title collapsible-toggle" role="button" tabindex="0" aria-expanded="false">
+                                    Economic Data
+                            </h3>
+                            <div class="collapsible-body endpoints-grid" id="economic-data-endpoints">
+                                <!-- Endpoints will be populated by JavaScript -->
+                            </div>
+                        </div>
+                        <div class="category-subcard collapsible-section is-collapsed">
+                            <h3 class="subcategory-title collapsible-toggle" role="button" tabindex="0" aria-expanded="false">
+                                    Central Bank Data
+                            </h3>
+                            <div class="collapsible-body endpoints-grid" id="central-bank-data-endpoints">
+                                <!-- Endpoints will be populated by JavaScript -->
+                            </div>
+                        </div>
+                        <div class="category-subcard collapsible-section is-collapsed">
+                            <h3 class="subcategory-title collapsible-toggle" role="button" tabindex="0" aria-expanded="false">
+                                    LLM Analysis
+                            </h3>
+                            <div class="collapsible-body endpoints-grid" id="market-analysis-endpoints">
+                                <!-- Endpoints will be populated by JavaScript -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Form Modal -->
+    <div class="modal-overlay" id="form-modal-overlay">
+        <div class="modal" id="form-modal">
+            <div class="modal-header">
+                <div class="modal-header-text">
+                    <h3 class="modal-title" id="form-modal-title"></h3>
+                    <div class="modal-subtitle-block" id="form-modal-subtitle-block">
+                        <p class="modal-subtitle" id="form-modal-description"></p>
+                        <p class="modal-help" id="form-modal-help"></p>
+                    </div>
+                </div>
+                <button class="modal-close" onclick="closeFormModal()">&times;</button>
+            </div>
+            <div class="modal-body" id="form-modal-body">
+                <!-- Form fields will be populated by JavaScript -->
+            </div>
+            <div class="modal-footer">
+                <button class="btn-cancel" onclick="closeFormModal()">Cancel</button>
+                <button class="btn-submit" onclick="confirmRequest()">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Result Modal -->
+    <div class="result-modal-overlay" id="result-modal-overlay">
+        <div class="result-modal" id="result-modal">
+            <div class="result-modal-header" id="result-modal-header">
+                <h3 class="result-modal-title" id="result-modal-title"></h3>
+                <button class="modal-close" onclick="closeResultModal()">&times;</button>
+            </div>
+            <div class="result-modal-body" id="result-modal-body">
+                <div class="result-modal-content" id="result-modal-content"></div>
+            </div>
+            <div class="result-modal-footer">
+                <button class="result-modal-btn" onclick="closeResultModal()">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Loading Modal -->
+    <div class="loading-modal-overlay" id="loading-modal-overlay">
+        <div class="loading-modal">
+            <div class="loading-spinner"></div>
+            <p class="loading-text">Processing request...</p>
+        </div>
+    </div>
+
+    <!-- Delete Confirmation Modal -->
+    <div class="delete-confirmation-modal-overlay" id="delete-confirmation-modal-overlay">
+        <div class="delete-confirmation-modal">
+            <div class="delete-confirmation-modal-header">
+                <h3 class="delete-confirmation-modal-title">⚠️ Confirm Delete Operation</h3>
+                <button class="modal-close" onclick="closeDeleteConfirmationModal()">&times;</button>
+            </div>
+            <div class="delete-confirmation-modal-body">
+                <p class="delete-warning-text">You are about to delete data. This action cannot be undone.</p>
+                <div class="delete-conditions" id="delete-conditions">
+                    <!-- Delete conditions will be populated by JavaScript -->
+                </div>
+            </div>
+            <div class="delete-confirmation-modal-footer">
+                <button class="btn-cancel" onclick="closeDeleteConfirmationModal()">Cancel</button>
+                <button class="btn-delete" onclick="executeDeleteRequest()">Delete</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        window.databaseInfoJSON = {{ database_info|safe }};
+        window.endpointDropdownOptionsJSON = {{ endpoint_dropdown_options|safe }};
+        window.scheduledTaskRunsJSON = {{ scheduled_task_runs|safe }};
+        window.marketWatchAsOfDate = "{{ market_watch_as_of_date }}";
+        window.tasksRunDate = "{{ tasks_run_date }}";
+        window.tasksToday = "{{ tasks_today }}";
+        window.managementActivePanel = "{{ management_active_panel }}";
+    </script>
+    <script src="{% static 'js/management/helpers.js' %}"></script>
+    <script src="{% static 'js/management/endpoints.js' %}?v=20261205c"></script>
+    <script src="{% static 'js/management/catalog_ui.js' %}"></script>
+    <script src="{% static 'js/management/forms.js' %}"></script>
+    <script src="{% static 'js/management/requests.js' %}"></script>
+    <script src="{% static 'js/management/tasks_panel.js' %}?v=20261205c"></script>
+</body>
+
+</html>

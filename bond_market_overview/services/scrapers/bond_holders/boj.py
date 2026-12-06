@@ -29,7 +29,7 @@ from bond_market_overview.services.scrapers.bond_holders.common import (
     does_reference_date_fall_in_window,
     get_quarter_end_date,
 )
-from market_overview.models.common import LocationChoices
+from core.models import LocationChoices
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 

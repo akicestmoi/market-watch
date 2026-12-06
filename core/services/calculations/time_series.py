@@ -1,15 +1,21 @@
 """Generic dated time-series math used across apps.
 
-No domain modes, GDP rules, or publication-frequency enums live here. Callers
-pass lookbacks and predefined YTD steps; app services compose those into YTD,
-vsGDP, MoM, and similar display transforms.
+Includes change formulas, directional streaks, trend fits, and builders that
+walk dated points. No domain modes, GDP rules, or publication-frequency enums
+live here.
 """
 
+import math
 from datetime import date
 from enum import IntEnum, StrEnum
 from typing import NamedTuple
 
 from dateutil.relativedelta import relativedelta
+
+from core.services.calculations.statistical_analysis import calculate_r_squared
+
+# A change inside this band is neutral. Zero keeps a genuine zero from counting as a rise.
+STREAK_TOLERANCE: float = 0.0
 
 
 class ValueChangeType(StrEnum):
@@ -31,14 +37,24 @@ def calculate_value_change(
 
     Period labels (DoD / WoW / MoM / QoQ / QoQy / YoY) are caller concerns: pick
     the comparison value and 'value_change_type'. Returns None when either
-    input is None.
+    input is None. Use 'ABSOLUTE' or 'BPS' when levels can be negative (for
+    example confidence indicators).
 
     - 'ABSOLUTE' — 'current - previous'
-    - 'PERCENT' — '(absolute / previous) * 100' (None if 'previous' is 0)
+    - 'PERCENT' — '(absolute / previous) * 100'. Returns None when either
+      level is negative or 'previous' is 0.
     - 'BPS' — 'absolute * 100' (yields quoted in percent)
     - 'ANNUALIZED_PERCENT' — '((current / previous) ** annualized_ratio - 1) *
-      100' (requires 'annualized_ratio'; None if 'previous' is 0 or the
-      ratio is non-positive)
+      100'. A decline (0 < current/previous < 1) stays negative after
+      annualizing. Returns None when either level is negative or
+      'previous' is 0. Raises 'ValueError' when 'annualized_ratio' is
+      missing or not positive, or 'current/previous' is not strictly
+      positive.
+
+    To annualize an already-computed period percent change, pass
+    'current=1 + percent / 100', 'previous=1', and
+    'annualized_ratio=periods_per_year'. For a compound annual pace between two
+    levels, pass 'annualized_ratio=1 / elapsed_years'.
     """
     if current is None or previous is None:
         return None
@@ -49,14 +65,211 @@ def calculate_value_change(
         case ValueChangeType.BPS:
             return absolute * 100
         case ValueChangeType.PERCENT:
-            return None if previous == 0 else (absolute / previous) * 100
+            if current < 0 or previous <= 0:
+                return None
+            return (absolute / previous) * 100
         case ValueChangeType.ANNUALIZED_PERCENT:
-            if annualized_ratio is None or previous == 0:
+            if annualized_ratio is None or annualized_ratio <= 0:
+                raise ValueError(
+                    f"{ValueChangeType.ANNUALIZED_PERCENT.name} needs a "
+                    "positive annualized_ratio "
+                    f"(annualized_ratio={annualized_ratio!r})."
+                )
+            if current < 0 or previous <= 0:
                 return None
             ratio: float = current / previous
+            # Gross factor must be > 0 for real exponentiation; the annualized
+            # result itself is negative whenever that factor is below 1.
             if ratio <= 0:
                 return None
             return ((ratio**annualized_ratio) - 1) * 100
+
+
+class DirectionalStreak(NamedTuple):
+    """The run of one sign that ends on the last observation."""
+
+    direction: int
+    length: int
+
+
+class DirectionalBreadth(NamedTuple):
+    """Shares of positive, negative, and neutral values in one window."""
+
+    positive_share: float
+    negative_share: float
+    neutral_share: float
+    valid_count: int
+    expected_count: int
+
+
+def get_change_sign(*, value: float, tolerance: float = STREAK_TOLERANCE) -> int:
+    """Return 1, -1, or 0 when 'value' is above, below, or inside the tolerance."""
+    if value > tolerance:
+        return 1
+    if value < -tolerance:
+        return -1
+    return 0
+
+
+def calculate_directional_streak(
+    *, values: list[float | None], tolerance: float = STREAK_TOLERANCE
+) -> DirectionalStreak | None:
+    """Count the trailing run that shares the last observation's sign.
+
+    A None stops the run. The last value must be present. A neutral last value
+    returns direction 0 and the length of the trailing neutral run.
+    """
+    if not values or values[-1] is None:
+        return None
+    # The series is oldest-first, so the last value is the current observation.
+    current_sign: int = get_change_sign(value=values[-1], tolerance=tolerance)
+    length: int = 0
+    for value in reversed(values):
+        if (
+            value is None
+            or get_change_sign(value=value, tolerance=tolerance) != current_sign
+        ):
+            break
+        length += 1
+    return DirectionalStreak(direction=current_sign, length=length)
+
+
+def calculate_directional_breadth(
+    *, values: list[float | None], tolerance: float = STREAK_TOLERANCE
+) -> DirectionalBreadth | None:
+    """Return the sign shares of the valid values. None entries stay out of the shares."""
+    expected_count: int = len(values)
+    valid_values: list[float] = [value for value in values if value is not None]
+    valid_count: int = len(valid_values)
+    if expected_count == 0 or valid_count == 0:
+        return None
+    positive_count: int = sum(
+        1
+        for value in valid_values
+        if get_change_sign(value=value, tolerance=tolerance) == 1
+    )
+    negative_count: int = sum(
+        1
+        for value in valid_values
+        if get_change_sign(value=value, tolerance=tolerance) == -1
+    )
+    neutral_count: int = valid_count - positive_count - negative_count
+    return DirectionalBreadth(
+        positive_share=100.0 * positive_count / valid_count,
+        negative_share=100.0 * negative_count / valid_count,
+        neutral_share=100.0 * neutral_count / valid_count,
+        valid_count=valid_count,
+        expected_count=expected_count,
+    )
+
+
+class LogLinearFit(NamedTuple):
+    """Ordinary least squares of the log level on a time index that starts at zero."""
+
+    intercept: float
+    slope: float
+    r_squared: float
+    annualized_percent: float
+
+
+class LinearFit(NamedTuple):
+    """Ordinary least squares of a level on a time index that starts at zero."""
+
+    intercept: float
+    slope: float
+    r_squared: float
+    annual_change: float
+
+
+def calculate_log_linear_fit(
+    *, values_oldest_first: list[float], periods_per_year: int
+) -> LogLinearFit | None:
+    """Fit ln(level) on time for a strictly positive sample of at least three points."""
+    if (
+        len(values_oldest_first) < 3
+        or any(value <= 0 for value in values_oldest_first)
+        or periods_per_year <= 0
+    ):
+        return None
+    count: int = len(values_oldest_first)
+    mean_time: float = (count - 1) / 2.0
+    logs: list[float] = [math.log(value) for value in values_oldest_first]
+    mean_log: float = sum(logs) / count
+    numerator: float = 0.0
+    denominator: float = 0.0
+    for index, log_value in enumerate(logs):
+        time_gap: float = index - mean_time
+        numerator += time_gap * (log_value - mean_log)
+        denominator += time_gap * time_gap
+    if denominator == 0:
+        return None
+    slope: float = numerator / denominator
+    intercept: float = mean_log - slope * mean_time
+    fitted: list[float] = [intercept + slope * index for index in range(count)]
+    r_squared: float | None = calculate_r_squared(actual=logs, fitted=fitted)
+    if r_squared is None:
+        return None
+    annualized_percent: float = 100.0 * (math.exp(periods_per_year * slope) - 1.0)
+    return LogLinearFit(
+        intercept=intercept,
+        slope=slope,
+        r_squared=r_squared,
+        annualized_percent=annualized_percent,
+    )
+
+
+def calculate_extrapolated_log_level(*, fit: LogLinearFit, time_index: float) -> float:
+    """Return the positive level the log-linear fit implies at 'time_index'."""
+    return math.exp(fit.intercept + fit.slope * time_index)
+
+
+def calculate_log_linear_annualized_percent(
+    *, values_oldest_first: list[float], periods_per_year: int
+) -> float | None:
+    """Return annualized percent growth from a log-linear fit on 'values_oldest_first'.
+
+    Needs at least three strictly positive observations and a positive 'periods_per_year'.
+    """
+    fit: LogLinearFit | None = calculate_log_linear_fit(
+        values_oldest_first=values_oldest_first,
+        periods_per_year=periods_per_year,
+    )
+    if fit is None:
+        return None
+    return fit.annualized_percent
+
+
+def calculate_linear_fit(
+    *, values_oldest_first: list[float], periods_per_year: int
+) -> LinearFit | None:
+    """Fit a level on time. Use this for a rate or a balance, not a trending index."""
+    count: int = len(values_oldest_first)
+    if count < 3 or periods_per_year <= 0:
+        return None
+    mean_time: float = (count - 1) / 2.0
+    mean_value: float = sum(values_oldest_first) / count
+    numerator: float = 0.0
+    denominator: float = 0.0
+    for index, value in enumerate(values_oldest_first):
+        time_gap: float = index - mean_time
+        numerator += time_gap * (value - mean_value)
+        denominator += time_gap * time_gap
+    if denominator == 0:
+        return None
+    slope: float = numerator / denominator
+    intercept: float = mean_value - slope * mean_time
+    fitted: list[float] = [intercept + slope * index for index in range(count)]
+    r_squared: float | None = calculate_r_squared(
+        actual=values_oldest_first, fitted=fitted
+    )
+    if r_squared is None:
+        return None
+    return LinearFit(
+        intercept=intercept,
+        slope=slope,
+        r_squared=r_squared,
+        annual_change=periods_per_year * slope,
+    )
 
 
 class TimeSeriesPoint(NamedTuple):
@@ -102,7 +315,8 @@ def build_percent_change_vs_lookback_period(
     """Return percent change vs the calendar period 'lookback_months' earlier.
 
     When 'annualized_ratio' is set, use compounded annualized percent change.
-    Points without a matching prior period are dropped.
+    Points without a matching prior period are dropped. Invalid levels raise
+    through 'calculate_value_change'.
     """
     if not points or lookback_months <= 0:
         return []
@@ -133,7 +347,11 @@ def build_percent_change_vs_lookback_period(
             annualized_ratio=annualized_ratio,
         )
         if change is None:
-            continue
+            raise ValueError(
+                "Lookback percent change could not be computed "
+                f"(period={current_point.period!r}, "
+                f"current={current_point.value!r}, previous={prior_value!r})."
+            )
         changed_points.append(
             TimeSeriesPoint(period=current_point.period, value=change)
         )
@@ -288,14 +506,18 @@ def collapse_to_latest_point_per_calendar_year(
 def build_same_period_year_over_year_percent_time_series(
     points: list[TimeSeriesPoint],
 ) -> list[TimeSeriesPoint]:
-    """Return percent change vs the matching calendar month / day one year earlier."""
+    """Return percent change vs the matching calendar month / day one year earlier.
+
+    Points without a matching prior period are dropped. Invalid levels raise
+    through 'calculate_value_change'.
+    """
     # Usage of dict: observation period → level.
     value_by_period: dict[date, float] = {point.period: point.value for point in points}
     yoy_points: list[TimeSeriesPoint] = []
     for point in sorted(points, key=lambda point: point.period):
         prior_period: date = point.period + relativedelta(years=-1)
         prior_value: float | None = value_by_period.get(prior_period)
-        if prior_value is None or prior_value == 0:
+        if prior_value is None:
             continue
         change: float | None = calculate_value_change(
             current=point.value,
@@ -303,6 +525,10 @@ def build_same_period_year_over_year_percent_time_series(
             value_change_type=ValueChangeType.PERCENT,
         )
         if change is None:
-            continue
+            raise ValueError(
+                "Same-period year-over-year percent could not be computed "
+                f"(period={point.period!r}, current={point.value!r}, "
+                f"previous={prior_value!r})."
+            )
         yoy_points.append(TimeSeriesPoint(period=point.period, value=change))
     return yoy_points

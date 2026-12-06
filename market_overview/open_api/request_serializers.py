@@ -13,9 +13,10 @@ from rest_framework.fields import (
     IntegerField,
 )
 
+from core.models import LocationChoices
 from core.open_api.fields import CommaSeparatedIntegerField
 from core.open_api.serializers import APIListSerializer, APISerializer
-from market_overview.models.common import EquityIndexChoices, LocationChoices
+from market_overview.models.common import EquityIndexChoices
 from market_overview.models.market_prices import (
     AssetClassChoices,
     AssetTypeChoices,
@@ -65,7 +66,7 @@ class GetAssetNamesSerializer(APISerializer):
         allow_null=True,
     )
     location: ChoiceField = serializers.ChoiceField(
-        choices=LocationChoices.choices,
+        choices=LocationChoices.ordered_choices(),
         required=False,
         allow_blank=True,
         allow_null=True,
@@ -153,6 +154,28 @@ class GetAssetsWithoutPricesSerializer(APISerializer):
     include_holidays: BooleanField = serializers.BooleanField(required=False)
 
 
+class IngestMissingPricesSerializer(APISerializer):
+    """Ingest prices only for assets that are still missing one."""
+
+    start_date: DateField = serializers.DateField(required=False)
+    end_date: DateField = serializers.DateField(required=False)
+
+    # Usage of dict: keys are incoming serializer field names; values are coerced field values.
+    def validate(self, attrs: dict[str, object]) -> dict[str, object]:
+        """Validate end_date is greater than or equal to start_date."""
+        start_date_raw: object | None = attrs.get("start_date")
+        end_date_raw: object | None = attrs.get("end_date")
+        if (
+            isinstance(start_date_raw, date)
+            and isinstance(end_date_raw, date)
+            and end_date_raw < start_date_raw
+        ):
+            raise serializers.ValidationError(
+                detail="end_date must be greater than or equal to start_date.",
+            )
+        return attrs
+
+
 class BulkUpdateAssetsPricesItemSerializer(APISerializer):
     """Bulk Update Assets Prices Item Serializer."""
 
@@ -185,7 +208,7 @@ class IngestHolidaysSerializer(APISerializer):
 
     date: DateField = serializers.DateField(required=False)
     location: ChoiceField = serializers.ChoiceField(
-        choices=LocationChoices.choices, required=False
+        choices=LocationChoices.ordered_choices(), required=False
     )
 
 
@@ -193,7 +216,7 @@ class ListHolidaysSerializer(APISerializer):
     """List Holidays Serializer."""
 
     location: ChoiceField = serializers.ChoiceField(
-        choices=LocationChoices.choices, required=False
+        choices=LocationChoices.ordered_choices(), required=False
     )
     year: IntegerField = serializers.IntegerField(required=False)
     months: MonthListField = MonthListField(
@@ -283,20 +306,12 @@ class IngestHistoricalSectorAnalysisSerializer(APISerializer):
         return attrs
 
 
-# Usage of tuple: DRF ChoiceField choices are (stored value, display label) pairs.
-_SECTOR_ANALYSIS_LOCATION_CHOICES: list[tuple[str, object]] = [
-    (LocationChoices.US.value, LocationChoices.US.label),
-    (LocationChoices.FR.value, LocationChoices.FR.label),
-    (LocationChoices.JP.value, LocationChoices.JP.label),
-]
-
-
 class GetSectorAnalysisSerializer(APISerializer):
     """Get stored subsector day moves for one region and trading day."""
 
     date: DateField = serializers.DateField(required=True)
     location: ChoiceField = serializers.ChoiceField(
-        choices=_SECTOR_ANALYSIS_LOCATION_CHOICES,
+        choices=LocationChoices.main_coverage_choices(),
         required=True,
     )
 
@@ -328,6 +343,6 @@ class GetEarningsWatchlistSerializer(APISerializer):
     """Get stored earnings watchlist companies for one region."""
 
     location: ChoiceField = serializers.ChoiceField(
-        choices=_SECTOR_ANALYSIS_LOCATION_CHOICES,
+        choices=LocationChoices.main_coverage_choices(),
         required=True,
     )

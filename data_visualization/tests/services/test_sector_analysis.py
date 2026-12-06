@@ -5,13 +5,14 @@ from unittest.mock import Mock, patch
 
 from django.test import TestCase
 
+from core.models import LocationChoices
 from data_visualization.services.sector_analysis import (
     SectorAnalysisPageData,
     _get_sector_day_slices_from_subsector_moves,
     _SectorDaySlice,
     get_sector_analysis_page_data,
 )
-from market_overview.models.common import EquityIndexChoices, LocationChoices
+from market_overview.models.common import EquityIndexChoices
 from market_overview.models.sector_analysis import IndexSubsectorDailyMoveModel
 from market_overview.services.sector_analysis import (
     SubsectorDailyMove,

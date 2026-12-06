@@ -29,6 +29,7 @@ from market_overview.open_api.request_serializers import (
     DeleteMarketPricesSerializer,
     GetAssetsWithoutPricesSerializer,
     GetMarketPriceSerializer,
+    IngestMissingPricesSerializer,
     ListMarketPricesSerializer,
     MarkAsHolidaySerializer,
     MarketPriceIngestionSerializer,
@@ -37,6 +38,7 @@ from market_overview.open_api.response_serializers import (
     BatchPriceIngestionResponseSerializer,
     DeleteMarketPricesResponseSerializer,
     GetAssetWithoutPriceResponseSerializer,
+    IngestMissingPricesResponseSerializer,
     MarkAsHolidayResponseSerializer,
     MarketPriceIngestionResponseSerializer,
     MarketPriceResponseSerializer,
@@ -58,9 +60,11 @@ from market_overview.services.price_ingestion import (
     BatchPriceIngestionResult,
     IngestionNotUpdatedResult,
     MarketData,
+    MissingPriceIngestionResult,
     batch_ingest_specific_asset_market_prices,
     get_lock_key_for_market_price_ingestion,
     get_market_data,
+    ingest_assets_missing_prices,
     ingest_market_data,
 )
 
@@ -345,6 +349,48 @@ class GetAssetsWithoutPricesView(BaseAPIView):
                 )
             ),
             status=status.HTTP_200_OK,
+        )
+
+
+class _IngestMissingPricesValidatedData(TypedDict, total=False):
+    """Validated data for 'IngestMissingPricesSerializer'."""
+
+    start_date: date
+    end_date: date
+
+
+class IngestMissingPricesView(BaseAPIView):
+    """Ingest prices only for assets that are still missing one."""
+
+    @open_api(
+        tags=[ApiTags.ASSET_PRICES],
+        summary="Ingest Missing Prices",
+        description=(
+            "List assets that are still missing a price, then scrape only those. "
+            "Holiday rows are left alone. Omit both dates to cover every missing "
+            "price; pass one or both to limit the window."
+        ),
+        request_serializer=IngestMissingPricesSerializer,
+        response=CreatedOpenApiResponse(
+            response_serializer=IngestMissingPricesResponseSerializer
+        ),
+        error_responses=[
+            BadRequestOpenApiResponse(
+                message="end_date must be greater than or equal to start_date."
+            )
+        ],
+    )
+    def post(self, validated_data: _IngestMissingPricesValidatedData) -> Response:
+        """Scrape prices for assets that are still missing one in the window."""
+        result: MissingPriceIngestionResult = ingest_assets_missing_prices(
+            start_date=validated_data.get("start_date"),
+            end_date=validated_data.get("end_date"),
+        )
+        return Response(
+            data=get_serializer_payload(
+                serializer=IngestMissingPricesResponseSerializer(instance=result)
+            ),
+            status=status.HTTP_201_CREATED,
         )
 
 

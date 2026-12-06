@@ -1,10 +1,14 @@
 """Tests for generic dated math in 'core.services.calculations.time_series'."""
 
+import math
 from datetime import date
 
 from django.test import SimpleTestCase
 
 from core.services.calculations.time_series import (
+    DirectionalBreadth,
+    DirectionalStreak,
+    LogLinearFit,
     TimeSeriesPoint,
     ValueChangeType,
     YearToDateStep,
@@ -13,6 +17,12 @@ from core.services.calculations.time_series import (
     build_ratio_percent_time_series,
     build_same_period_year_over_year_percent_time_series,
     build_year_to_date_cumulative_time_series,
+    calculate_directional_breadth,
+    calculate_directional_streak,
+    calculate_extrapolated_log_level,
+    calculate_linear_fit,
+    calculate_log_linear_annualized_percent,
+    calculate_log_linear_fit,
     calculate_value_change,
     collapse_to_latest_point_per_calendar_year,
     convert_annualized_levels_to_period_amounts,
@@ -57,9 +67,9 @@ class TestCalculateValueChange(SimpleTestCase):
 
     def test_calculate_value_change_annualized_percent(self) -> None:
         """
-        GIVEN current and previous levels and annualized_ratio=4
+        GIVEN rising and falling levels with annualized_ratio=4
         WHEN output is ANNUALIZED_PERCENT
-        THEN ((current / previous) ** 4 - 1) * 100 is returned
+        THEN the compounded pace keeps the sign of the period move
         """
         assert (
             calculate_value_change(
@@ -70,14 +80,28 @@ class TestCalculateValueChange(SimpleTestCase):
             )
             == ((102.0 / 100.0) ** 4 - 1) * 100
         )
-        assert (
+        decline: float | None = calculate_value_change(
+            current=90.0,
+            previous=100.0,
+            value_change_type=ValueChangeType.ANNUALIZED_PERCENT,
+            annualized_ratio=4,
+        )
+        assert decline is not None
+        assert decline < 0
+        assert decline == ((90.0 / 100.0) ** 4 - 1) * 100
+
+    def test_calculate_value_change_annualized_percent_requires_ratio(self) -> None:
+        """
+        GIVEN ANNUALIZED_PERCENT without a positive annualized_ratio
+        WHEN calculate_value_change is called
+        THEN ValueError is raised
+        """
+        with self.assertRaises(ValueError):
             calculate_value_change(
                 current=102.0,
                 previous=100.0,
                 value_change_type=ValueChangeType.ANNUALIZED_PERCENT,
             )
-            is None
-        )
 
     def test_calculate_value_change_undefined_when_previous_zero(self) -> None:
         """
@@ -119,19 +143,27 @@ class TestCalculateValueChange(SimpleTestCase):
             is None
         )
 
-    def test_calculate_value_change_non_positive_ratio_skips_annualized(self) -> None:
+    def test_calculate_value_change_skips_negative_levels(self) -> None:
         """
-        GIVEN a non-positive current/previous ratio
-        WHEN ANNUALIZED_PERCENT is requested
-        THEN None is returned while simple percent remains defined
+        GIVEN a negative current or previous level
+        WHEN PERCENT or ANNUALIZED_PERCENT is requested
+        THEN None is returned because percent growth is not defined
         """
+        assert (
+            calculate_value_change(
+                current=-5.0,
+                previous=-10.0,
+                value_change_type=ValueChangeType.PERCENT,
+            )
+            is None
+        )
         assert (
             calculate_value_change(
                 current=-1.0,
                 previous=100.0,
                 value_change_type=ValueChangeType.PERCENT,
             )
-            == -101.0
+            is None
         )
         assert (
             calculate_value_change(
@@ -167,6 +199,82 @@ class TestCalculateValueChange(SimpleTestCase):
                 )
                 is None
             )
+
+    def test_percent_change_requires_a_positive_base(self) -> None:
+        """
+        GIVEN positive, negative, and zero previous levels
+        WHEN percent change is computed
+        THEN only a positive previous returns a rate
+        """
+        percent_change: float | None = calculate_value_change(
+            current=1.19,
+            previous=1.22,
+            value_change_type=ValueChangeType.PERCENT,
+        )
+        assert percent_change is not None
+        assert round(number=percent_change, ndigits=10) == round(
+            number=(1.19 - 1.22) / 1.22 * 100.0, ndigits=10
+        )
+        assert (
+            calculate_value_change(
+                current=5,
+                previous=0,
+                value_change_type=ValueChangeType.PERCENT,
+            )
+            is None
+        )
+        assert (
+            calculate_value_change(
+                current=5,
+                previous=-1,
+                value_change_type=ValueChangeType.PERCENT,
+            )
+            is None
+        )
+
+    def test_annualized_percent_raises_a_quarter_to_a_year(self) -> None:
+        """
+        GIVEN a 10 percent quarterly change and a 1.4845 percent three-month change
+        WHEN each is raised to an annual pace
+        THEN the paces are 46.41 percent and about 6.07 percent
+        """
+        quarter: float | None = calculate_value_change(
+            current=1.10,
+            previous=1.0,
+            value_change_type=ValueChangeType.ANNUALIZED_PERCENT,
+            annualized_ratio=4.0,
+        )
+        momentum: float | None = calculate_value_change(
+            current=1.0 + 1.4845 / 100.0,
+            previous=1.0,
+            value_change_type=ValueChangeType.ANNUALIZED_PERCENT,
+            annualized_ratio=4.0,
+        )
+        assert quarter is not None
+        assert momentum is not None
+        assert round(number=quarter, ndigits=2) == 46.41
+        assert round(number=momentum, ndigits=2) == 6.07
+
+    def test_compound_growth_from_100_to_133_1_is_ten_percent(self) -> None:
+        """
+        GIVEN a level rising from 100 to 133.1 over three years
+        WHEN cumulative growth and the compound annual pace are calculated
+        THEN the cumulative change is 33.1 percent and the annual pace is 10 percent
+        """
+        cumulative: float | None = calculate_value_change(
+            current=133.1,
+            previous=100.0,
+            value_change_type=ValueChangeType.PERCENT,
+        )
+        annual: float | None = calculate_value_change(
+            current=133.1,
+            previous=100.0,
+            value_change_type=ValueChangeType.ANNUALIZED_PERCENT,
+            annualized_ratio=1.0 / 3.0,
+        )
+        assert cumulative is not None and annual is not None
+        assert round(number=cumulative, ndigits=4) == 33.1
+        assert round(number=annual, ndigits=10) == 10
 
 
 class TestScaleAndAnnualizedPeriodAmounts(SimpleTestCase):
@@ -350,3 +458,138 @@ class TestRatioAndYtdHelpers(SimpleTestCase):
             TimeSeriesPoint(period=date(year=2024, month=2, day=28), value=10.0),
             TimeSeriesPoint(period=date(year=2024, month=2, day=29), value=20.0),
         ]
+
+
+class TestStreaksAndBreadth(SimpleTestCase):
+    """Streaks stop at a missing value, and breadth ignores it."""
+
+    def test_a_missing_value_breaks_the_streak(self) -> None:
+        """
+        GIVEN a positive run, a gap, and a later positive run
+        WHEN the trailing streak is counted
+        THEN only the run after the gap is counted
+        """
+        streak: DirectionalStreak | None = calculate_directional_streak(
+            values=[1.0, 1.0, None, 1.0, 1.0]
+        )
+        assert streak == DirectionalStreak(direction=1, length=2)
+
+    def test_negative_and_neutral_runs_keep_their_sign(self) -> None:
+        """
+        GIVEN a negative pair and a neutral pair
+        WHEN each streak is counted
+        THEN the signs are negative and neutral
+        """
+        negative: DirectionalStreak | None = calculate_directional_streak(
+            values=[-2.0, -3.0]
+        )
+        neutral: DirectionalStreak | None = calculate_directional_streak(
+            values=[0.0, 0.0]
+        )
+        assert negative == DirectionalStreak(direction=-1, length=2)
+        assert neutral == DirectionalStreak(direction=0, length=2)
+
+    def test_breadth_leaves_a_missing_value_out_of_the_shares(self) -> None:
+        """
+        GIVEN one rise, one fall, one zero, and one missing value
+        WHEN breadth is calculated
+        THEN the shares use the three valid values and the window stays four
+        """
+        breadth: DirectionalBreadth | None = calculate_directional_breadth(
+            values=[1.0, -1.0, 0.0, None]
+        )
+        assert breadth == DirectionalBreadth(
+            positive_share=100.0 / 3.0,
+            negative_share=100.0 / 3.0,
+            neutral_share=100.0 / 3.0,
+            valid_count=3,
+            expected_count=4,
+        )
+
+
+class TestLogLinearAndLinearFits(SimpleTestCase):
+    """Log-linear and linear fits on dated levels."""
+
+    def test_flat_positive_level_has_zero_trend(self) -> None:
+        """
+        GIVEN three equal positive levels
+        WHEN the log-linear annualized growth is fit
+        THEN the trend is zero
+        """
+        growth: float | None = calculate_log_linear_annualized_percent(
+            values_oldest_first=[100.0, 100.0, 100.0],
+            periods_per_year=4,
+        )
+        assert growth == 0.0
+
+    def test_short_or_non_positive_level_is_unavailable(self) -> None:
+        """
+        GIVEN fewer than three points, a non-positive level, or a non-positive frequency
+        WHEN the log-linear trend is fit
+        THEN None is returned
+        """
+        assert (
+            calculate_log_linear_annualized_percent(
+                values_oldest_first=[100.0, 110.0],
+                periods_per_year=4,
+            )
+            is None
+        )
+        assert (
+            calculate_log_linear_annualized_percent(
+                values_oldest_first=[100.0, 0.0, 110.0],
+                periods_per_year=4,
+            )
+            is None
+        )
+        assert (
+            calculate_log_linear_annualized_percent(
+                values_oldest_first=[100.0, 110.0, 120.0],
+                periods_per_year=0,
+            )
+            is None
+        )
+
+    def test_a_flat_level_then_a_ten_percent_jump_deviates_by_ten(self) -> None:
+        """
+        GIVEN twelve flat levels of 100
+        WHEN the next level of 110 is compared with the extrapolated trend
+        THEN the deviation is 10 percent and the fitted growth is zero
+        """
+        fit: LogLinearFit | None = calculate_log_linear_fit(
+            values_oldest_first=[100.0] * 12, periods_per_year=4
+        )
+        assert fit is not None
+        trend_level: float = calculate_extrapolated_log_level(fit=fit, time_index=12)
+        assert round(number=fit.annualized_percent, ndigits=10) == 0
+        assert round(number=trend_level, ndigits=10) == 100
+        assert round(number=100.0 * (110.0 / trend_level - 1.0), ndigits=4) == 10
+
+    def test_an_exact_exponential_is_on_its_own_trend(self) -> None:
+        """
+        GIVEN a level that grows at a constant log pace
+        WHEN the next point is compared with the fit of the earlier points
+        THEN the deviation is zero
+        """
+        earlier: list[float] = [100.0 * math.exp(0.01 * index) for index in range(12)]
+        fit: LogLinearFit | None = calculate_log_linear_fit(
+            values_oldest_first=earlier, periods_per_year=4
+        )
+        assert fit is not None
+        trend_level: float = calculate_extrapolated_log_level(fit=fit, time_index=12)
+        actual: float = 100.0 * math.exp(0.12)
+        assert abs(100.0 * (actual / trend_level - 1.0)) < 1e-9
+
+    def test_a_linear_fit_recovers_a_unit_slope(self) -> None:
+        """
+        GIVEN levels 1, 2, and 3
+        WHEN a linear trend is fit
+        THEN the slope is 1 and the annual change follows the frequency
+        """
+        fit = calculate_linear_fit(
+            values_oldest_first=[1.0, 2.0, 3.0], periods_per_year=4
+        )
+        assert fit is not None
+        assert fit.slope == 1.0
+        assert fit.annual_change == 4.0
+        assert fit.r_squared == 1.0

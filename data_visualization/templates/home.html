@@ -1,0 +1,30 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Market Watch</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@600&display=swap" rel="stylesheet">
+    <link href="{% static 'css/home.css' %}?v=20261205m" rel="stylesheet">
+</head>
+
+<body>
+    <main class="home-stage">
+        <a href="{% url 'market-recap' %}" class="home-get-started">
+            <img
+                src="{% static 'assets/serious-owl.png' %}"
+                alt=""
+                class="home-get-started-owl"
+                width="52"
+                height="52"
+            >
+            <span class="home-get-started-label">Get started</span>
+        </a>
+    </main>
+</body>
+
+</html>

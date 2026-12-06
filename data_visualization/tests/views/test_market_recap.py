@@ -6,6 +6,7 @@ from datetime import date
 from django.test import Client, TestCase
 from freezegun import freeze_time
 
+from core.models import LocationChoices
 from core.testing import DjangoTemplateTestResponse
 from data_visualization.services.config import FX_MATRIX_ORDER
 from data_visualization.services.market_recap.fx_metrics import FxCurrencyMetrics
@@ -15,7 +16,6 @@ from data_visualization.services.market_recap.prices import (
     _DisplayAsset,
     _DisplayAssetbyLocation,
 )
-from market_overview.models.common import LocationChoices
 from market_overview.models.market_prices import (
     AssetClassChoices,
     AssetModel,

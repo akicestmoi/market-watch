@@ -9,9 +9,9 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.test import APITestCase
 
+from core.models import LocationChoices
 from core.testing import MockResponse, load_json_mock
 from economic_overview.models.common import (
-    EconomicDataLocationChoices,
     EconomicDataSourceChoices,
 )
 from economic_overview.models.economic_indicators import (
@@ -39,7 +39,7 @@ class TestUpdatePublicationScheduleView(APITestCase):
         self.indicator: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=1,
-                location=EconomicDataLocationChoices.FR,
+                location=LocationChoices.FR,
                 category=EconomicDataCategoryChoices.BUSINESS,
                 subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
                 series_label="Test Indicator",
@@ -247,7 +247,7 @@ class TestListScheduleNotSyncedIndicatorsView(APITestCase):
         self.not_synced_indicator: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=1,
-                location=EconomicDataLocationChoices.FR,
+                location=LocationChoices.FR,
                 category=EconomicDataCategoryChoices.BUSINESS,
                 subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
                 series_label="Test Indicator",
@@ -268,7 +268,7 @@ class TestListScheduleNotSyncedIndicatorsView(APITestCase):
         hidden_not_synced_indicator: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=2,
-                location=EconomicDataLocationChoices.US,
+                location=LocationChoices.US,
                 category=EconomicDataCategoryChoices.MACROECONOMICS,
                 subcategory=EconomicDataSubcategoryChoices.GROWTH,
                 series_label="Hidden Indicator",
@@ -285,7 +285,7 @@ class TestListScheduleNotSyncedIndicatorsView(APITestCase):
         synced_indicator: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=3,
-                location=EconomicDataLocationChoices.US,
+                location=LocationChoices.US,
                 category=EconomicDataCategoryChoices.MACROECONOMICS,
                 subcategory=EconomicDataSubcategoryChoices.GROWTH,
                 series_label="Synced Indicator",
@@ -329,4 +329,173 @@ class TestListScheduleNotSyncedIndicatorsView(APITestCase):
                     "next_publication_date": None,
                 },
             ]
+        }
+
+
+class TestSyncNotSyncedIndicatorsView(APITestCase):
+    """Test cases for SyncNotSyncedIndicatorsView."""
+
+    def setUp(self) -> None:
+        """Create not-synced and synced indicators for the sync endpoint."""
+        self.base_url: str = "/economics/indicator/sync-not-synced"
+        self.not_synced_indicator: EconomicIndicatorInformationModel = (
+            EconomicIndicatorInformationModel.objects.create(
+                id=1,
+                location=LocationChoices.FR,
+                category=EconomicDataCategoryChoices.BUSINESS,
+                subcategory=EconomicDataSubcategoryChoices.CONFIDENCE,
+                series_label="Test Indicator",
+                full_name="Test Indicator Name",
+                technical_name="test_indicator",
+                frequency=EconomicPublicationFrequencyChoices.MONTHLY,
+                source=EconomicDataSourceChoices.INSEE,
+                ticker="001565530",
+                schedule_sync_status=ScheduleSyncStatusChoices.NOT_SYNCED,
+            )
+        )
+        PublicationScheduleModel.objects.create(
+            indicator=self.not_synced_indicator,
+            current_publication_date=datetime(
+                year=2026, month=12, day=1, hour=15, minute=0, tzinfo=UTC
+            ),
+        )
+        hidden_not_synced_indicator: EconomicIndicatorInformationModel = (
+            EconomicIndicatorInformationModel.objects.create(
+                id=2,
+                location=LocationChoices.US,
+                category=EconomicDataCategoryChoices.MACROECONOMICS,
+                subcategory=EconomicDataSubcategoryChoices.GROWTH,
+                series_label="Hidden Indicator",
+                full_name="Hidden Indicator Name",
+                technical_name="hidden_indicator",
+                frequency=EconomicPublicationFrequencyChoices.MONTHLY,
+                source=EconomicDataSourceChoices.FRED,
+                ticker="HIDDEN1",
+                is_hidden=True,
+                schedule_sync_status=ScheduleSyncStatusChoices.NOT_SYNCED,
+            )
+        )
+        PublicationScheduleModel.objects.create(indicator=hidden_not_synced_indicator)
+        synced_indicator: EconomicIndicatorInformationModel = (
+            EconomicIndicatorInformationModel.objects.create(
+                id=3,
+                location=LocationChoices.US,
+                category=EconomicDataCategoryChoices.MACROECONOMICS,
+                subcategory=EconomicDataSubcategoryChoices.GROWTH,
+                series_label="Synced Indicator",
+                full_name="Synced Indicator Name",
+                technical_name="synced_indicator",
+                frequency=EconomicPublicationFrequencyChoices.MONTHLY,
+                source=EconomicDataSourceChoices.FRED,
+                ticker="SYNCED1",
+                schedule_sync_status=ScheduleSyncStatusChoices.SYNCED,
+            )
+        )
+        PublicationScheduleModel.objects.create(indicator=synced_indicator)
+
+    @patch(
+        target=(
+            "economic_overview.services.economic_data.indicators."
+            "update_publication_schedules"
+        )
+    )
+    def test_sync_not_synced_indicators(
+        self, mock_update_publication_schedules: MagicMock
+    ) -> None:
+        """
+        GIVEN not-synced indicators and one already synced indicator
+        WHEN POST /economics/indicator/sync-not-synced is called with no dates
+        THEN only the not-synced indicators are rolled
+        """
+        mock_update_publication_schedules.return_value = []
+
+        response: Response = self.client.post(
+            path=self.base_url,
+            data={},
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.json() == {
+            "message": "Not-synced indicator calendars were rolled.",
+            "status": "success",
+            "indicators": [
+                {
+                    "full_name": "Hidden Indicator Name",
+                    "location": "US",
+                    "source": "FRED",
+                    "is_hidden": True,
+                    "schedule_sync_status": "NOT_SYNCED",
+                    "current_publication_date": None,
+                    "next_publication_date": None,
+                },
+                {
+                    "full_name": "Test Indicator Name",
+                    "location": "FR",
+                    "source": "INSEE",
+                    "is_hidden": False,
+                    "schedule_sync_status": "NOT_SYNCED",
+                    "current_publication_date": "2026-12-01T15:00:00+00:00",
+                    "next_publication_date": None,
+                },
+            ],
+            "schedule_not_updated": [],
+        }
+        mock_update_publication_schedules.assert_called_once()
+        rolled_names: list[str] = sorted(
+            indicator.full_name
+            for indicator in mock_update_publication_schedules.call_args.kwargs[
+                "indicators"
+            ]
+        )
+        assert rolled_names == ["Hidden Indicator Name", "Test Indicator Name"]
+
+    @patch(
+        target=(
+            "economic_overview.services.economic_data.indicators."
+            "update_publication_schedules"
+        )
+    )
+    def test_sync_not_synced_indicators_date_range_excludes_others(
+        self, mock_update_publication_schedules: MagicMock
+    ) -> None:
+        """
+        GIVEN not-synced indicators whose publication dates miss the window
+        WHEN POST /economics/indicator/sync-not-synced is called with that window
+        THEN nothing is rolled
+        """
+        response: Response = self.client.post(
+            path=self.base_url,
+            data={"start_date": "2026-12-10", "end_date": "2026-12-20"},
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.json() == {
+            "message": "No indicators are waiting on a calendar roll.",
+            "status": "success",
+            "indicators": [],
+            "schedule_not_updated": [],
+        }
+        mock_update_publication_schedules.assert_not_called()
+
+    def test_sync_not_synced_indicators_rejects_inverted_dates(self) -> None:
+        """
+        GIVEN an end date before the start date
+        WHEN POST /economics/indicator/sync-not-synced is called
+        THEN a 400 response is returned
+        """
+        response: Response = self.client.post(
+            path=self.base_url,
+            data={"start_date": "2026-12-20", "end_date": "2026-12-10"},
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert response.json() == {
+            "error_message": {
+                "non_field_errors": [
+                    "end_date must be greater than or equal to start_date.",
+                ],
+            },
         }

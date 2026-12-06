@@ -3,7 +3,8 @@
 from collections.abc import Mapping
 from types import MappingProxyType
 
-from market_overview.models.common import EquityIndexChoices, LocationChoices
+from core.models import LocationChoices
+from market_overview.models.common import EquityIndexChoices
 
 # ---------------------------------------------------------------------------
 # Interest-rate / yield scrapers
@@ -13,6 +14,9 @@ from market_overview.models.common import EquityIndexChoices, LocationChoices
 GLOBAL_RATES_URL: str = "https://www.global-rates.com/en/interest-rates"
 NY_FED_RATE_URL: str = "https://markets.newyorkfed.org/read?productCode=50&limit=25&startPosition=0&sort=postDt:-1&format=xml"
 DEPT_TREASURY_RATE_URL: str = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xmlview?data=daily_treasury_yield_curve"
+DEPT_TREASURY_CURRENT_CURVE_URL: str = (
+    "https://home.treasury.gov/api/rates/daily_treasury_yield_curve/current.json"
+)
 WEBSTAT_RATE_URL: str = "https://webstat.banque-france.fr/export/csv/fr/catalog"
 BUNDESBANK_RATE_URL: str = "https://api.statistiken.bundesbank.de/rest/download/BBSSY"
 BOJ_MUTAN_RATE_URL: str = (
@@ -23,13 +27,8 @@ BB_YIELD_CURVE_URL: str = "https://www.bb.jbts.co.jp/en/historical/main_rate.htm
 # ---------------------------------------------------------------------------
 # Public holidays
 # ---------------------------------------------------------------------------
-"""Nager.Date holiday API and locations used for market calendars."""
+"""Nager.Date holiday API URL for market calendars."""
 
-HOLIDAY_COUNTRIES: list[LocationChoices] = [
-    LocationChoices.US,
-    LocationChoices.FR,
-    LocationChoices.JP,
-]
 HOLIDAY_API_URL: str = "https://date.nager.at/api/v3/publicholidays/"
 
 # ---------------------------------------------------------------------------

@@ -8,12 +8,12 @@ from django.utils.translation import gettext_lazy as _
 from core.models import (
     BaseLogModel,
     BaseModel,
+    LocationChoices,
     get_choice_from_label,
     get_choice_labels,
 )
 from economic_overview.models.common import (
     INDICATOR_CURRENCY_SYMBOL_BY_CODE,
-    EconomicDataLocationChoices,
     EconomicDataSourceChoices,
     IndicatorBaseCurrencyChoices,
     IndicatorBaseUnitChoices,
@@ -187,7 +187,7 @@ class EconomicIndicatorInformationModel(BaseModel):
     )
     location: models.CharField[str, str] = models.CharField(
         max_length=255,
-        choices=EconomicDataLocationChoices.choices,
+        choices=LocationChoices.ordered_choices(),
         help_text="Country or region this indicator covers.",
     )
     category: models.CharField[str, str] = models.CharField(

@@ -6,10 +6,9 @@ from unittest.mock import MagicMock, Mock, patch
 from django.db.models import QuerySet
 from django.test import TestCase
 
-from core.models import OperationOutcomeChoices
+from core.models import LocationChoices, OperationOutcomeChoices
 from core.services.calendar import get_local_today
 from core.services.orm import convert_query_to_dictionary_list
-from market_overview.models.common import LocationChoices
 from market_overview.models.holidays import HolidayModel
 from market_overview.models.market_prices import (
     AssetClassChoices,

@@ -4,6 +4,7 @@ from datetime import date
 
 from django.test import TestCase
 
+from core.models import LocationChoices
 from data_visualization.services.economic_charts.trade_rankings import (
     TradeBarPoint,
     TradeCellObservation,
@@ -15,7 +16,6 @@ from data_visualization.services.economic_charts.trade_rankings import (
     _list_trade_bars_from_observations,
 )
 from economic_overview.models.common import (
-    EconomicDataLocationChoices,
     EconomicDataSourceChoices,
 )
 from economic_overview.models.economic_indicators import EconomicDataCategoryChoices
@@ -38,7 +38,7 @@ class TestGetTradeRankingPanel(TestCase):
         """
         TradeRankingModel.objects.create(
             trade_type=TradeTypeChoices.MERCHANDISE.value,
-            location=EconomicDataLocationChoices.FR.value,
+            location=LocationChoices.FR.value,
             period=date(year=2023, month=1, day=1),
             flow=TradeFlowChoices.IMPORT.value,
             breakdown=TradeBreakdownChoices.PRODUCT.value,
@@ -52,7 +52,7 @@ class TestGetTradeRankingPanel(TestCase):
         )
         TradeRankingModel.objects.create(
             trade_type=TradeTypeChoices.MERCHANDISE.value,
-            location=EconomicDataLocationChoices.FR.value,
+            location=LocationChoices.FR.value,
             period=date(year=2023, month=1, day=1),
             flow=TradeFlowChoices.IMPORT.value,
             breakdown=TradeBreakdownChoices.PRODUCT.value,
@@ -65,7 +65,7 @@ class TestGetTradeRankingPanel(TestCase):
             source=EconomicDataSourceChoices.EUROSTAT.value,
         )
         panel: TradeRankingChartsPanel | None = _get_trade_ranking_panel(
-            location=EconomicDataLocationChoices.FR,
+            location=LocationChoices.FR,
             trade_type=TradeTypeChoices.MERCHANDISE,
         )
         assert panel == TradeRankingChartsPanel(
@@ -219,7 +219,7 @@ class TestGetTradeRankingPanel(TestCase):
         """
         TradeRankingModel.objects.create(
             trade_type=TradeTypeChoices.ENERGY.value,
-            location=EconomicDataLocationChoices.FR.value,
+            location=LocationChoices.FR.value,
             period=date(year=2023, month=1, day=1),
             flow=TradeFlowChoices.IMPORT.value,
             breakdown=TradeBreakdownChoices.PRODUCT.value,
@@ -233,7 +233,7 @@ class TestGetTradeRankingPanel(TestCase):
         )
         TradeRankingModel.objects.create(
             trade_type=TradeTypeChoices.ENERGY.value,
-            location=EconomicDataLocationChoices.FR.value,
+            location=LocationChoices.FR.value,
             period=date(year=2023, month=1, day=1),
             flow=TradeFlowChoices.IMPORT.value,
             breakdown=TradeBreakdownChoices.PRODUCT.value,
@@ -247,7 +247,7 @@ class TestGetTradeRankingPanel(TestCase):
         )
         TradeRankingModel.objects.create(
             trade_type=TradeTypeChoices.ENERGY.value,
-            location=EconomicDataLocationChoices.FR.value,
+            location=LocationChoices.FR.value,
             period=date(year=2023, month=1, day=1),
             flow=TradeFlowChoices.IMPORT.value,
             breakdown=TradeBreakdownChoices.PARTNER.value,
@@ -261,7 +261,7 @@ class TestGetTradeRankingPanel(TestCase):
         )
         TradeRankingModel.objects.create(
             trade_type=TradeTypeChoices.ENERGY.value,
-            location=EconomicDataLocationChoices.FR.value,
+            location=LocationChoices.FR.value,
             period=date(year=2023, month=1, day=1),
             flow=TradeFlowChoices.IMPORT.value,
             breakdown=TradeBreakdownChoices.PARTNER.value,
@@ -275,7 +275,7 @@ class TestGetTradeRankingPanel(TestCase):
         )
         TradeRankingModel.objects.create(
             trade_type=TradeTypeChoices.ENERGY.value,
-            location=EconomicDataLocationChoices.FR.value,
+            location=LocationChoices.FR.value,
             period=date(year=2023, month=1, day=1),
             flow=TradeFlowChoices.IMPORT.value,
             breakdown=TradeBreakdownChoices.PRODUCT_PARTNER.value,
@@ -289,7 +289,7 @@ class TestGetTradeRankingPanel(TestCase):
         )
         TradeRankingModel.objects.create(
             trade_type=TradeTypeChoices.ENERGY.value,
-            location=EconomicDataLocationChoices.FR.value,
+            location=LocationChoices.FR.value,
             period=date(year=2023, month=1, day=1),
             flow=TradeFlowChoices.IMPORT.value,
             breakdown=TradeBreakdownChoices.PRODUCT_PARTNER.value,
@@ -303,7 +303,7 @@ class TestGetTradeRankingPanel(TestCase):
         )
         TradeRankingModel.objects.create(
             trade_type=TradeTypeChoices.ENERGY.value,
-            location=EconomicDataLocationChoices.FR.value,
+            location=LocationChoices.FR.value,
             period=date(year=2023, month=1, day=1),
             flow=TradeFlowChoices.IMPORT.value,
             breakdown=TradeBreakdownChoices.PRODUCT_PARTNER.value,
@@ -316,7 +316,7 @@ class TestGetTradeRankingPanel(TestCase):
             source=EconomicDataSourceChoices.EUROSTAT.value,
         )
         panel: TradeRankingChartsPanel | None = _get_trade_ranking_panel(
-            location=EconomicDataLocationChoices.FR,
+            location=LocationChoices.FR,
             trade_type=TradeTypeChoices.ENERGY,
         )
         assert panel == TradeRankingChartsPanel(
@@ -549,7 +549,7 @@ class TestGetTradeRankingPanel(TestCase):
         """
         TradeRankingModel.objects.create(
             trade_type=TradeTypeChoices.MERCHANDISE.value,
-            location=EconomicDataLocationChoices.FR.value,
+            location=LocationChoices.FR.value,
             period=date(year=2023, month=1, day=1),
             flow=TradeFlowChoices.IMPORT.value,
             breakdown=TradeBreakdownChoices.PARTNER.value,
@@ -563,7 +563,7 @@ class TestGetTradeRankingPanel(TestCase):
         )
         TradeRankingModel.objects.create(
             trade_type=TradeTypeChoices.MERCHANDISE.value,
-            location=EconomicDataLocationChoices.FR.value,
+            location=LocationChoices.FR.value,
             period=date(year=2023, month=1, day=1),
             flow=TradeFlowChoices.IMPORT.value,
             breakdown=TradeBreakdownChoices.PARTNER.value,
@@ -579,7 +579,7 @@ class TestGetTradeRankingPanel(TestCase):
             source=EconomicDataSourceChoices.EUROSTAT.value,
         )
         panel: TradeRankingChartsPanel | None = _get_trade_ranking_panel(
-            location=EconomicDataLocationChoices.FR,
+            location=LocationChoices.FR,
             trade_type=TradeTypeChoices.MERCHANDISE,
             breakdown=TradeBreakdownChoices.PARTNER,
         )

@@ -9,7 +9,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from core.models import OperationOutcomeChoices
+from core.models import LocationChoices, OperationOutcomeChoices
 from core.open_api.schema import (
     ApiTags,
     BadRequestOpenApiResponse,
@@ -21,7 +21,7 @@ from core.open_api.schema import (
 from core.open_api.serializers import get_serializer_payload
 from core.services.locks import release_redis_lock, try_acquire_redis_lock
 from core.views import BaseAPIView
-from market_overview.models.common import EquityIndexChoices, LocationChoices
+from market_overview.models.common import EquityIndexChoices
 from market_overview.open_api.request_serializers import (
     GetSectorAnalysisSerializer,
     IngestHistoricalSectorAnalysisSerializer,

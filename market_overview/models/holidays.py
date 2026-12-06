@@ -4,8 +4,7 @@ from datetime import date
 
 from django.db import models
 
-from core.models import BaseModel
-from market_overview.models.common import LocationChoices
+from core.models import BaseModel, LocationChoices
 
 
 class HolidayModel(BaseModel):
@@ -20,6 +19,6 @@ class HolidayModel(BaseModel):
     )
     location: models.CharField[str, str] = models.CharField(
         max_length=100,
-        choices=LocationChoices.choices,
+        choices=LocationChoices.ordered_choices(),
         help_text="Market location for which this day is a holiday.",
     )

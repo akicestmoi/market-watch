@@ -15,6 +15,7 @@ from central_banks_overview.services.probability_inference.common import (
     CentralBankProbabilityMatrix,
     ProbabilitiesByStep,
 )
+from core.models import LocationChoices
 from data_visualization.services.central_banks_recap import (
     CentralBankRecapFigure,
     get_formatted_probability_matrix_changes,
@@ -22,7 +23,6 @@ from data_visualization.services.central_banks_recap import (
     list_central_bank_recap_figures,
 )
 from economic_overview.models.common import (
-    EconomicDataLocationChoices,
     EconomicDataSourceChoices,
     IndicatorBaseUnitChoices,
 )
@@ -33,7 +33,6 @@ from economic_overview.models.economic_indicators import (
     EconomicIndicatorInformationModel,
     EconomicPublicationFrequencyChoices,
 )
-from market_overview.models.common import LocationChoices
 from market_overview.models.market_prices import (
     AssetClassChoices,
     AssetModel,
@@ -120,7 +119,7 @@ class TestCentralBankRecapServices(TestCase):
         us_cpi: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=26,
-                location=EconomicDataLocationChoices.US,
+                location=LocationChoices.US,
                 category=EconomicDataCategoryChoices.HOUSEHOLD,
                 subcategory=EconomicDataSubcategoryChoices.PRICES,
                 series_label="Consumer Price Index",
@@ -194,7 +193,7 @@ class TestCentralBankRecapServices(TestCase):
         france_hicp: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=8,
-                location=EconomicDataLocationChoices.FR,
+                location=LocationChoices.FR,
                 category=EconomicDataCategoryChoices.HOUSEHOLD,
                 subcategory=EconomicDataSubcategoryChoices.PRICES,
                 series_label="Consumer Price Index",
@@ -210,7 +209,7 @@ class TestCentralBankRecapServices(TestCase):
         euro_hicp: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=24,
-                location=EconomicDataLocationChoices.EU,
+                location=LocationChoices.EU,
                 category=EconomicDataCategoryChoices.HOUSEHOLD,
                 subcategory=EconomicDataSubcategoryChoices.PRICES,
                 series_label="Consumer Price Index",
@@ -299,7 +298,7 @@ class TestCentralBankRecapServices(TestCase):
         japan_cpi: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=34,
-                location=EconomicDataLocationChoices.JP,
+                location=LocationChoices.JP,
                 category=EconomicDataCategoryChoices.HOUSEHOLD,
                 subcategory=EconomicDataSubcategoryChoices.PRICES,
                 series_label="Consumer Price Index",

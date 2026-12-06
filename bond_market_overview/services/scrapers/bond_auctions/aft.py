@@ -39,11 +39,11 @@ from bond_market_overview.services.scrapers.bond_auctions.downloads import (
 from bond_market_overview.services.scrapers.bond_auctions.schedules import (
     list_aft_scheduled_auctions,
 )
+from core.models import LocationChoices
 from core.services.calculations.fixed_income import (
     get_act_360_bill_clean_price_pct_from_rate,
     get_annual_bond_yield_pct_from_clean_price,
 )
-from market_overview.models.common import LocationChoices
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 

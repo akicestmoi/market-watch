@@ -4,6 +4,7 @@ from datetime import date
 
 from django.test import TestCase
 
+from core.models import LocationChoices
 from data_visualization.services.config import ChartPeriodWindow
 from data_visualization.services.economic_charts.industry_profitability import (
     IndustryProfitabilityObservation,
@@ -15,7 +16,6 @@ from data_visualization.services.economic_charts.industry_profitability import (
     get_industry_profitability_panels,
 )
 from economic_overview.models.common import (
-    EconomicDataLocationChoices,
     EconomicDataSourceChoices,
     IndicatorBaseCurrencyChoices,
     IndicatorBaseUnitChoices,
@@ -37,7 +37,7 @@ def _create_fr_industry_row(
 ) -> IndustryProfitabilityModel:
     """Save one FR industry-year profitability figure for derive tests."""
     return IndustryProfitabilityModel.objects.create(
-        location=EconomicDataLocationChoices.FR.value,
+        location=LocationChoices.FR.value,
         classification=IndustryClassificationChoices.NACE_REV2_DIVISION.value,
         industry_code=industry_code,
         industry_label=industry_label,
@@ -122,7 +122,7 @@ class TestGetIndustryProfitabilityPanel(TestCase):
         THEN industries are ranked by turnover and history is kept for line members
         """
         panel: IndustryProfitabilityPanel | None = _get_industry_profitability_panel(
-            location=EconomicDataLocationChoices.FR,
+            location=LocationChoices.FR,
             line_top_n=2,
             bar_top_n=3,
         )
@@ -322,7 +322,7 @@ class TestGetIndustryProfitabilityPanel(TestCase):
         THEN industries are ordered by GVA
         """
         panel: IndustryProfitabilityPanel | None = _get_industry_profitability_panel(
-            location=EconomicDataLocationChoices.FR,
+            location=LocationChoices.FR,
             line_top_n=1,
             bar_top_n=2,
             rank_by=IndustryProfitabilityRankBy.GVA,
@@ -519,7 +519,7 @@ class TestGetIndustryProfitabilityPanel(TestCase):
                 gva=turnover / 4.0,
             )
         panel: IndustryProfitabilityPanel | None = _get_industry_profitability_panel(
-            location=EconomicDataLocationChoices.FR,
+            location=LocationChoices.FR,
             period_window=ChartPeriodWindow.THREE_YEARS,
             as_of_year=2023,
             line_top_n=1,
@@ -692,7 +692,7 @@ class TestGetIndustryProfitabilityPanel(TestCase):
         """
         assert (
             get_industry_profitability_panels(
-                location=EconomicDataLocationChoices.FR,
+                location=LocationChoices.FR,
                 cross_region=True,
             )
             == []
@@ -706,7 +706,7 @@ class TestGetIndustryProfitabilityPanel(TestCase):
         """
         assert (
             get_industry_profitability_panels(
-                location=EconomicDataLocationChoices.US,
+                location=LocationChoices.US,
                 cross_region=False,
             )
             == []

@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
 
+from core.models import LocationChoices
 from data_visualization.services.market_charts import (
     ChartDuration,
     MarketChartsData,
@@ -15,7 +16,6 @@ from data_visualization.services.market_charts import (
     get_market_charts_dropdown_values,
     get_market_charts_labels,
 )
-from market_overview.models.common import LocationChoices
 from market_overview.models.market_prices import (
     AssetClassChoices,
     AssetModel,
@@ -92,9 +92,11 @@ class TestMarketChartServices(TestCase):
             locations=[
                 "United States",
                 "Europe",
-                "Germany",
                 "France",
                 "Japan",
+                "Germany",
+                "Spain",
+                "Italy",
             ],
         )
 

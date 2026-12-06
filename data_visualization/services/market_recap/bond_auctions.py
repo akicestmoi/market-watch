@@ -12,12 +12,12 @@ from bond_market_overview.services.bond_auctions import (
     get_previous_completed_bond_auction_for_tenor,
     list_bond_auction_models_for_date_window,
 )
+from core.models import LocationChoices
 from data_visualization.services.market_recap.common import (
     DayEvent,
     DayEventFormattedChange,
     format_day_event_change,
 )
-from market_overview.models.common import LocationChoices
 
 
 def _format_bond_auction_bid_to_cover(bid_to_cover: float | None) -> str:

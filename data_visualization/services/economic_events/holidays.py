@@ -4,12 +4,11 @@ from datetime import UTC, date, datetime
 
 from dateutil.relativedelta import relativedelta
 
+from core.models import LocationChoices
 from data_visualization.services.economic_events.common import (
     UpcomingEvent,
     UpcomingEventType,
 )
-from market_overview.models.common import LocationChoices
-from market_overview.services.config import HOLIDAY_COUNTRIES
 from market_overview.services.holidays import get_holidays
 
 
@@ -36,7 +35,7 @@ def get_upcoming_holidays_events(
         start_date=start_date, end_date=end_date
     )
 
-    for location in HOLIDAY_COUNTRIES:
+    for location in LocationChoices.main_coverage():
         # Usage of dict: year → months requested for that year.
         months_by_year: dict[int, list[int]] = {}
         for year, month in holiday_months:

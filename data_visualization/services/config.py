@@ -13,8 +13,8 @@ from bond_market_overview.models.bond_holders import (
     BondHolderTypeChoices,
 )
 from bond_market_overview.services.bond_auctions import BondAuctionResultMetricChoices
+from core.models import LocationChoices
 from economic_overview.models.common import (
-    EconomicDataLocationChoices,
     IndicatorBaseUnitChoices,
 )
 from economic_overview.models.economic_indicators import (
@@ -22,18 +22,17 @@ from economic_overview.models.economic_indicators import (
     EconomicDataSubcategoryChoices,
     IndicatorDisplayModeChoices,
 )
-from market_overview.models.common import LocationChoices
 
 # ---------------------------------------------------------------------------
 # Economic events
 # ---------------------------------------------------------------------------
 
 # Calendar countries (no DE / ES / IT). Sort order: US → FR → JP → EU.
-ECONOMIC_EVENTS_LOCATIONS: list[EconomicDataLocationChoices] = [
-    EconomicDataLocationChoices.US,
-    EconomicDataLocationChoices.FR,
-    EconomicDataLocationChoices.JP,
-    EconomicDataLocationChoices.EU,
+ECONOMIC_EVENTS_LOCATIONS: list[LocationChoices] = [
+    LocationChoices.US,
+    LocationChoices.FR,
+    LocationChoices.JP,
+    LocationChoices.EU,
 ]
 # Cached economic-events pager window (Mon–Fri slots only).
 # Two weeks before the focus week, then eight weeks starting at the focus week.
@@ -50,11 +49,7 @@ ECONOMIC_EVENTS_INITIAL_WEEK_PAIR_INDEX: int = ECONOMIC_EVENTS_PAST_WEEKS // 2
 # ---------------------------------------------------------------------------
 
 # Country columns on the Economic Recap table.
-ECONOMIC_RECAP_LOCATIONS: list[EconomicDataLocationChoices] = [
-    EconomicDataLocationChoices.US,
-    EconomicDataLocationChoices.FR,
-    EconomicDataLocationChoices.JP,
-]
+ECONOMIC_RECAP_LOCATIONS: list[LocationChoices] = list(LocationChoices.main_coverage())
 # Year dropdown on the as-of toolbar (fixed range through the current year).
 ECONOMIC_RECAP_AS_OF_YEAR_START: int = 2010
 # Closing calendar month for each as-of quarter button (Q1→Mar … Q4→Dec).
@@ -94,11 +89,7 @@ TIME_SERIES_HISTORY_WINDOW: int = 48
 # ---------------------------------------------------------------------------
 
 # Single-country regions on the Economic Charts page.
-ECONOMIC_CHARTS_LOCATIONS: list[EconomicDataLocationChoices] = [
-    EconomicDataLocationChoices.US,
-    EconomicDataLocationChoices.FR,
-    EconomicDataLocationChoices.JP,
-]
+ECONOMIC_CHARTS_LOCATIONS: list[LocationChoices] = list(LocationChoices.main_coverage())
 
 
 class ChartPeriodWindow(StrEnum):
@@ -286,7 +277,7 @@ ECONOMIC_CHARTS_DEFAULT_SERIES_LABELS: Mapping[
     tuple[
         EconomicDataCategoryChoices,
         EconomicDataSubcategoryChoices,
-        ChartDefaultLocationScope | EconomicDataLocationChoices,
+        ChartDefaultLocationScope | LocationChoices,
     ],
     list[str],
 ] = MappingProxyType(
@@ -337,7 +328,7 @@ ECONOMIC_CHARTS_DEFAULT_SERIES_LABELS: Mapping[
         (
             EconomicDataCategoryChoices.HOUSEHOLD,
             EconomicDataSubcategoryChoices.SALES,
-            EconomicDataLocationChoices.US,
+            LocationChoices.US,
         ): [
             "Retail Sales",
             "Real Retail Sales",
@@ -405,17 +396,17 @@ ECONOMIC_CHARTS_DEFAULT_SERIES_LABELS: Mapping[
         (
             EconomicDataCategoryChoices.BUSINESS,
             EconomicDataSubcategoryChoices.CONFIDENCE,
-            EconomicDataLocationChoices.US,
+            LocationChoices.US,
         ): ["CEO Confidence"],
         (
             EconomicDataCategoryChoices.BUSINESS,
             EconomicDataSubcategoryChoices.CONFIDENCE,
-            EconomicDataLocationChoices.FR,
+            LocationChoices.FR,
         ): ["Aggregate Business Confidence"],
         (
             EconomicDataCategoryChoices.BUSINESS,
             EconomicDataSubcategoryChoices.CONFIDENCE,
-            EconomicDataLocationChoices.JP,
+            LocationChoices.JP,
         ): ["Tankan Large Manufacturing DI"],
         (
             EconomicDataCategoryChoices.GOVERNMENT,
@@ -457,26 +448,26 @@ class CrossRegionInfoGroup(StrEnum):
 # Core lines use US / FR / JP; the EU section covers Germany, Spain, Italy,
 # and the euro-area aggregate (Europe).
 CROSS_REGION_INFO_LABEL_BY_LOCATION_BY_GROUP: Mapping[
-    CrossRegionInfoGroup, Mapping[EconomicDataLocationChoices, str]
+    CrossRegionInfoGroup, Mapping[LocationChoices, str]
 ] = MappingProxyType(
     mapping={
         CrossRegionInfoGroup.CORE: {
-            EconomicDataLocationChoices.US: "United States",
-            EconomicDataLocationChoices.FR: "France",
-            EconomicDataLocationChoices.JP: "Japan",
+            LocationChoices.US: "United States",
+            LocationChoices.FR: "France",
+            LocationChoices.JP: "Japan",
         },
         CrossRegionInfoGroup.EU: {
-            EconomicDataLocationChoices.DE: "Germany",
-            EconomicDataLocationChoices.ES: "Spain",
-            EconomicDataLocationChoices.IT: "Italy",
-            EconomicDataLocationChoices.EU: "Europe",
+            LocationChoices.DE: "Germany",
+            LocationChoices.ES: "Spain",
+            LocationChoices.IT: "Italy",
+            LocationChoices.EU: "Europe",
         },
     }
 )
 
 # Countries plotted on Cross-Region charts (core countries, then EU members /
 # euro-area aggregate).
-ECONOMIC_CHARTS_CROSS_REGION_LOCATIONS: list[EconomicDataLocationChoices] = [
+ECONOMIC_CHARTS_CROSS_REGION_LOCATIONS: list[LocationChoices] = [
     *CROSS_REGION_INFO_LABEL_BY_LOCATION_BY_GROUP[CrossRegionInfoGroup.CORE],
     *CROSS_REGION_INFO_LABEL_BY_LOCATION_BY_GROUP[CrossRegionInfoGroup.EU],
 ]
@@ -484,12 +475,12 @@ ECONOMIC_CHARTS_CROSS_REGION_LOCATIONS: list[EconomicDataLocationChoices] = [
 # Europe (euro-area aggregate) is optional on Cross-Region: plotted when a
 # series is seeded for EU, but not required for a series to appear in the
 # multiselect (most series only cover US / FR / JP / DE / ES / IT).
-CROSS_REGION_OPTIONAL_LOCATIONS: frozenset[EconomicDataLocationChoices] = frozenset(
-    {EconomicDataLocationChoices.EU}
+CROSS_REGION_OPTIONAL_LOCATIONS: frozenset[LocationChoices] = frozenset(
+    {LocationChoices.EU}
 )
 
 # Locations that must have a series for it to appear in Cross-Region multiselect.
-ECONOMIC_CHARTS_CROSS_REGION_REQUIRED_LOCATIONS: list[EconomicDataLocationChoices] = [
+ECONOMIC_CHARTS_CROSS_REGION_REQUIRED_LOCATIONS: list[LocationChoices] = [
     location
     for location in ECONOMIC_CHARTS_CROSS_REGION_LOCATIONS
     if location not in CROSS_REGION_OPTIONAL_LOCATIONS
@@ -527,7 +518,7 @@ CROSS_REGION_TIME_SERIES_ALIGNMENT_FOR_LINE_CHART_COMPARISON: Mapping[
 # monthly Eurostat unemployment with the other countries' monthly).
 CROSS_REGION_PREFERRED_INDICATORS_FOR_LINE_CHART_COMPARISON: Mapping[
     tuple[
-        EconomicDataLocationChoices,
+        LocationChoices,
         EconomicDataCategoryChoices,
         EconomicDataSubcategoryChoices,
     ],
@@ -535,7 +526,7 @@ CROSS_REGION_PREFERRED_INDICATORS_FOR_LINE_CHART_COMPARISON: Mapping[
 ] = MappingProxyType(
     mapping={
         (
-            EconomicDataLocationChoices.FR,
+            LocationChoices.FR,
             EconomicDataCategoryChoices.HOUSEHOLD,
             EconomicDataSubcategoryChoices.LABOUR,
         ): "Eurostat Monthly Unemployment Rate",
@@ -820,7 +811,7 @@ CROSS_REGION_INFO_DESCRIPTION_BY_SERIES_LABEL: Mapping[str, str] = MappingProxyT
 # ---------------------------------------------------------------------------
 
 
-class MarketRecapLocationEnum(StrEnum):
+class MarketRecapGroupedLocationEnum(StrEnum):
     """Geographic buckets for the market-recap price table only."""
 
     NA = "North America"
@@ -831,17 +822,17 @@ class MarketRecapLocationEnum(StrEnum):
 
 # Market locations that belong to each geographic group.
 MARKET_RECAP_LOCATIONS_BY_GROUP: Mapping[
-    MarketRecapLocationEnum, list[LocationChoices]
+    MarketRecapGroupedLocationEnum, list[LocationChoices]
 ] = MappingProxyType(
     mapping={
-        MarketRecapLocationEnum.NA: [LocationChoices.US],
-        MarketRecapLocationEnum.EU: [
+        MarketRecapGroupedLocationEnum.NA: [LocationChoices.US],
+        MarketRecapGroupedLocationEnum.EU: [
             LocationChoices.EU,
             LocationChoices.DE,
             LocationChoices.FR,
         ],
-        MarketRecapLocationEnum.ASIA: [LocationChoices.JP],
-        MarketRecapLocationEnum.NO_LOCATION: [],
+        MarketRecapGroupedLocationEnum.ASIA: [LocationChoices.JP],
+        MarketRecapGroupedLocationEnum.NO_LOCATION: [],
     }
 )
 
@@ -875,11 +866,7 @@ FX_MATRIX_ORDER: list[str] = ["EUR", "USD", "GBP", "JPY", "CHF", "AUD", "CNY"]
 # Cover trailing Month plus full calendar YTD through a late-year as-of date.
 SECTOR_ANALYSIS_HISTORY_CALENDAR_DAYS: int = 400
 SECTOR_ANALYSIS_PAGE_REGIONS: frozenset[str] = frozenset(
-    {
-        LocationChoices.US,
-        LocationChoices.FR,
-        LocationChoices.JP,
-    }
+    LocationChoices.get_main_coverage_values()
 )
 
 # ---------------------------------------------------------------------------
@@ -918,11 +905,7 @@ BOND_AUCTION_PAGE_TENOR_BUCKETS_BY_LOCATION: dict[LocationChoices, list[str]] = 
     LocationChoices.JP: BOND_AUCTION_ALL_PAGE_TENOR_BUCKETS,
 }
 BOND_AUCTION_PAGE_REGIONS: frozenset[str] = frozenset(
-    {
-        LocationChoices.US,
-        LocationChoices.FR,
-        LocationChoices.JP,
-    }
+    LocationChoices.get_main_coverage_values()
 )
 
 # ---------------------------------------------------------------------------
@@ -930,9 +913,7 @@ BOND_AUCTION_PAGE_REGIONS: frozenset[str] = frozenset(
 # ---------------------------------------------------------------------------
 
 BOND_OWNERSHIP_LOCATION_LABEL_BY_LOCATION: dict[LocationChoices, str] = {
-    LocationChoices.US: "United States",
-    LocationChoices.FR: "France",
-    LocationChoices.JP: "Japan",
+    location: str(location.label) for location in LocationChoices.main_coverage()
 }
 # Shared Instrument dropdown for the three pies. The United States only
 # publishes all securities; France and Japan also publish bills and bonds.
@@ -969,13 +950,22 @@ BOND_OWNERSHIP_HOLDER_TYPES_BY_METRIC_AND_LOCATION: dict[
     (BondHolderMetricChoices.FOREIGN, LocationChoices.JP): [
         BondHolderTypeChoices.JP_OVERSEAS,
     ],
-    (BondHolderMetricChoices.DOMESTIC_CENTRAL_BANK, LocationChoices.US): [
+    (
+        BondHolderMetricChoices.DOMESTIC_CENTRAL_BANK,
+        LocationChoices.US,
+    ): [
         BondHolderTypeChoices.US_FEDERAL_RESERVE,
     ],
-    (BondHolderMetricChoices.DOMESTIC_CENTRAL_BANK, LocationChoices.FR): [
+    (
+        BondHolderMetricChoices.DOMESTIC_CENTRAL_BANK,
+        LocationChoices.FR,
+    ): [
         BondHolderTypeChoices.FR_BANQUE_DE_FRANCE,
     ],
-    (BondHolderMetricChoices.DOMESTIC_CENTRAL_BANK, LocationChoices.JP): [
+    (
+        BondHolderMetricChoices.DOMESTIC_CENTRAL_BANK,
+        LocationChoices.JP,
+    ): [
         BondHolderTypeChoices.JP_BANK_OF_JAPAN,
     ],
     (BondHolderMetricChoices.DOMESTIC_BANKS, LocationChoices.US): [
@@ -989,18 +979,27 @@ BOND_OWNERSHIP_HOLDER_TYPES_BY_METRIC_AND_LOCATION: dict[
     (BondHolderMetricChoices.DOMESTIC_BANKS, LocationChoices.JP): [
         BondHolderTypeChoices.JP_BANKS,
     ],
-    (BondHolderMetricChoices.INSURANCE_AND_PENSIONS, LocationChoices.US): [
+    (
+        BondHolderMetricChoices.INSURANCE_AND_PENSIONS,
+        LocationChoices.US,
+    ): [
         BondHolderTypeChoices.US_LIFE_INSURERS,
         BondHolderTypeChoices.US_PROPERTY_CASUALTY_INSURERS,
         BondHolderTypeChoices.US_PRIVATE_PENSION_FUNDS,
         BondHolderTypeChoices.US_FEDERAL_GOVERNMENT_PENSIONS,
         BondHolderTypeChoices.US_STATE_AND_LOCAL_PENSIONS,
     ],
-    (BondHolderMetricChoices.INSURANCE_AND_PENSIONS, LocationChoices.FR): [
+    (
+        BondHolderMetricChoices.INSURANCE_AND_PENSIONS,
+        LocationChoices.FR,
+    ): [
         BondHolderTypeChoices.FR_INSURANCE,
         BondHolderTypeChoices.FR_PENSION_FUNDS,
     ],
-    (BondHolderMetricChoices.INSURANCE_AND_PENSIONS, LocationChoices.JP): [
+    (
+        BondHolderMetricChoices.INSURANCE_AND_PENSIONS,
+        LocationChoices.JP,
+    ): [
         BondHolderTypeChoices.JP_INSURANCE,
         BondHolderTypeChoices.JP_PRIVATE_PENSION_FUNDS,
         BondHolderTypeChoices.JP_SOCIAL_SECURITY_FUNDS,

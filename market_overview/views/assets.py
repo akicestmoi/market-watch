@@ -10,6 +10,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from core.models import LocationChoices
 from core.open_api.schema import (
     ApiTags,
     BadRequestOpenApiResponse,
@@ -19,7 +20,6 @@ from core.open_api.schema import (
 )
 from core.open_api.serializers import SerializerData, get_serializer_payload
 from core.views import BaseAPIView
-from market_overview.models.common import LocationChoices
 from market_overview.models.market_prices import (
     AssetClassChoices,
     AssetModel,

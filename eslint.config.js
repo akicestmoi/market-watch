@@ -32,7 +32,7 @@ module.exports = [
   },
   {
     files: multiScriptPageFolders.map(
-      (folder) => `data_visualization/static/data_visualization/js/${folder}/**/*.js`,
+      (folder) => `data_visualization/static/js/${folder}/**/*.js`,
     ),
     rules: {
       // Functions/consts are intentionally shared with later scripts on the page.

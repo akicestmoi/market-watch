@@ -2,6 +2,7 @@
 
 from pydantic import TypeAdapter
 
+from core.models import LocationChoices
 from data_visualization.services.cache import (
     EconomicDisplayCacheType,
     get_cached_economic_display,
@@ -24,7 +25,6 @@ from data_visualization.services.economic_recap.table_structure import (
     EconomicRecapCategoryGroup,
     list_economic_recap_category_groups,
 )
-from economic_overview.models.common import EconomicDataLocationChoices
 from economic_overview.models.economic_indicators import (
     EconomicDataModel,
     EconomicIndicatorInformationModel,
@@ -36,7 +36,7 @@ _RECAP_CACHE_ADAPTER: TypeAdapter[list[EconomicRecapCategoryGroup]] = TypeAdapte
 
 
 def _build_economic_recap_data(
-    locations: list[EconomicDataLocationChoices],
+    locations: list[LocationChoices],
 ) -> list[EconomicRecapCategoryGroup]:
     """Build the economic recap for the requested locations."""
     indicators: list[EconomicIndicatorInformationModel] = list(
@@ -73,7 +73,7 @@ def _build_economic_recap_data(
 
 
 def get_economic_recap_data(
-    locations: list[EconomicDataLocationChoices],
+    locations: list[LocationChoices],
 ) -> list[EconomicRecapCategoryGroup]:
     """Get economic recap data.
 
@@ -110,7 +110,7 @@ _NOMINAL_GDP_CACHE_ADAPTER: TypeAdapter[list[EconomicRecapItem]] = TypeAdapter[
 
 
 def get_nominal_gdp_recap_items(
-    locations: list[EconomicDataLocationChoices],
+    locations: list[LocationChoices],
 ) -> list[EconomicRecapItem]:
     """Return hidden Nominal GDP cells for live vsGDP (never shown as recap lines).
 

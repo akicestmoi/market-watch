@@ -8,6 +8,7 @@ from typing import TypedDict
 from django.test import Client, TestCase
 from freezegun import freeze_time
 
+from core.models import LocationChoices
 from core.testing import DjangoTemplateTestResponse
 from data_visualization.services.economic_charts.indicator_breakdown.composition_config import (
     CompositionChartPanel,
@@ -29,7 +30,6 @@ from data_visualization.services.economic_charts.trade_rankings import (
     TradeRankingChartsPanel,
 )
 from economic_overview.models.common import (
-    EconomicDataLocationChoices,
     EconomicDataSourceChoices,
 )
 from economic_overview.models.economic_indicators import (
@@ -366,7 +366,7 @@ class TestEconomicChartsView(TestCase):
         self.indicator_us_growth: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=1,
-                location=EconomicDataLocationChoices.US,
+                location=LocationChoices.US,
                 category=EconomicDataCategoryChoices.MACROECONOMICS,
                 subcategory=EconomicDataSubcategoryChoices.GROWTH,
                 series_label="GDP Growth",
@@ -380,7 +380,7 @@ class TestEconomicChartsView(TestCase):
         self.indicator_us_quarterly_growth: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=2,
-                location=EconomicDataLocationChoices.US,
+                location=LocationChoices.US,
                 category=EconomicDataCategoryChoices.MACROECONOMICS,
                 subcategory=EconomicDataSubcategoryChoices.GROWTH,
                 series_label="GDP Growth (QoQ)",
@@ -394,7 +394,7 @@ class TestEconomicChartsView(TestCase):
         self.indicator_us_inflation: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=3,
-                location=EconomicDataLocationChoices.US,
+                location=LocationChoices.US,
                 category=EconomicDataCategoryChoices.HOUSEHOLD,
                 subcategory=EconomicDataSubcategoryChoices.PRICES,
                 series_label="CPI",
@@ -408,7 +408,7 @@ class TestEconomicChartsView(TestCase):
         self.indicator_fr: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=4,
-                location=EconomicDataLocationChoices.FR,
+                location=LocationChoices.FR,
                 category=EconomicDataCategoryChoices.MACROECONOMICS,
                 subcategory=EconomicDataSubcategoryChoices.GROWTH,
                 series_label="GDP Growth",
@@ -471,7 +471,7 @@ class TestEconomicChartsView(TestCase):
         THEN selected indicator is in selected values and data is filtered
         """
         params: dict[str, str] = {
-            "region": EconomicDataLocationChoices.US.value,
+            "region": LocationChoices.US.value,
             "us_macroeconomics_growth_indicator": "GDP Growth",
         }
         response: DjangoTemplateTestResponse = self.client.get(
@@ -512,7 +512,7 @@ class TestEconomicChartsView(TestCase):
         THEN both series appear in the growth chart payload
         """
         params: dict[str, str] = {
-            "region": EconomicDataLocationChoices.US.value,
+            "region": LocationChoices.US.value,
             "us_macroeconomics_growth_indicator": "GDP Growth,GDP Growth (QoQ)",
         }
         response: DjangoTemplateTestResponse = self.client.get(
@@ -561,7 +561,7 @@ class TestEconomicChartsView(TestCase):
         THEN France dropdown/data are returned
         """
         params: dict[str, str] = {
-            "region": EconomicDataLocationChoices.FR.value,
+            "region": LocationChoices.FR.value,
             "fr_macroeconomics_growth_indicator": "GDP Growth",
         }
         response: DjangoTemplateTestResponse = self.client.get(
@@ -603,7 +603,7 @@ class TestEconomicChartsView(TestCase):
         THEN empty chart slots are returned for the requested window
         """
         params: dict[str, str] = {
-            "region": EconomicDataLocationChoices.FR.value,
+            "region": LocationChoices.FR.value,
             "period_window": "1Y",
         }
         response: DjangoTemplateTestResponse = self.client.get(
@@ -630,7 +630,7 @@ class TestEconomicChartsView(TestCase):
         WHEN accessing economic charts view
         THEN US dropdown/empty charts are returned
         """
-        params: dict[str, str] = {"region": EconomicDataLocationChoices.US.value}
+        params: dict[str, str] = {"region": LocationChoices.US.value}
         response: DjangoTemplateTestResponse = self.client.get(
             path=self.base_url, data=params
         )
@@ -655,7 +655,7 @@ class TestEconomicChartsView(TestCase):
         WHEN accessing economic charts view
         THEN empty dropdown slots and chart payloads are returned
         """
-        params: dict[str, str] = {"region": EconomicDataLocationChoices.JP.value}
+        params: dict[str, str] = {"region": LocationChoices.JP.value}
         response: DjangoTemplateTestResponse = self.client.get(
             path=self.base_url, data=params
         )

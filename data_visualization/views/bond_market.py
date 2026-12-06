@@ -7,6 +7,7 @@ from typing import NamedTuple, TypedDict
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
 
+from core.models import LocationChoices
 from core.services.calendar import get_market_watch_as_of_date
 from data_visualization.services.bond_markets.bond_auction import (
     BondAuctionPageData,
@@ -17,7 +18,6 @@ from data_visualization.services.bond_markets.bond_ownership_page import (
     get_bond_ownership_page_data,
 )
 from data_visualization.services.config import BOND_AUCTION_PAGE_REGIONS
-from market_overview.models.common import LocationChoices
 
 
 class _BondMarketPageMode(StrEnum):
@@ -126,6 +126,6 @@ def bond_market_view(request: HttpRequest) -> HttpResponse:
     )
     return render(
         request=request,
-        template_name="data_visualization/bond_auction.html",
+        template_name="bond_auction.html",
         context=_get_bond_market_page_context(selection=selection),
     )

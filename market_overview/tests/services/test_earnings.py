@@ -5,7 +5,8 @@ from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
 
-from market_overview.models.common import EquityIndexChoices, LocationChoices
+from core.models import LocationChoices
+from market_overview.models.common import EquityIndexChoices
 from market_overview.models.earnings import EarningsWatchlistModel
 from market_overview.services.earnings_watchlist.watchlist_companies_listings import (
     EarningsReportedInformation,

@@ -2,6 +2,7 @@
 
 from datetime import UTC, date, datetime
 
+from core.models import LocationChoices
 from core.services.calendar import convert_to_display_timezone
 from data_visualization.services.economic_events.common import (
     UpcomingEvent,
@@ -9,7 +10,6 @@ from data_visualization.services.economic_events.common import (
     append_upcoming_event,
     get_lookback_start_in_utc,
 )
-from market_overview.models.common import LocationChoices
 from market_overview.models.earnings import EarningsWatchlistModel
 from market_overview.services.earnings_watchlist.watchlist_companies_listings import (
     get_location_for_earnings_watchlist,

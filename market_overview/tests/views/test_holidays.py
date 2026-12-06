@@ -9,8 +9,8 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.test import APITestCase
 
+from core.models import LocationChoices
 from core.testing import load_json_mock
-from market_overview.models.common import LocationChoices
 from market_overview.models.holidays import HolidayModel
 from market_overview.services.holidays import (
     _HolidayApiItem,

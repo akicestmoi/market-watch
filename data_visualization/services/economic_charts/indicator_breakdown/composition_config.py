@@ -3,6 +3,7 @@
 from datetime import date
 from typing import NamedTuple, TypedDict
 
+from core.models import LocationChoices
 from core.services.calculations.time_series import TimeSeriesPoint
 from data_visualization.services.config import (
     GDP_TREND_ONLY_SERIES_LABELS,
@@ -16,7 +17,6 @@ from data_visualization.services.economic_charts.line_charts.series_window_align
 )
 from data_visualization.services.time_series import scale_amount_between_magnitudes
 from economic_overview.models.common import (
-    EconomicDataLocationChoices,
     IndicatorAmountMagnitudeChoices,
     IndicatorBaseUnitChoices,
 )
@@ -161,7 +161,7 @@ class CompositionParentAndChildren(NamedTuple):
 
 
 def _list_composition_child_indicators(
-    location: EconomicDataLocationChoices,
+    location: LocationChoices,
     panel: CompositionPanelConfig,
     *,
     parent_series_label: str,
@@ -180,7 +180,7 @@ def _list_composition_child_indicators(
 
 
 def _list_composition_trend_only_indicators(
-    location: EconomicDataLocationChoices,
+    location: LocationChoices,
     panel: CompositionPanelConfig,
 ) -> list[EconomicIndicatorInformationModel]:
     """Return Trend-only series (Exports / Imports) that are not pie slices."""
@@ -198,7 +198,7 @@ def _list_composition_trend_only_indicators(
 
 
 def get_composition_parent_and_children(
-    location: EconomicDataLocationChoices,
+    location: LocationChoices,
     panel: CompositionPanelConfig,
 ) -> CompositionParentAndChildren | None:
     """Load the parent, pie children, and Trend-only series, or None when missing."""

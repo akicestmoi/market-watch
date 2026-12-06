@@ -2,18 +2,18 @@
 
 import logging
 from datetime import date, timedelta
-from typing import Required, TypedDict
+from typing import NamedTuple, Required, TypedDict
 
 import redis.lock
 
-from core.models import OperationOutcomeChoices
+from core.models import LocationChoices, OperationOutcomeChoices
 from core.services.calendar import (
     get_local_today,
     get_market_watch_ingest_as_of_date,
 )
 from core.services.locks import release_redis_lock, try_acquire_redis_lock
 from management.services.celery_tasks.decorators import scheduled_task
-from market_overview.services.config import HOLIDAY_COUNTRIES
+from market_overview.models.common import EquityIndexChoices
 from market_overview.services.earnings_watchlist.watchlist_companies_listings import (
     get_lock_key_for_earnings_watchlist_ingestion,
 )
@@ -51,6 +51,8 @@ class _CeleryTaskResult(TypedDict, total=False):
     date: str
     asset_not_updated: list[str]
     asset_not_updated_holiday: list[str]
+    equity_indexes: list[str]
+    equity_indexes_without_data: list[str]
 
 
 @scheduled_task()
@@ -106,6 +108,74 @@ def scheduled_market_prices_ingestion(
         release_redis_lock(lock=lock, key=lock_key)
 
 
+class _SectorAnalysisIndexIngestionResult(NamedTuple):
+    """Equity indexes that stored a day, and indexes that stored nothing."""
+
+    equity_indexes: list[str]
+    equity_indexes_without_data: list[str]
+
+
+def _list_equity_indexes_from_sector_results(
+    results: list[SectorAnalysisIngestionResult],
+) -> _SectorAnalysisIndexIngestionResult:
+    """Return saved equity indexes, then indexes that stored nothing that day."""
+    saved_equity_indexes: set[str] = {
+        sector_result["equity_index"].value for sector_result in results
+    }
+    return _SectorAnalysisIndexIngestionResult(
+        equity_indexes=[
+            equity_index.value
+            for equity_index in EquityIndexChoices
+            if equity_index.value in saved_equity_indexes
+        ],
+        equity_indexes_without_data=[
+            equity_index.value
+            for equity_index in EquityIndexChoices
+            if equity_index.value not in saved_equity_indexes
+        ],
+    )
+
+
+def _get_sector_analysis_ingestion_task_result(
+    price_date: date,
+) -> _CeleryTaskResult:
+    """Ingest every equity index for one date and summarize what was stored."""
+    results: list[SectorAnalysisIngestionResult] = (
+        ingest_all_equity_index_subsector_daily_moves(target_date=price_date)
+    )
+    index_ingestion_result: _SectorAnalysisIndexIngestionResult = (
+        _list_equity_indexes_from_sector_results(results=results)
+    )
+    if not results:
+        return _CeleryTaskResult(
+            status=OperationOutcomeChoices.SKIPPED.value,
+            message=f"No usable sector-analysis data for {price_date.isoformat()}",
+            date=price_date.isoformat(),
+            equity_indexes=index_ingestion_result.equity_indexes,
+            equity_indexes_without_data=index_ingestion_result.equity_indexes_without_data,
+        )
+    asset_not_updated: list[str] = [
+        ticker
+        for sector_result in results
+        for ticker in (
+            sector_result["names_missing_weight"]
+            + sector_result["names_missing_return"]
+        )
+    ]
+    return _CeleryTaskResult(
+        status=(
+            OperationOutcomeChoices.PARTIAL.value
+            if asset_not_updated or index_ingestion_result.equity_indexes_without_data
+            else OperationOutcomeChoices.SUCCESS.value
+        ),
+        message=f"Sector analysis ingested successfully for {price_date}",
+        date=price_date.isoformat(),
+        asset_not_updated=asset_not_updated,
+        equity_indexes=index_ingestion_result.equity_indexes,
+        equity_indexes_without_data=index_ingestion_result.equity_indexes_without_data,
+    )
+
+
 @scheduled_task()
 def scheduled_sector_analysis_ingestion(
     as_of_lag: int = 1,
@@ -133,35 +203,7 @@ def scheduled_sector_analysis_ingestion(
 
     try:
         logger.info("Ingesting sector analysis for %s", price_date.isoformat())
-        results: list[SectorAnalysisIngestionResult] = (
-            ingest_all_equity_index_subsector_daily_moves(target_date=price_date)
-        )
-        if not results:
-            return _CeleryTaskResult(
-                status=OperationOutcomeChoices.SKIPPED.value,
-                message=(
-                    f"No usable sector-analysis data for {price_date.isoformat()}"
-                ),
-                date=price_date.isoformat(),
-            )
-        asset_not_updated: list[str] = [
-            ticker
-            for sector_result in results
-            for ticker in (
-                sector_result["names_missing_weight"]
-                + sector_result["names_missing_return"]
-            )
-        ]
-        return _CeleryTaskResult(
-            status=(
-                OperationOutcomeChoices.PARTIAL.value
-                if asset_not_updated
-                else OperationOutcomeChoices.SUCCESS.value
-            ),
-            message=f"Sector analysis ingested successfully for {price_date}",
-            date=price_date.isoformat(),
-            asset_not_updated=asset_not_updated,
-        )
+        return _get_sector_analysis_ingestion_task_result(price_date=price_date)
     except Exception as exc:
         logger.error("Error in sector analysis ingestion task: %s", str(exc))
         raise
@@ -278,7 +320,7 @@ def scheduled_holidays_ingestion() -> _CeleryTaskResult:
     today: date = get_local_today()
     before_date: date = today - timedelta(days=30)
     try:
-        for country in HOLIDAY_COUNTRIES:
+        for country in LocationChoices.main_coverage():
             ingest_one_year_holidays(holiday_start_date=today, location=country)
         delete_holidays_before_date(holiday_date=before_date)
         return _CeleryTaskResult(

@@ -8,6 +8,7 @@ from bond_market_overview.models.bond_holders import (
     BondHolderInstrumentTypeChoices,
     BondHolderMetricChoices,
 )
+from core.models import LocationChoices
 from data_visualization.services.bond_markets.bond_holder_metrics import (
     BondHolderComparison,
     BondHolderComparisonPoint,
@@ -31,7 +32,6 @@ from data_visualization.services.bond_markets.bond_ownership_page import (
     _BondOwnershipPieSlice,
     get_bond_ownership_page_data,
 )
-from market_overview.models.common import LocationChoices
 
 
 def _empty_instrument_pies(

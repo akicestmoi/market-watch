@@ -2,8 +2,8 @@
 
 from dataclasses import dataclass
 
+from core.models import LocationChoices
 from economic_overview.models.common import (
-    EconomicDataLocationChoices,
     EconomicDataSourceChoices,
     IndicatorBaseCurrencyChoices,
 )
@@ -13,19 +13,13 @@ from economic_overview.models.trade_ranking import TradeTypeChoices
 # Merchandise + energy customs trade rankings (charts only)
 # ---------------------------------------------------------------------------
 
-TRADE_SOURCE_BY_LOCATION: dict[
-    EconomicDataLocationChoices, EconomicDataSourceChoices
-] = {
-    EconomicDataLocationChoices.FR: EconomicDataSourceChoices.EUROSTAT,
-    EconomicDataLocationChoices.US: EconomicDataSourceChoices.CENSUS,
-    EconomicDataLocationChoices.JP: EconomicDataSourceChoices.JP_CUSTOMS,
+TRADE_SOURCE_BY_LOCATION: dict[LocationChoices, EconomicDataSourceChoices] = {
+    LocationChoices.FR: EconomicDataSourceChoices.EUROSTAT,
+    LocationChoices.US: EconomicDataSourceChoices.CENSUS,
+    LocationChoices.JP: EconomicDataSourceChoices.JP_CUSTOMS,
 }
 
-TRADE_RANKING_LOCATIONS: list[EconomicDataLocationChoices] = [
-    EconomicDataLocationChoices.US,
-    EconomicDataLocationChoices.FR,
-    EconomicDataLocationChoices.JP,
-]
+TRADE_RANKING_LOCATIONS: list[LocationChoices] = list(LocationChoices.main_coverage())
 
 # How many series to show on the left of trade ranking line charts.
 TRADE_RANKING_LINE_TOP_N: int = 5
@@ -78,11 +72,11 @@ TRADE_RANKING_PROFILE_BY_TYPE: dict[TradeTypeChoices, TradeRankingProfile] = {
 }
 
 TRADE_RANKING_CURRENCY_BY_LOCATION: dict[
-    EconomicDataLocationChoices, IndicatorBaseCurrencyChoices
+    LocationChoices, IndicatorBaseCurrencyChoices
 ] = {
-    EconomicDataLocationChoices.FR: IndicatorBaseCurrencyChoices.EUR,
-    EconomicDataLocationChoices.US: IndicatorBaseCurrencyChoices.USD,
-    EconomicDataLocationChoices.JP: IndicatorBaseCurrencyChoices.JPY,
+    LocationChoices.FR: IndicatorBaseCurrencyChoices.EUR,
+    LocationChoices.US: IndicatorBaseCurrencyChoices.USD,
+    LocationChoices.JP: IndicatorBaseCurrencyChoices.JPY,
 }
 
 # Eurostat Comext annual HS × partner (DS-045409).

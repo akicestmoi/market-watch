@@ -7,6 +7,7 @@ from typing import NamedTuple
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
 
+from core.models import LocationChoices
 from core.services.calendar import (
     get_local_today,
     get_market_watch_as_of_date,
@@ -22,7 +23,6 @@ from data_visualization.services.market_charts import (
     get_market_charts_dropdown_values,
     get_market_charts_labels,
 )
-from market_overview.models.common import LocationChoices
 
 
 # Usage of dict: GET param names mapped to default string values.
@@ -269,6 +269,6 @@ def market_charts_view(request: HttpRequest) -> HttpResponse:
         context["error_messages"] = json.dumps(obj=errors)
     return render(
         request=request,
-        template_name="data_visualization/market_charts.html",
+        template_name="market_charts.html",
         context=context,
     )

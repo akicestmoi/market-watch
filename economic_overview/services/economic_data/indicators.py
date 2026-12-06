@@ -2,15 +2,15 @@
 
 import json
 import logging
-from datetime import date
+from datetime import date, datetime
 from typing import NotRequired, TypedDict
 
 from django.db.models import QuerySet
 from pydantic import TypeAdapter
 from pydantic import ValidationError as PydanticValidationError
 
+from core.models import LocationChoices, OperationOutcomeChoices
 from economic_overview.models.common import (
-    EconomicDataLocationChoices,
     EconomicDataSourceChoices,
 )
 from economic_overview.models.economic_indicators import (
@@ -26,6 +26,7 @@ from economic_overview.models.economic_indicators import (
 )
 from economic_overview.models.publication import PublicationScheduleModel
 from economic_overview.services.config.common import ECONOMIC_DATA_JSON
+from economic_overview.services.publication import update_publication_schedules
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -174,6 +175,100 @@ def list_schedule_not_synced_indicators() -> list[ScheduleNotSyncedIndicator]:
     return schedule_not_synced_indicators
 
 
+def _does_publication_date_fall_in_range(
+    publication_date: str | None,
+    start_date: date | None,
+    end_date: date | None,
+) -> bool:
+    """True when a publication date is inside the optional inclusive window."""
+    if publication_date is None:
+        return False
+    publication_day: date = datetime.fromisoformat(publication_date).date()
+    if start_date is not None and publication_day < start_date:
+        return False
+    if end_date is not None and publication_day > end_date:
+        return False
+    return True
+
+
+def list_schedule_not_synced_indicators_for_date_range(
+    start_date: date | None = None,
+    end_date: date | None = None,
+) -> list[ScheduleNotSyncedIndicator]:
+    """Return not-synced indicators, optionally limited to a publication window.
+
+    An indicator matches when its current or next publication date falls in the
+    window. With no dates, every not-synced indicator is returned.
+    """
+    indicators: list[ScheduleNotSyncedIndicator] = list_schedule_not_synced_indicators()
+    if start_date is None and end_date is None:
+        return indicators
+    return [
+        indicator
+        for indicator in indicators
+        if _does_publication_date_fall_in_range(
+            publication_date=indicator["current_publication_date"],
+            start_date=start_date,
+            end_date=end_date,
+        )
+        or _does_publication_date_fall_in_range(
+            publication_date=indicator["next_publication_date"],
+            start_date=start_date,
+            end_date=end_date,
+        )
+    ]
+
+
+class SyncNotSyncedIndicatorsResult(TypedDict):
+    """Not-synced indicators that were rolled, and any that still failed."""
+
+    message: str
+    status: str
+    indicators: list[ScheduleNotSyncedIndicator]
+    schedule_not_updated: list[str]
+
+
+def sync_not_synced_indicators(
+    start_date: date | None = None,
+    end_date: date | None = None,
+) -> SyncNotSyncedIndicatorsResult:
+    """Roll release calendars that are still marked not synced.
+
+    When dates are passed, only indicators whose current or next publication
+    date falls in that window are rolled. An empty list does not touch the
+    others.
+    """
+    indicators: list[ScheduleNotSyncedIndicator] = (
+        list_schedule_not_synced_indicators_for_date_range(
+            start_date=start_date,
+            end_date=end_date,
+        )
+    )
+    if not indicators:
+        return SyncNotSyncedIndicatorsResult(
+            message="No indicators are waiting on a calendar roll.",
+            status=OperationOutcomeChoices.SUCCESS.value,
+            indicators=[],
+            schedule_not_updated=[],
+        )
+    indicator_names: list[str] = [indicator["full_name"] for indicator in indicators]
+    schedule_not_updated: list[str] = update_publication_schedules(
+        indicators=get_schedule_not_synced_indicators().filter(
+            full_name__in=indicator_names
+        )
+    )
+    return SyncNotSyncedIndicatorsResult(
+        message="Not-synced indicator calendars were rolled.",
+        status=(
+            OperationOutcomeChoices.PARTIAL.value
+            if schedule_not_updated
+            else OperationOutcomeChoices.SUCCESS.value
+        ),
+        indicators=indicators,
+        schedule_not_updated=schedule_not_updated,
+    )
+
+
 def check_economic_indicator_existence(indicator_name: str) -> bool:
     """Check economic indicator existence in database."""
     return EconomicIndicatorInformationModel.objects.filter(
@@ -244,7 +339,7 @@ class _EconomicIndicatorJsonRecord(TypedDict):
     """One indicator record from 'economic_data.json'."""
 
     id: int
-    location: EconomicDataLocationChoices
+    location: LocationChoices
     category: EconomicDataCategoryChoices
     subcategory: EconomicDataSubcategoryChoices
     series_label: str
@@ -269,7 +364,7 @@ class _EconomicIndicatorJsonRecord(TypedDict):
 class _EconomicIndicatorDefaults(TypedDict):
     """ORM defaults for 'EconomicIndicatorInformationModel.update_or_create'."""
 
-    location: EconomicDataLocationChoices
+    location: LocationChoices
     category: EconomicDataCategoryChoices
     subcategory: EconomicDataSubcategoryChoices
     series_label: str

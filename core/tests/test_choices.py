@@ -3,10 +3,12 @@
 from django.test import SimpleTestCase
 
 from central_banks_overview.models import CentralBankChoices
-from core.models import get_choice_from_label, get_choice_labels
-from economic_overview.models.common import EconomicDataLocationChoices
+from core.models import (
+    LocationChoices,
+    get_choice_from_label,
+    get_choice_labels,
+)
 from economic_overview.models.economic_indicators import EconomicDataCategoryChoices
-from market_overview.models.common import LocationChoices
 from market_overview.models.market_prices import AssetClassChoices
 
 
@@ -23,11 +25,9 @@ class TestChoiceLabelHelpers(SimpleTestCase):
             get_choice_from_label(choices=LocationChoices, label="United States")
             == LocationChoices.US
         )
+        assert LocationChoices.from_label(label="Japan") == LocationChoices.JP
         assert LocationChoices.from_label(label="Germany") == LocationChoices.DE
-        assert (
-            EconomicDataLocationChoices.from_label(label="France")
-            == EconomicDataLocationChoices.FR
-        )
+        assert LocationChoices.from_label(label="France") == LocationChoices.FR
         assert (
             AssetClassChoices.from_label(label="Equity Index")
             == AssetClassChoices.EQUITY_INDEX
@@ -60,7 +60,7 @@ class TestChoiceLabelHelpers(SimpleTestCase):
         WHEN get_choice_labels / get_labels is called
         THEN labels follow that order
         """
-        assert get_choice_labels(choices=EconomicDataLocationChoices) == [
+        assert get_choice_labels(choices=LocationChoices) == [
             "United States",
             "Europe",
             "France",
@@ -69,12 +69,20 @@ class TestChoiceLabelHelpers(SimpleTestCase):
             "Spain",
             "Italy",
         ]
+        assert LocationChoices.get_main_coverage_values() == ["US", "FR", "JP"]
+        assert [str(member.label) for member in LocationChoices.main_coverage()] == [
+            "United States",
+            "France",
+            "Japan",
+        ]
         assert LocationChoices.get_labels() == [
             "United States",
             "Europe",
-            "Germany",
             "France",
             "Japan",
+            "Germany",
+            "Spain",
+            "Italy",
         ]
         assert CentralBankChoices.get_labels() == [
             "Federal Reserve (FRB)",
