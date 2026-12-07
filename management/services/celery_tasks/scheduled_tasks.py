@@ -16,7 +16,11 @@ from pydantic import TypeAdapter, ValidationError
 from redis import Redis
 
 from core.models import OperationOutcomeChoices
-from core.services.calendar import get_local_today, get_market_watch_as_of_date
+from core.services.calendar import (
+    convert_to_display_timezone,
+    get_local_today,
+    get_market_watch_as_of_date,
+)
 from core.services.locks import get_redis_client
 from management.models.celery_tasks import (
     ScheduledTaskEvent,
@@ -307,30 +311,87 @@ def _get_celery_task_details_and_outcome(
     )
 
 
+def _are_all_dependencies_finished_on_run_date(
+    *,
+    dependency_ids: list[int],
+    run_date: date,
+) -> bool:
+    """Return whether every dependency has a finished run on 'run_date'."""
+    day_bounds: _UtcDayBounds = _get_utc_bounds_for_display_calendar_day(
+        calendar_day=run_date,
+    )
+    # Every dependency must have a finished run on this Paris run day.
+    for dependency_id in dependency_ids:
+        dependency_finished_on_run_date: bool = ScheduledTaskRun.objects.filter(
+            event_id=dependency_id,
+            started_at__gte=day_bounds.start,
+            started_at__lt=day_bounds.end,
+            outcome__isnull=False,
+        ).exists()
+        if not dependency_finished_on_run_date:
+            return False
+    return True
+
+
+def _get_as_of_date_from_highest_lag_dependency_run(
+    *,
+    dependency_ids: list[int],
+    run_date: date,
+) -> date:
+    """Return as-of from the finished highest-lag dependency run on 'run_date'."""
+    dependency_events: list[ScheduledTaskEvent] = list(
+        ScheduledTaskEvent.objects.filter(id__in=dependency_ids)
+    )
+    if not dependency_events:
+        raise ValueError(
+            f"No scheduled-task events found for dependency_ids={dependency_ids!r}."
+        )
+    # Null lag ranks as 0 so lagged ingest wins when mixed with same-day deps.
+    highest_lag_dependency: ScheduledTaskEvent = max(
+        dependency_events,
+        key=lambda event: event.as_of_lag if event.as_of_lag is not None else 0,
+    )
+    day_bounds: _UtcDayBounds = _get_utc_bounds_for_display_calendar_day(
+        calendar_day=run_date,
+    )
+    latest_run_of_highest_lag_dependency: ScheduledTaskRun | None = (
+        ScheduledTaskRun.objects.filter(
+            event_id=highest_lag_dependency.id,
+            started_at__gte=day_bounds.start,
+            started_at__lt=day_bounds.end,
+            outcome__isnull=False,
+        )
+        .order_by("-finished_at", "-id")
+        .first()
+    )
+    if latest_run_of_highest_lag_dependency is None:
+        raise ValueError(
+            "No finished run for dependency event_id="
+            f"{highest_lag_dependency.id} on run_date={run_date.isoformat()}."
+        )
+    return latest_run_of_highest_lag_dependency.as_of_date
+
+
 def _queue_one_dependent_task_if_all_dependencies_finished(
     *,
     event_with_dependencies: ScheduledTaskEvent,
-    as_of_date: date,
+    run_date: date,
 ) -> None:
-    """Queue 'dependent' once when every depends_on id has a finished run."""
+    """Queue 'dependent' once every depends_on id finished on 'run_date'."""
     dependency_ids: list[int] = [
         int(raw_id) for raw_id in list(event_with_dependencies.depends_on or [])
     ]
     if not dependency_ids:
         return
-    for dependency_id in dependency_ids:
-        latest_run: ScheduledTaskRun | None = (
-            ScheduledTaskRun.objects.filter(
-                event_id=dependency_id,
-                as_of_date=as_of_date,
-                outcome__isnull=False,
-            )
-            .order_by("-finished_at", "-id")
-            .first()
-        )
-        if latest_run is None:
-            return
-    redis_key: str = f"scheduled-task-dependent-queued:{event_with_dependencies.id}:{as_of_date.isoformat()}"
+    if not _are_all_dependencies_finished_on_run_date(
+        dependency_ids=dependency_ids,
+        run_date=run_date,
+    ):
+        return
+    redis_key: str = (
+        f"scheduled-task-dependent-queued:"
+        f"{event_with_dependencies.id}:{run_date.isoformat()}"
+    )
     redis_client: Redis = get_redis_client(decode_responses=True)
     # redis-py: SET NX returns True/None; stubs type the return as ResponseT.
     was_set: object = redis_client.set(
@@ -341,23 +402,29 @@ def _queue_one_dependent_task_if_all_dependencies_finished(
     )
     if was_set is not True:
         return
+    as_of_date: date = _get_as_of_date_from_highest_lag_dependency_run(
+        dependency_ids=dependency_ids,
+        run_date=run_date,
+    )
     current_app.send_task(
         name=event_with_dependencies.task_name,
         kwargs={
             _EVENT_ID_KWARG: event_with_dependencies.id,
+            # Market analysis takes 'reporting_date'; pass the wave as-of (incl. T-2).
             "reporting_date": as_of_date.isoformat(),
         },
     )
     logger.info(
-        "Queued dependent scheduled task event_id=%s as_of=%s",
+        "Queued dependent scheduled task event_id=%s run_date=%s reporting_date=%s",
         event_with_dependencies.id,
+        run_date.isoformat(),
         as_of_date.isoformat(),
     )
 
 
 def _queue_all_dependent_tasks(
     *,
-    as_of_date: date,
+    run_date: date,
     finished_event_id: int,
 ) -> None:
     """Queue dependents of 'finished_event_id' once their depends_on set is finished."""
@@ -369,8 +436,15 @@ def _queue_all_dependent_tasks(
     for event_with_dependencies in events_with_dependencies:
         _queue_one_dependent_task_if_all_dependencies_finished(
             event_with_dependencies=event_with_dependencies,
-            as_of_date=as_of_date,
+            run_date=run_date,
         )
+
+
+def _get_run_date_from_started_at(*, started_at: datetime | None) -> date:
+    """Return the Paris calendar day for a scheduled-task start clock."""
+    if started_at is None:
+        return get_local_today()
+    return convert_to_display_timezone(value=started_at).date()
 
 
 def record_day_ingest_scheduled_task_runs_and_queue_dependents(
@@ -404,7 +478,7 @@ def record_day_ingest_scheduled_task_runs_and_queue_dependents(
         details=details,
     )
     _queue_all_dependent_tasks(
-        as_of_date=as_of_date,
+        run_date=_get_run_date_from_started_at(started_at=now),
         finished_event_id=event_id,
     )
 
@@ -471,7 +545,7 @@ def _finish_scheduled_task_run(
     finished_event: ScheduledTaskEvent | None = run.event
     if finished_event is not None:
         _queue_all_dependent_tasks(
-            as_of_date=run.as_of_date,
+            run_date=_get_run_date_from_started_at(started_at=run.started_at),
             finished_event_id=finished_event.pk,
         )
     return run
@@ -510,8 +584,8 @@ def _finish_scheduled_task_from_result(
     )
     details: dict[str, object] = details_and_outcome.details
     outcome: OperationOutcomeChoices = details_and_outcome.outcome
-    # Lagged ingest returns the as-of in the payload; other daily slots keep
-    # Market Watch T-1 so the morning wave shares one as_of for the barrier.
+    # Lagged ingest stores the payload as-of (task arg). The dependent gate
+    # keys on Paris run_date from started_at, not this as_of.
     as_of_date: date
     if event.as_of_lag is not None:
         as_of_date = get_as_of_date_from_task_result(

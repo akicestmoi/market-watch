@@ -461,7 +461,7 @@ Price ingestion succeeds (reporting_date = price_date)
 schedule_market_analysis_after_ingestion(price_date)
         │
         ▼
-scheduled_daily_market_analysis_pipeline(reporting_date)   # Celery, Redis lock per date
+scheduled_daily_market_analysis_pipeline(as_of_date)   # Celery, Redis lock per date
         │
         ▼
 run_daily_analysis_pipeline(reporting_date)

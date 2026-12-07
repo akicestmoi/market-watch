@@ -117,12 +117,12 @@ def does_index_member_apply_on_date(
     index_member: IndexMember,
     as_of: date,
 ) -> bool:
-    """True when the name is active on 'as_of' (entered, still in on exit day)."""
+    """True when the name is active on 'as_of' (entry day in, exit day out)."""
     entry_date: date | None = index_member.get("entry_date")
     exit_date: date | None = index_member.get("exit_date")
     if entry_date is not None and as_of < entry_date:
         return False
-    if exit_date is not None and as_of > exit_date:
+    if exit_date is not None and as_of >= exit_date:
         return False
     return True
 

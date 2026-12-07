@@ -146,16 +146,22 @@ class TestMaybeQueueDependentScheduledTasks(TestCase):
     def setUp(self) -> None:
         """Seed scheduled-task events."""
         seed_scheduled_task_events_from_json()
-        self.as_of: date = date(year=2026, month=3, day=3)
+        self.run_date: date = date(year=2026, month=3, day=3)
+        self.t1_as_of: date = date(year=2026, month=3, day=2)
+        self.t2_as_of: date = date(year=2026, month=2, day=27)
 
     def _finish_dependency(
-        self, *, event_id: int, outcome: OperationOutcomeChoices
+        self,
+        *,
+        event_id: int,
+        outcome: OperationOutcomeChoices,
+        as_of_date: date | None = None,
     ) -> None:
-        """Create a finished run for one dependency event."""
+        """Create a finished run for one dependency event on the test run day."""
         ScheduledTaskRun.objects.create(
             event_id=event_id,
             celery_task_id=f"dep-{event_id}-{uuid4()}",
-            as_of_date=self.as_of,
+            as_of_date=as_of_date if as_of_date is not None else self.t1_as_of,
             started_at=datetime(
                 year=2026, month=3, day=3, hour=7, minute=0, tzinfo=UTC
             ),
@@ -188,7 +194,7 @@ class TestMaybeQueueDependentScheduledTasks(TestCase):
             outcome=OperationOutcomeChoices.SUCCESS,
         )
         _queue_all_dependent_tasks(
-            as_of_date=self.as_of,
+            run_date=self.run_date,
             finished_event_id=1,
         )
         mock_send_task.assert_not_called()
@@ -224,14 +230,14 @@ class TestMaybeQueueDependentScheduledTasks(TestCase):
             outcome=OperationOutcomeChoices.ERROR,
         )
         _queue_all_dependent_tasks(
-            as_of_date=self.as_of,
+            run_date=self.run_date,
             finished_event_id=last_dependency_id,
         )
         mock_send_task.assert_called_once_with(
             name="llm_analysis.tasks.scheduled_daily_market_analysis_pipeline",
             kwargs={
                 "event_id": 15,
-                "reporting_date": self.as_of.isoformat(),
+                "reporting_date": self.t1_as_of.isoformat(),
             },
         )
 
@@ -261,14 +267,14 @@ class TestMaybeQueueDependentScheduledTasks(TestCase):
         # dependency_ids[-1] is the final afternoon gate before analysis can queue.
         last_dependency_id: int = dependency_ids[-1]
         _queue_all_dependent_tasks(
-            as_of_date=self.as_of,
+            run_date=self.run_date,
             finished_event_id=last_dependency_id,
         )
         mock_send_task.assert_called_once_with(
             name="llm_analysis.tasks.scheduled_daily_market_analysis_pipeline",
             kwargs={
                 "event_id": 23,
-                "reporting_date": self.as_of.isoformat(),
+                "reporting_date": self.t1_as_of.isoformat(),
             },
         )
 
@@ -283,29 +289,36 @@ class TestMaybeQueueDependentScheduledTasks(TestCase):
     ) -> None:
         """
         GIVEN analysis depends_on morning T-2 ingest ids plus bond results T-1
-        WHEN the last of those dependencies finishes
-        THEN T-2 analysis is queued with event_id 11
+        WHEN the last of those dependencies finishes on the same run_date
+        THEN T-2 analysis is queued with event_id 11 and T-2 reporting_date
         """
         mock_redis: MagicMock = MagicMock()
         mock_redis.set.return_value = True
         mock_get_redis.return_value = mock_redis
-        dependency_ids: list[int] = [2, 4, 6, 8, 10]
-        for dependency_id in dependency_ids:
+        dependency_as_of_by_event_id: dict[int, date] = {
+            2: self.t2_as_of,
+            4: self.t2_as_of,
+            6: self.t1_as_of,
+            8: self.t2_as_of,
+            10: self.t2_as_of,
+        }
+        for dependency_id, as_of_date in dependency_as_of_by_event_id.items():
             self._finish_dependency(
                 event_id=dependency_id,
                 outcome=OperationOutcomeChoices.SUCCESS,
+                as_of_date=as_of_date,
             )
-        # dependency_ids[-1] is the final T-2 gate before analysis can queue.
-        last_dependency_id: int = dependency_ids[-1]
+        # dependency ids end with earnings T-2; that finish opens the run_date gate.
+        last_dependency_id: int = 10
         _queue_all_dependent_tasks(
-            as_of_date=self.as_of,
+            run_date=self.run_date,
             finished_event_id=last_dependency_id,
         )
         mock_send_task.assert_called_once_with(
             name="llm_analysis.tasks.scheduled_daily_market_analysis_pipeline",
             kwargs={
                 "event_id": 11,
-                "reporting_date": self.as_of.isoformat(),
+                "reporting_date": self.t2_as_of.isoformat(),
             },
         )
 

@@ -48,8 +48,8 @@ class IndexMemberModel(BaseModel):
         null=True,
         blank=True,
         help_text=(
-            "Last calendar day this name is still active for ingest "
-            "(null means it has not exited)."
+            "First calendar day this name is no longer active as an index "
+            "member (null means it has not exited)."
         ),
     )
 

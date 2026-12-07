@@ -420,7 +420,7 @@ class TestIndexMembers(TestCase):
         """
         GIVEN index members with entry and exit dates
         WHEN list_active_index_members is filtered to a day
-        THEN only names active that day are kept (exit day still includes the leaver)
+        THEN only names active that day are kept (entry inclusive, exit exclusive)
         """
         index_members: list[IndexMember] = [
             IndexMember(
@@ -446,11 +446,11 @@ class TestIndexMembers(TestCase):
             index_members=index_members,
             as_of=date(year=2026, month=12, day=1),
         ) == [index_members[0]]
-        # Exit day keeps AES; SN also starts that day, so both apply.
+        # Exit day drops AES; SN starts that day, so only the entrant applies.
         assert list_active_index_members(
             index_members=index_members,
             as_of=date(year=2026, month=12, day=2),
-        ) == [index_members[0], index_members[1]]
+        ) == [index_members[1]]
         assert list_active_index_members(
             index_members=index_members,
             as_of=date(year=2026, month=12, day=3),
