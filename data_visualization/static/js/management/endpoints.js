@@ -235,19 +235,6 @@ const ENDPOINTS = {
           { name: "event_id", type: "number", required: false },
         ],
       },
-      {
-        name: "Run Scheduled Task",
-        description:
-          "Enqueue one scheduled-task slot so the worker runs it again.",
-        help: "Clock-scheduled slots use their stored as-of lag. A slot that waits on other tasks needs reporting_date (the as-of those tasks already used). The Tasks panel Trigger button sends the same body.",
-        method: "POST",
-        path: "/management/scheduled-tasks/run",
-        body: [
-          { name: "event_id", type: "number", required: true },
-          { name: "reporting_date", type: "date", required: false },
-        ],
-        query: null,
-      },
     ],
   },
   marketData: {

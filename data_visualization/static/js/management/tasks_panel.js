@@ -198,137 +198,6 @@ function findTaskRowByEventId(eventId) {
   return null;
 }
 
-function getTasksCsrfToken() {
-  const match = document.cookie.match(/(?:^|; )csrftoken=([^;]*)/);
-  return match ? decodeURIComponent(match[1]) : "";
-}
-
-let openTaskPayloadRow = null;
-let pendingTriggerRow = null;
-
-function ensureTaskConfirmModal() {
-  let overlay = document.getElementById("task-confirm-modal-overlay");
-  if (overlay) {
-    return overlay;
-  }
-  overlay = document.createElement("div");
-  overlay.id = "task-confirm-modal-overlay";
-  overlay.className = "task-payload-modal-overlay";
-  overlay.innerHTML = `
-    <div class="task-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="task-confirm-modal-title">
-      <div class="task-payload-modal-header">
-        <h3 class="task-payload-modal-title" id="task-confirm-modal-title">Trigger</h3>
-        <button type="button" class="modal-close" data-task-confirm-close aria-label="Close">&times;</button>
-      </div>
-      <div class="task-payload-modal-body">
-        <p class="task-confirm-message" id="task-confirm-message"></p>
-      </div>
-      <div class="task-payload-modal-footer">
-        <button type="button" class="result-modal-btn task-rerun-modal-btn" data-task-confirm-submit>Trigger</button>
-        <button type="button" class="result-modal-btn" data-task-confirm-close>Cancel</button>
-      </div>
-    </div>
-  `;
-  document.body.appendChild(overlay);
-  overlay.addEventListener("click", (event) => {
-    if (event.target === overlay) {
-      closeTaskConfirmModal();
-    }
-  });
-  overlay.querySelectorAll("[data-task-confirm-close]").forEach((button) => {
-    button.addEventListener("click", () => {
-      closeTaskConfirmModal();
-    });
-  });
-  const submitButton = overlay.querySelector("[data-task-confirm-submit]");
-  if (submitButton) {
-    submitButton.addEventListener("click", () => {
-      submitScheduledTaskTrigger();
-    });
-  }
-  return overlay;
-}
-
-function openTaskConfirmModal(row) {
-  pendingTriggerRow = row;
-  const overlay = ensureTaskConfirmModal();
-  const message = document.getElementById("task-confirm-message");
-  const submitButton = overlay.querySelector("[data-task-confirm-submit]");
-  if (message) {
-    message.textContent = `Trigger ${formatTaskDisplayName(row)} again?`;
-    message.classList.remove("is-error");
-  }
-  if (submitButton instanceof HTMLButtonElement) {
-    submitButton.hidden = false;
-    submitButton.disabled = false;
-  }
-  overlay.classList.add("active");
-}
-
-function closeTaskConfirmModal() {
-  const overlay = document.getElementById("task-confirm-modal-overlay");
-  if (overlay) {
-    overlay.classList.remove("active");
-  }
-  pendingTriggerRow = null;
-}
-
-function showTaskConfirmError(message) {
-  const overlay = ensureTaskConfirmModal();
-  const messageNode = document.getElementById("task-confirm-message");
-  const submitButton = overlay.querySelector("[data-task-confirm-submit]");
-  if (messageNode) {
-    messageNode.textContent = message;
-    messageNode.classList.add("is-error");
-  }
-  if (submitButton instanceof HTMLButtonElement) {
-    submitButton.hidden = true;
-    submitButton.disabled = false;
-  }
-}
-
-async function submitScheduledTaskTrigger() {
-  const row = pendingTriggerRow;
-  if (!row) {
-    return;
-  }
-  const overlay = ensureTaskConfirmModal();
-  const submitButton = overlay.querySelector("[data-task-confirm-submit]");
-  if (submitButton instanceof HTMLButtonElement) {
-    submitButton.disabled = true;
-  }
-  const body = { event_id: row.event_id };
-  const reportingDate = row.call_kwargs && row.call_kwargs.reporting_date;
-  if (reportingDate) {
-    body.reporting_date = reportingDate;
-  }
-  const headers = { "Content-Type": "application/json" };
-  const csrfToken = getTasksCsrfToken();
-  if (csrfToken) {
-    headers["X-CSRFToken"] = csrfToken;
-  }
-  const response = await fetch("/management/scheduled-tasks/run", {
-    method: "POST",
-    headers,
-    credentials: "same-origin",
-    body: JSON.stringify(body),
-  });
-  if (!response.ok) {
-    let message = "Could not queue the task.";
-    try {
-      const payload = await response.json();
-      if (payload && payload.message) {
-        message = payload.message;
-      }
-    } catch (_error) {
-      // Keep the fallback message when the body is not JSON.
-    }
-    showTaskConfirmError(message);
-    return;
-  }
-  window.location.reload();
-}
-
 function ensureTaskPayloadModal() {
   let overlay = document.getElementById("task-payload-modal-overlay");
   if (overlay) {
@@ -354,7 +223,6 @@ function ensureTaskPayloadModal() {
         </section>
       </div>
       <div class="task-payload-modal-footer">
-        <button type="button" class="result-modal-btn task-rerun-modal-btn" data-task-rerun>Trigger again</button>
         <button type="button" class="result-modal-btn" data-task-payload-close>Close</button>
       </div>
     </div>
@@ -370,20 +238,10 @@ function ensureTaskPayloadModal() {
       closeTaskPayloadModal();
     });
   });
-  const rerunButton = overlay.querySelector("[data-task-rerun]");
-  if (rerunButton) {
-    rerunButton.addEventListener("click", () => {
-      if (!openTaskPayloadRow) {
-        return;
-      }
-      openTaskConfirmModal(openTaskPayloadRow);
-    });
-  }
   return overlay;
 }
 
 function openTaskPayloadModal(row) {
-  openTaskPayloadRow = row;
   const overlay = ensureTaskPayloadModal();
   const title = document.getElementById("task-payload-modal-title");
   const argsNode = document.getElementById("task-payload-args");
@@ -442,7 +300,6 @@ function renderTasksPanel(payload) {
       <th class="tasks-col-executed">Execution Time</th>
       <th class="tasks-col-ran">Run Time</th>
       <th class="tasks-col-status">Status</th>
-      <th class="tasks-col-trigger">Trigger</th>
     </tr></thead><tbody>`;
     visibleRows.forEach((row) => {
       const outcome = formatTaskOutcome(row.outcome);
@@ -469,9 +326,6 @@ function renderTasksPanel(payload) {
             <span class="task-outcome-badge ${outcome.className}">${outcome.label}</span>
             <button type="button" class="task-payload-btn" data-task-event-id="${row.event_id}" aria-label="Show args and result">›</button>
           </div>
-        </td>
-        <td class="tasks-col-trigger">
-          <button type="button" class="task-rerun-btn" data-task-rerun-event-id="${row.event_id}">Trigger</button>
         </td>
       </tr>`;
     });
@@ -529,20 +383,6 @@ function initTasksPayloadButtons() {
   container.addEventListener("click", (event) => {
     const target = event.target;
     if (!(target instanceof HTMLElement)) {
-      return;
-    }
-    const rerunButton = target.closest(".task-rerun-btn");
-    if (rerunButton instanceof HTMLElement) {
-      const rawRerunEventId = rerunButton.getAttribute("data-task-rerun-event-id");
-      if (!rawRerunEventId) {
-        return;
-      }
-      const rerunEventId = Number(rawRerunEventId);
-      const rerunRow = findTaskRowByEventId(rerunEventId);
-      if (!rerunRow) {
-        return;
-      }
-      openTaskConfirmModal(rerunRow);
       return;
     }
     const button = target.closest(".task-payload-btn");
@@ -633,11 +473,6 @@ function initTasksPanel() {
   }
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") {
-      return;
-    }
-    const confirmOverlay = document.getElementById("task-confirm-modal-overlay");
-    if (confirmOverlay && confirmOverlay.classList.contains("active")) {
-      closeTaskConfirmModal();
       return;
     }
     closeTaskPayloadModal();

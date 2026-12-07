@@ -1,6 +1,6 @@
 """Earlier economic recaps injected as narrative memory, not as context figures."""
 
-from typing import NamedTuple, TypedDict
+from typing import NamedTuple, NotRequired, TypedDict
 
 from pydantic import TypeAdapter, ValidationError
 
@@ -26,9 +26,9 @@ class _StoredTheme(TypedDict):
 class _StoredOverview(TypedDict):
     """Overview one-liner, summary, and theme bullets."""
 
-    subtitle: str
     summary: str
     themes: list[_StoredTheme]
+    subtitle: NotRequired[str]
 
 
 class _StoredReport(TypedDict, total=False):
@@ -57,8 +57,9 @@ def _get_overview(*, analysis: object) -> str:
         return ""
     overview: _StoredOverview = report["overview"]
     parts: list[str] = []
-    if overview["subtitle"]:
-        parts.append(overview["subtitle"])
+    subtitle: str | None = overview.get("subtitle")
+    if subtitle:
+        parts.append(subtitle)
     if overview["summary"]:
         parts.append(overview["summary"])
     parts.extend(theme["content"] for theme in overview["themes"] if theme["content"])

@@ -355,6 +355,26 @@ class TestLookbackAndYearAggregation(SimpleTestCase):
             ),
         ]
 
+    def test_build_percent_change_vs_lookback_period_drops_negative_levels(
+        self,
+    ) -> None:
+        """
+        GIVEN a lookback pair with negative levels and a later positive pair
+        WHEN computing lookback percent change
+        THEN only the positive pair is kept
+        """
+        points: list[TimeSeriesPoint] = [
+            TimeSeriesPoint(period=date(year=2010, month=1, day=1), value=-509.192),
+            TimeSeriesPoint(period=date(year=2010, month=4, day=1), value=-542.514),
+            TimeSeriesPoint(period=date(year=2010, month=7, day=1), value=100.0),
+            TimeSeriesPoint(period=date(year=2010, month=10, day=1), value=110.0),
+        ]
+        assert build_percent_change_vs_lookback_period(
+            points=points, lookback_months=3
+        ) == [
+            TimeSeriesPoint(period=date(year=2010, month=10, day=1), value=10.0),
+        ]
+
     def test_sum_and_average_points_by_calendar_year(self) -> None:
         """
         GIVEN four quarterly points in one year and two in another
@@ -457,6 +477,24 @@ class TestRatioAndYtdHelpers(SimpleTestCase):
         assert build_same_period_year_over_year_percent_time_series(points=points) == [
             TimeSeriesPoint(period=date(year=2024, month=2, day=28), value=10.0),
             TimeSeriesPoint(period=date(year=2024, month=2, day=29), value=20.0),
+        ]
+
+    def test_build_same_period_year_over_year_percent_drops_negative_levels(
+        self,
+    ) -> None:
+        """
+        GIVEN a negative same-period pair and a later positive pair
+        WHEN building same-period year-over-year percent points
+        THEN only the positive pair is kept
+        """
+        points: list[TimeSeriesPoint] = [
+            TimeSeriesPoint(period=date(year=2009, month=4, day=1), value=-509.192),
+            TimeSeriesPoint(period=date(year=2010, month=4, day=1), value=-542.514),
+            TimeSeriesPoint(period=date(year=2009, month=7, day=1), value=100.0),
+            TimeSeriesPoint(period=date(year=2010, month=7, day=1), value=110.0),
+        ]
+        assert build_same_period_year_over_year_percent_time_series(points=points) == [
+            TimeSeriesPoint(period=date(year=2010, month=7, day=1), value=10.0),
         ]
 
 

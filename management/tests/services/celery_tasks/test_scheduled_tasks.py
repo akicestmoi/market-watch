@@ -1,10 +1,12 @@
 """Tests for scheduled-task seed/barrier, run persistence, and decorators."""
 
 from datetime import UTC, date, datetime
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from freezegun import freeze_time
 
 from core.models import OperationOutcomeChoices
@@ -24,6 +26,7 @@ from management.services.celery_tasks.delayed_jobs import (
 )
 from management.services.celery_tasks.scheduled_tasks import (
     _queue_all_dependent_tasks,
+    clear_stale_celery_beat_schedule_file,
     get_retention_cutoff_for_month_minus_two,
     seed_scheduled_task_events_from_json,
 )
@@ -397,6 +400,38 @@ class TestDelayedJobHelpers(TestCase):
         assert job.task_name == fixture_delayed_from_delay.name
         assert job.status == DelayedJobStatusChoices.SUCCESS
         assert job.result_payload == {"label": "ready"}
+
+
+class TestClearStaleCeleryBeatScheduleFile(SimpleTestCase):
+    """Tests for clearing Beat's on-disk schedule after JSON reshuffles."""
+
+    def test_clear_stale_celery_beat_schedule_file(self) -> None:
+        """
+        GIVEN a Beat schedule fingerprint that differs from the stamp file
+        WHEN clear_stale_celery_beat_schedule_file runs twice
+        THEN the schedule file is removed on the first call and stays gone
+        """
+        with TemporaryDirectory() as temporary_directory:
+            runtime_dir: Path = Path(temporary_directory)
+            schedule_path: Path = runtime_dir / "celerybeat-schedule"
+            fingerprint_path: Path = Path(f"{schedule_path}.fingerprint")
+            schedule_path.write_text(data="stale-schedule", encoding="utf-8")
+            fingerprint_path.write_text(data="old-fingerprint", encoding="utf-8")
+            # Usage of dict: minimal Beat entry used only for fingerprinting.
+            beat_schedule: dict[str, dict[str, object]] = {
+                "scheduled-task-event-1": {
+                    "task": "app.tasks.example",
+                    "kwargs": {"event_id": 1},
+                    "schedule": object(),
+                }
+            }
+            with override_settings(CELERY_BEAT_SCHEDULE_FILENAME=str(schedule_path)):
+                clear_stale_celery_beat_schedule_file(beat_schedule=beat_schedule)
+                assert schedule_path.exists() is False
+                assert fingerprint_path.exists() is True
+                clear_stale_celery_beat_schedule_file(beat_schedule=beat_schedule)
+                assert schedule_path.exists() is False
+                assert fingerprint_path.exists() is True
 
 
 class TestScheduledTaskRunHistoryCleanup(TestCase):

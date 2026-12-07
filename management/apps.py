@@ -77,5 +77,8 @@ class ManagementConfig(AppConfig):
         beat_schedule: dict[str, dict[str, object]] = (
             scheduled_tasks_module.build_celery_beat_schedule()
         )
+        scheduled_tasks_module.clear_stale_celery_beat_schedule_file(
+            beat_schedule=beat_schedule
+        )
         django_settings.CELERY_BEAT_SCHEDULE = beat_schedule
         celery_module.app.conf.beat_schedule = beat_schedule

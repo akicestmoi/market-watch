@@ -27,13 +27,68 @@ from llm_analysis.services.economic_analysis.context.economic_indicator.economic
 )
 from llm_analysis.services.economic_analysis.economic_recap import (
     EconomicRecapNumberError,
+    EconomicRecapPillarReport,
+    _get_closing_content_hash,
     _get_saved_closing,
     _get_saved_pillar_report,
+    _MainEconomicRecapPillars,
     delete_economic_recap_pillar_drafts_older_than,
 )
 from llm_analysis.services.economic_analysis.pipeline_orchestration import (
     generate_economic_recap,
 )
+
+
+def test_get_closing_content_hash_changes_when_pillar_reports_change() -> None:
+    """
+    GIVEN the same recap context and two pillar packs that differ only in macro
+    WHEN _get_closing_content_hash runs for each pack
+    THEN the hashes differ
+    """
+    recap_context: EconomicRecapContext = EconomicRecapContext(
+        location="US",
+        horizon="quarterly",
+        year=2025,
+        quarter=3,
+        cutoff="2025-09-30",
+        vintage_note="Latest stored vintage.",
+        series=[],
+        cross_series=[],
+        policy_rates=[],
+        market_yields=[],
+    )
+    shared_pillar: EconomicRecapPillarReport = EconomicRecapPillarReport(
+        subtitle="Steady.",
+        summary="Steady.",
+        themes=[],
+    )
+    first_pillars: _MainEconomicRecapPillars = _MainEconomicRecapPillars(
+        macro=EconomicRecapPillarReport(
+            subtitle="Macro soft.",
+            summary="Macro soft.",
+            themes=[],
+        ),
+        households=shared_pillar,
+        businesses=shared_pillar,
+        government=shared_pillar,
+    )
+    second_pillars: _MainEconomicRecapPillars = _MainEconomicRecapPillars(
+        macro=EconomicRecapPillarReport(
+            subtitle="Macro firm.",
+            summary="Macro firm.",
+            themes=[],
+        ),
+        households=shared_pillar,
+        businesses=shared_pillar,
+        government=shared_pillar,
+    )
+    assert _get_closing_content_hash(
+        recap_context=recap_context,
+        main_pillars=first_pillars,
+    ) != _get_closing_content_hash(
+        recap_context=recap_context,
+        main_pillars=second_pillars,
+    )
 
 
 def test_number_check_accepts_equivalent_rounding_and_survey_thresholds() -> None:

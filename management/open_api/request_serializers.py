@@ -52,22 +52,6 @@ class IngestHistoricalSerializer(APISerializer):
         return attrs
 
 
-class RunScheduledTaskSerializer(APISerializer):
-    """Body for running one scheduled-task slot again."""
-
-    event_id: IntegerField = serializers.IntegerField(
-        required=True,
-        help_text="Scheduled-task slot to run again.",
-    )
-    reporting_date: DateField = serializers.DateField(
-        required=False,
-        help_text=(
-            "As-of date for a task that waits on other tasks. "
-            "Clock-scheduled slots ignore it and use their stored lag."
-        ),
-    )
-
-
 class ScheduledTaskRunsListSerializer(APISerializer):
     """Query params for listing scheduled task runs by Paris run date."""
 

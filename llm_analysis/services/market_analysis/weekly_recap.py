@@ -65,6 +65,10 @@ from llm_analysis.services.market_analysis.context.yield_curve_context import (
     build_yield_curve_context,
 )
 from llm_analysis.services.market_analysis.daily_recap import RecapSourceUrl
+from llm_analysis.services.market_analysis.recap_audit import (
+    RecapType,
+    run_recap_agent_with_audits,
+)
 from market_overview.services.holidays import are_us_fr_jp_all_on_holiday
 
 logger: logging.Logger = logging.getLogger(name=__name__)
@@ -291,8 +295,13 @@ def _format_weekly_recap_prompt(
         "Produce the structured weekly recap. Title must be two lines: "
         f"first line exactly the week label '{llm_context['week_label']}', "
         "then a newline, then the one-liner headline (no 'Week ending' prefix). "
-        "Also fill main_summary, us_summary, eur_summary, jp_summary, "
-        "additional_summary. Do not include Uncertainties bullets."
+        "Also fill main_summary (concise prose), us_summary, eur_summary, "
+        "jp_summary, and additional_summary. "
+        "For us_summary, eur_summary, jp_summary, and additional_summary "
+        "both parts are mandatory: (1) one-sentence opener, then "
+        "(2) detailed thematic markdown bullets '- Subtitle: content'. "
+        "Do not leave a zone as opener-only, bullets-only, prose-only, or empty. "
+        "Do not include Uncertainties bullets."
     )
 
 
@@ -363,17 +372,21 @@ def generate_weekly_recap(week_friday: date) -> WeeklyRecapModel:
         llm_context=llm_context, analyses=analyses
     )
     model_name: str = settings.LLM_MODEL_NAME
-    agent: Agent[None, WeeklyRecapOutput] = Agent(
-        model=settings.LLM_MODEL_NAME,
-        output_type=WeeklyRecapOutput,
-        instructions=load_instruction(name="weekly_recap_system.md"),
-    )
     logger.info(
         "LLM weekly recap generation starting for week ending %s (model=%s)",
         week_friday.isoformat(),
         model_name,
     )
-    output: WeeklyRecapOutput = agent.run_sync(user_prompt=prompt).output
+    agent: Agent[None, WeeklyRecapOutput] = Agent(
+        model=settings.LLM_MODEL_NAME,
+        output_type=WeeklyRecapOutput,
+        instructions=load_instruction(name="weekly_recap_system.md"),
+    )
+    output: WeeklyRecapOutput = run_recap_agent_with_audits(
+        base_prompt=prompt,
+        agent=agent,
+        recap_type=RecapType.WEEKLY,
+    )
     return _upsert_weekly_recap_from_llm_output(
         week_friday=week_friday,
         output=output,

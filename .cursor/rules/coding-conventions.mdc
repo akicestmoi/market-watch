@@ -270,6 +270,38 @@ Shared OpenAPI helpers, tags, and error response classes live in `core/open_api/
 - Do **not** suffix modules with `_views` or `_services`. The parent package already says the role (`views/prices.py`, `services/price_ingestion.py`).
 - Test modules mirror the production package path one-for-one: `services/price_ingestion.py` → `tests/services/test_price_ingestion.py`; `services/x/y.py` → `tests/services/x/test_y.py` (see **Test file layout**).
 
+## UI / HTML / CSS / JS
+
+HTML pages live under **`data_visualization`** (templates, static CSS/JS, page views, display-assembly services). Domain apps stay JSON/`@open_api`; they do not own page chrome.
+
+### Feed the page from Django context — do not `fetch` display data
+
+The HTML view must put **all display data** in the template **context** (template vars and serialized JSON embeds). The first response should already carry everything the page needs to paint: tables, charts, recap bodies, analysis modal payloads, dropdown options, and similar.
+
+Do **not** call domain **GET** APIs from page JS with `fetch` / XHR to load or refresh that UI. A second round-trip is slower and splits the contract between OpenAPI and ad-hoc front-end code.
+
+Preferred flow: query params → HTML view → `data_visualization` services → `render(..., context=...)`. When filters or as-of change, **navigate** (full page load or form GET) so the view rebuilds context. Do not invent a front-end data client for page content.
+
+```text
+# ✅ GOOD — one response carries the page
+GET /economic-recap/?region=US&as_of_year=2026
+→ view builds context (table + analysis JSON) → template + static JS only render
+
+# ❌ BAD — page shell, then JS GETs the real content
+GET /economic-recap/ → empty modal
+→ fetch("/analysis/economic-recap?…") → fill UI
+```
+
+**Narrow exceptions** (these are actions, not page-content loading):
+
+- Operator **POST** that queues work (generate recap, delayed ingest) and **poll** of delayed-job status
+- The **management console** calling documented `@open_api` endpoints
+- Explicit interactive tools that are not page shell data (e.g. chat send)
+
+When you touch a page that still GETs via `fetch` for display, migrate that payload into context in the **same** change. Do not add more client GETs for UI content.
+
+Static CSS/JS stay under `data_visualization/static/`. Bump the template `?v=` cache-buster when CSS/JS that the page loads changes.
+
 ## Naming
 
 ### Prefer plain, casual wording

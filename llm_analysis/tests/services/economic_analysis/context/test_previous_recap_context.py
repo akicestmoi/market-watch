@@ -126,3 +126,45 @@ class EconomicRecapContinuityTests(TestCase):
                 overview="The second quarter slowed.",
             ),
         ]
+
+    def test_list_previous_economic_recap_context_reads_overview_without_subtitle(
+        self,
+    ) -> None:
+        """
+        GIVEN a saved quarterly recap whose overview JSON has no subtitle
+        WHEN continuity is loaded for the next quarter
+        THEN summary and theme prose are still returned
+        """
+        EconomicRecapModel.objects.create(
+            location=LocationChoices.US,
+            horizon=EconomicRecapHorizonChoices.QUARTERLY,
+            year=2025,
+            quarter=1,
+            title="First quarter",
+            analysis={
+                "overview": {
+                    "summary": "Demand was firm.",
+                    "themes": [{"content": "Jobs held up."}],
+                },
+                "risks": {"summary": "", "themes": []},
+            },
+            model_name="test",
+            prompt_version="test",
+        )
+        context: list[PreviousEconomicRecapContext] = (
+            list_previous_economic_recap_context(
+                location=LocationChoices.US,
+                horizon=EconomicRecapHorizonChoices.QUARTERLY,
+                year=2025,
+                quarter=2,
+            )
+        )
+        assert context == [
+            PreviousEconomicRecapContext(
+                horizon=EconomicRecapHorizonChoices.QUARTERLY,
+                year=2025,
+                quarter=1,
+                title="First quarter",
+                overview="Demand was firm.\nJobs held up.",
+            )
+        ]

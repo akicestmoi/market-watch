@@ -315,8 +315,8 @@ def build_percent_change_vs_lookback_period(
     """Return percent change vs the calendar period 'lookback_months' earlier.
 
     When 'annualized_ratio' is set, use compounded annualized percent change.
-    Points without a matching prior period are dropped. Invalid levels raise
-    through 'calculate_value_change'.
+    Points without a matching prior period, or where percent change is
+    undefined (negative or zero base), are dropped.
     """
     if not points or lookback_months <= 0:
         return []
@@ -347,11 +347,7 @@ def build_percent_change_vs_lookback_period(
             annualized_ratio=annualized_ratio,
         )
         if change is None:
-            raise ValueError(
-                "Lookback percent change could not be computed "
-                f"(period={current_point.period!r}, "
-                f"current={current_point.value!r}, previous={prior_value!r})."
-            )
+            continue
         changed_points.append(
             TimeSeriesPoint(period=current_point.period, value=change)
         )
@@ -508,8 +504,8 @@ def build_same_period_year_over_year_percent_time_series(
 ) -> list[TimeSeriesPoint]:
     """Return percent change vs the matching calendar month / day one year earlier.
 
-    Points without a matching prior period are dropped. Invalid levels raise
-    through 'calculate_value_change'.
+    Points without a matching prior period, or where percent change is
+    undefined (negative or zero base), are dropped.
     """
     # Usage of dict: observation period → level.
     value_by_period: dict[date, float] = {point.period: point.value for point in points}
@@ -525,10 +521,6 @@ def build_same_period_year_over_year_percent_time_series(
             value_change_type=ValueChangeType.PERCENT,
         )
         if change is None:
-            raise ValueError(
-                "Same-period year-over-year percent could not be computed "
-                f"(period={point.period!r}, current={point.value!r}, "
-                f"previous={prior_value!r})."
-            )
+            continue
         yoy_points.append(TimeSeriesPoint(period=point.period, value=change))
     return yoy_points

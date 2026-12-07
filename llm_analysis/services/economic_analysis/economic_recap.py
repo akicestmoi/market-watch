@@ -111,6 +111,15 @@ class EconomicRecapAnalysis(TypedDict):
     risks: EconomicRecapPillarReport
 
 
+class _MainEconomicRecapPillars(TypedDict):
+    """The four main pillars the closing step writes from."""
+
+    macro: EconomicRecapPillarReport
+    households: EconomicRecapPillarReport
+    businesses: EconomicRecapPillarReport
+    government: EconomicRecapPillarReport
+
+
 class _WrittenAnalysis(NamedTuple):
     """A finished report and the headline that goes with it."""
 
@@ -174,23 +183,16 @@ def _write_analysis(
     government: EconomicRecapPillarReport = _write_pillar(
         pillar="government", recap_context=recap_context, horizon=horizon
     )
-    empty_overview: EconomicRecapPillarReport = EconomicRecapPillarReport(
-        subtitle="", summary="", themes=[]
-    )
-    empty_risks: EconomicRecapPillarReport = EconomicRecapPillarReport(
-        subtitle="", summary="", themes=[]
+    main_pillars: _MainEconomicRecapPillars = _MainEconomicRecapPillars(
+        macro=macro,
+        households=households,
+        businesses=businesses,
+        government=government,
     )
     closing: EconomicRecapClosingOutput = _write_closing(
         recap_context=recap_context,
         horizon=horizon,
-        pillars=EconomicRecapAnalysis(
-            overview=empty_overview,
-            macro=macro,
-            households=households,
-            businesses=businesses,
-            government=government,
-            risks=empty_risks,
-        ),
+        main_pillars=main_pillars,
     )
     analysis: EconomicRecapAnalysis = EconomicRecapAnalysis(
         overview=_get_block_report(output=closing.overview),
@@ -238,6 +240,30 @@ def _get_step_content_hash(*, pillar: str, recap_context: EconomicRecapContext) 
         ]
     )
     return hashlib.sha256(fingerprint.encode(encoding="utf-8")).hexdigest()
+
+
+def _get_closing_content_hash(
+    *,
+    recap_context: EconomicRecapContext,
+    main_pillars: _MainEconomicRecapPillars,
+) -> str:
+    """Hash the closing inputs, including the four pillar reports it summarizes."""
+    main_pillars_fingerprint: str = hashlib.sha256(
+        data=json.dumps(obj=main_pillars, sort_keys=True, default=str).encode(
+            encoding="utf-8"
+        )
+    ).hexdigest()
+    return hashlib.sha256(
+        data="|".join(
+            [
+                _get_step_content_hash(
+                    pillar=EconomicRecapPillarChoices.CLOSING,
+                    recap_context=recap_context,
+                ),
+                main_pillars_fingerprint,
+            ]
+        ).encode(encoding="utf-8")
+    ).hexdigest()
 
 
 def _get_saved_pillar_report(
@@ -412,12 +438,12 @@ def _write_closing(
     *,
     recap_context: EconomicRecapContext,
     horizon: str,
-    pillars: EconomicRecapAnalysis,
+    main_pillars: _MainEconomicRecapPillars,
 ) -> EconomicRecapClosingOutput:
     """Write the overview and the risks, reusing a passed draft."""
-    content_hash: str = _get_step_content_hash(
-        pillar=EconomicRecapPillarChoices.CLOSING,
+    content_hash: str = _get_closing_content_hash(
         recap_context=recap_context,
+        main_pillars=main_pillars,
     )
     saved_closing: EconomicRecapClosingOutput | None = _get_saved_closing(
         content_hash=content_hash,
@@ -428,7 +454,7 @@ def _write_closing(
         return saved_closing
     context_text: str = json.dumps(
         obj={
-            "pillars": pillars,
+            "pillars": main_pillars,
             "series": recap_context["series"],
             "cross_series": recap_context["cross_series"],
             "policy_rates": recap_context["policy_rates"],

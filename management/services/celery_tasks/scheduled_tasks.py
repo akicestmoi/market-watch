@@ -1,9 +1,11 @@
 """Scheduled-task JSON/Beat, event seed/barrier, and run persistence."""
 
+import hashlib
 import json
 import logging
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from typing import NamedTuple, NotRequired, Required, TypedDict, TypeVar
 from zoneinfo import ZoneInfo
 
@@ -111,6 +113,58 @@ def seed_scheduled_task_events_from_json() -> int:
         )
         upserted_count += 1
     return upserted_count
+
+
+def _get_celery_beat_schedule_fingerprint(
+    *,
+    beat_schedule: dict[str, dict[str, object]],
+) -> str:
+    """Hash the Beat task names and kwargs so a JSON reshuffle is detectable."""
+    # Usage of dict: fingerprint payload keyed by Beat entry name.
+    fingerprint_payload: dict[str, dict[str, object]] = {
+        beat_key: {
+            "task": beat_entry["task"],
+            "kwargs": beat_entry["kwargs"],
+        }
+        for beat_key, beat_entry in beat_schedule.items()
+    }
+    return hashlib.sha256(
+        data=json.dumps(obj=fingerprint_payload, sort_keys=True, default=str).encode(
+            encoding="utf-8"
+        )
+    ).hexdigest()
+
+
+def clear_stale_celery_beat_schedule_file(
+    *,
+    beat_schedule: dict[str, dict[str, object]],
+) -> None:
+    """Drop Beat's on-disk schedule when 'scheduled_tasks.json' slots changed.
+
+    Celery's PersistentScheduler keeps old entry task/kwargs for unchanged
+    'scheduled-task-event-*' names, so label/result mismatches appear after an
+    id reshuffle until that file is cleared and Beat restarts.
+    """
+    schedule_path: Path = Path(settings.CELERY_BEAT_SCHEDULE_FILENAME)
+    fingerprint_path: Path = Path(
+        f"{settings.CELERY_BEAT_SCHEDULE_FILENAME}.fingerprint"
+    )
+    fingerprint: str = _get_celery_beat_schedule_fingerprint(
+        beat_schedule=beat_schedule
+    )
+    previous_fingerprint: str | None = None
+    if fingerprint_path.exists():
+        previous_fingerprint = fingerprint_path.read_text(encoding="utf-8").strip()
+    if previous_fingerprint == fingerprint:
+        return
+    for sidecar_suffix in ("", "-shm", "-wal"):
+        Path(f"{schedule_path}{sidecar_suffix}").unlink(missing_ok=True)
+    fingerprint_path.parent.mkdir(parents=True, exist_ok=True)
+    fingerprint_path.write_text(data=fingerprint, encoding="utf-8")
+    logger.warning(
+        "Celery Beat schedule fingerprint changed; cleared %s. Restart Beat.",
+        schedule_path,
+    )
 
 
 def build_celery_beat_schedule() -> dict[str, dict[str, object]]:

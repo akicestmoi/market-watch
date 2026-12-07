@@ -13,6 +13,14 @@ Source of truth: [`.cursor/rules/coding-conventions.mdc`](../../rules/coding-con
 - [ ] Missing required values raise (no silent `""` / `0` / empty stand-ins)
 - [ ] Convention fixes themselves introduce no new checklist violations
 
+## UI / HTML / CSS / JS
+
+- [ ] Page display data comes from Django template context (template vars / JSON embeds) — no client `fetch`/XHR of domain **GET** APIs for tables, charts, recaps, analysis modals, dropdowns, or similar
+- [ ] Filter / as-of changes navigate (full page or form GET) so the HTML view rebuilds context; no front-end data client for page content
+- [ ] Allowed `fetch` only for: operator POST generate/queue, delayed-job poll, management console `@open_api`, chat send
+- [ ] Touched pages that still GET display data via `fetch` migrate that payload into context in the same change
+- [ ] Static assets under `data_visualization/static/`; bump template `?v=` when loaded CSS/JS changes
+
 ## Django models
 
 - [ ] New/changed fields have plain-English `help_text=`

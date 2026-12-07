@@ -74,6 +74,10 @@ from llm_analysis.services.market_analysis.context.yield_curve_context import (
     YieldCurveContextEntry,
     build_yield_curve_context,
 )
+from llm_analysis.services.market_analysis.recap_audit import (
+    RecapType,
+    run_recap_agent_with_audits,
+)
 
 logger: logging.Logger = logging.getLogger(name=__name__)
 
@@ -355,8 +359,12 @@ def _format_daily_recap_closing_prompt_sections(
         "Pipeline issues (authoritative — must be reported if has_issues is true):\n"
         f"{json.dumps(obj=pipeline_issues, ensure_ascii=False)}\n\n"
         "Produce the structured daily recap per the market-analysis skill: "
-        "title (Day Month Year: one-liner), main_summary, us_summary, "
-        "eur_summary, jp_summary, additional_summary. "
+        "title (Day Month Year: one-liner), main_summary (concise prose), "
+        "us_summary, eur_summary, jp_summary, additional_summary. "
+        "For us_summary, eur_summary, jp_summary, and additional_summary "
+        "both parts are mandatory: (1) one-sentence opener, then "
+        "(2) detailed thematic markdown bullets '- Subtitle: content'. "
+        "Do not leave a zone as opener-only, bullets-only, prose-only, or empty. "
         "Do not withhold the recap because of gaps. Put pipeline gaps and "
         "unresolved DB-vs-article discrepancies under Uncertainties in the "
         "relevant zone (or additional_summary); omit Uncertainties when a "
@@ -423,7 +431,7 @@ def _upsert_daily_recap_from_llm_output(
     return recap
 
 
-class _DailyRecapLlmGenerationPrep(NamedTuple):
+class _DailyRecapGenerationInputs(NamedTuple):
     """Prompt, model, sources, and fingerprint ready for the daily-recap LLM call."""
 
     prompt: str
@@ -432,7 +440,7 @@ class _DailyRecapLlmGenerationPrep(NamedTuple):
     input_fingerprint: str
 
 
-def _prepare_daily_recap_llm_generation(
+def _build_daily_recap_generation_inputs(
     *,
     reporting_date: date,
     analyses: list[AnalyzedArticle],
@@ -440,7 +448,7 @@ def _prepare_daily_recap_llm_generation(
     analysis_failures: list[ArticleAnalysisFailure] | None,
     llm_context: DailyRecapLlmContext | None,
     input_fingerprint: str | None,
-) -> _DailyRecapLlmGenerationPrep:
+) -> _DailyRecapGenerationInputs:
     """Build the daily-recap prompt and fingerprint inputs before the LLM runs."""
     pipeline_issues: _PipelineIssues = _build_pipeline_issues(
         extraction_sources=extraction_sources, analysis_failures=analysis_failures
@@ -474,7 +482,7 @@ def _prepare_daily_recap_llm_generation(
         pipeline_issues=pipeline_issues,
         llm_context=gathered_llm_context,
     )
-    return _DailyRecapLlmGenerationPrep(
+    return _DailyRecapGenerationInputs(
         prompt=prompt,
         model_name=model_name,
         source_urls=source_urls,
@@ -494,33 +502,35 @@ def generate_daily_recap(
     if not is_llm_configured():
         raise RuntimeError("OPENAI_API_KEY is not configured.")
 
-    prepared: _DailyRecapLlmGenerationPrep = _prepare_daily_recap_llm_generation(
-        reporting_date=reporting_date,
-        analyses=analyses or [],
-        extraction_sources=extraction_sources,
-        analysis_failures=analysis_failures,
-        llm_context=llm_context,
-        input_fingerprint=input_fingerprint,
+    generation_inputs: _DailyRecapGenerationInputs = (
+        _build_daily_recap_generation_inputs(
+            reporting_date=reporting_date,
+            analyses=analyses or [],
+            extraction_sources=extraction_sources,
+            analysis_failures=analysis_failures,
+            llm_context=llm_context,
+            input_fingerprint=input_fingerprint,
+        )
+    )
+    logger.info(
+        "LLM daily recap generation starting for %s (model=%s)",
+        reporting_date.isoformat(),
+        generation_inputs.model_name,
     )
     agent: Agent[None, DailyRecapOutput] = Agent(
         model=settings.LLM_MODEL_NAME,
         output_type=DailyRecapOutput,
         instructions=load_instruction(name="recap_system.md"),
     )
-    try:
-        logger.info(
-            "LLM daily recap generation starting for %s (model=%s)",
-            reporting_date.isoformat(),
-            prepared.model_name,
-        )
-        output: DailyRecapOutput = agent.run_sync(user_prompt=prepared.prompt).output
-        return _upsert_daily_recap_from_llm_output(
-            reporting_date=reporting_date,
-            output=output,
-            model_name=prepared.model_name,
-            source_urls=prepared.source_urls,
-            input_fingerprint=prepared.input_fingerprint,
-        )
-    except Exception as exc:
-        logger.error("Daily analysis failed for %s: %s", reporting_date, exc)
-        raise
+    output: DailyRecapOutput = run_recap_agent_with_audits(
+        base_prompt=generation_inputs.prompt,
+        agent=agent,
+        recap_type=RecapType.DAILY,
+    )
+    return _upsert_daily_recap_from_llm_output(
+        reporting_date=reporting_date,
+        output=output,
+        model_name=generation_inputs.model_name,
+        source_urls=generation_inputs.source_urls,
+        input_fingerprint=generation_inputs.input_fingerprint,
+    )

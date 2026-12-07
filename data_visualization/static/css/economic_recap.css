@@ -720,7 +720,7 @@ tr.indicator-row.is-expanded > td.name-cell {
 
 .economic-analysis-section-title {
     margin: 0 0 0.55rem;
-    font-size: 1.05rem;
+    font-size: 1.1rem;
     color: #0c4a6e;
 }
 
@@ -735,7 +735,7 @@ tr.indicator-row.is-expanded > td.name-cell {
     margin: 0 0 0.55rem;
     color: #1e293b;
     line-height: 1.55;
-    font-size: 0.95rem;
+    font-size: 0.85rem;
     font-weight: 400;
 }
 
@@ -744,7 +744,7 @@ tr.indicator-row.is-expanded > td.name-cell {
     padding-left: 1.2rem;
     color: #1e293b;
     line-height: 1.55;
-    font-size: 0.95rem;
+    font-size: 0.85rem;
 }
 
 .economic-analysis-themes li {

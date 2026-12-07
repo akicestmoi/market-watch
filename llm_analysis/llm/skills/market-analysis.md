@@ -339,11 +339,11 @@ Output these fields (not a single free-form Global→US→EU→Japan blob):
 
 ### Detail sections format (us / eur / jp / additional)
 
-**Required shape for `us_summary`, `eur_summary`, `jp_summary`, and `additional_summary`:**
+**Required shape for daily and weekly `us_summary`, `eur_summary`, `jp_summary`, and `additional_summary`:**
 
-1. Optionally open with **one short sentence** (regime + intensity / overall zone theme) when useful — assertive, no meta hedges. This opener is optional; it must **not** replace thematic structure.
-2. Organize **substantive themes** as **markdown bullets** in the form `- Subtitle: content` (not `###` headings, not free-form paragraphs of themes). Example: `- Stocks: S&P 500 fell (-1.4%) as higher energy costs weighed on risk appetite`.
-3. End with `- Uncertainties: …` **only if** there are genuinely unresolved items for that zone (see §5). Multiple uncertainty points may be separated by semicolons in that bullet, or use several `- Uncertainties: …` bullets. If nothing material remains, **omit** the Uncertainties bullet entirely — do **not** write “None material.”
+1. **Mandatory one-sentence opener** (regime + intensity / overall zone theme) — assertive, no meta hedges. This opener is **required** and must **not** replace thematic bullets.
+2. Organize **substantive themes** as **required markdown bullets** in the form `- Subtitle: content` (not `###` headings, not free-form paragraphs of themes). Example: `- Stocks: S&P 500 fell (-1.4%) as higher energy costs weighed on risk appetite`.
+3. **Daily only:** end with `- Uncertainties: …` **only if** there are genuinely unresolved items for that zone (see §5). Multiple uncertainty points may be separated by semicolons in that bullet, or use several `- Uncertainties: …` bullets. If nothing material remains, **omit** the Uncertainties bullet entirely — do **not** write “None material.” **Weekly recaps never include Uncertainties bullets.**
 
 **Bullet discipline (quiet vs active sessions):**
 

@@ -24,6 +24,8 @@ App layout (incl. `<app>/services/scrapers/` one module per source; `<app>/servi
 
 **Domain vs UI:** ingestion / scraping / backend domain logic **and** JSON API endpoint surface (`@open_api` views, serializers, app urls, management `ENDPOINTS`) stay in the **owning domain app**. Domain GETs return DB / domain data — not UI page payloads. UI-oriented page preparation (HTML context, display payloads, display caches, templates/static) lives in **`data_visualization`**.
 
+**UI / HTML / CSS / JS:** page display data via Django template context only — no client GET `fetch` for tables, charts, recaps, or analysis modals. Details: [`.cursor/rules/coding-conventions.mdc`](.cursor/rules/coding-conventions.mdc) (**UI / HTML / CSS / JS**).
+
 **Missing required values raise** — do not silently fall back to `""` / `0` / empty stand-ins when a unit, ticker, or other required field is absent for the path you are on (see coding-conventions).
 
 ## Dates and timezones

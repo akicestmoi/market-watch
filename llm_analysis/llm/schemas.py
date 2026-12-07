@@ -88,35 +88,36 @@ class DailyRecapOutput(BaseModel):
         default=...,
         max_length=8000,
         description=(
-            "US zone detail as markdown bullets '- Subtitle: content'; "
-            "assertive body; end with '- Uncertainties: …' "
-            "(include DB vs article discrepancies)."
+            "US zone detail: mandatory one-sentence opener, then required "
+            "detailed markdown thematic bullets '- Subtitle: content'. "
+            "End with '- Uncertainties: …' when material."
         ),
     )
     eur_summary: str = Field(
         default=...,
         max_length=8000,
         description=(
-            "EUR-denominated euro-area zone detail as bullets "
-            "'- Subtitle: content'; end with Uncertainties. "
-            "Watch DE–FR yield spreads when material."
+            "EUR-denominated euro-area zone detail: mandatory one-sentence "
+            "opener, then required detailed markdown thematic bullets "
+            "'- Subtitle: content'. End with '- Uncertainties: …' when material."
         ),
     )
     jp_summary: str = Field(
         default=...,
         max_length=8000,
         description=(
-            "Japan zone detail as bullets '- Subtitle: content'; "
-            "end with Uncertainties."
+            "Japan zone detail: mandatory one-sentence opener, then required "
+            "detailed markdown thematic bullets '- Subtitle: content'. "
+            "End with '- Uncertainties: …' when material."
         ),
     )
     additional_summary: str = Field(
         default=...,
         max_length=8000,
         description=(
-            "Everything else notable: commodities, crypto, minor FX, geopolitics, "
-            "non-EUR Europe, EM, etc. Bullets '- Subtitle: content'; "
-            "end with Uncertainties."
+            "Additional zone detail: mandatory one-sentence opener, then "
+            "required detailed markdown thematic bullets '- Subtitle: content'. "
+            "End with '- Uncertainties: …' when material."
         ),
     )
 
@@ -146,15 +147,17 @@ class WeeklyRecapOutput(BaseModel):
         default=...,
         max_length=8000,
         description=(
-            "US zone weekly detail as markdown bullets '- Subtitle: content'; "
-            "assertive body. Do not include an Uncertainties bullet."
+            "US zone weekly detail: mandatory one-sentence opener, then "
+            "required detailed markdown thematic bullets '- Subtitle: content'. "
+            "Do not include an Uncertainties bullet."
         ),
     )
     eur_summary: str = Field(
         default=...,
         max_length=8000,
         description=(
-            "EUR-denominated euro-area weekly detail as bullets "
+            "EUR-denominated euro-area weekly detail: mandatory one-sentence "
+            "opener, then required detailed markdown thematic bullets "
             "'- Subtitle: content'. Do not include an Uncertainties bullet. "
             "Watch DE–FR yield spreads when material."
         ),
@@ -163,7 +166,8 @@ class WeeklyRecapOutput(BaseModel):
         default=...,
         max_length=8000,
         description=(
-            "Japan zone weekly detail as bullets '- Subtitle: content'. "
+            "Japan zone weekly detail: mandatory one-sentence opener, then "
+            "required detailed markdown thematic bullets '- Subtitle: content'. "
             "Do not include an Uncertainties bullet."
         ),
     )
@@ -171,9 +175,9 @@ class WeeklyRecapOutput(BaseModel):
         default=...,
         max_length=8000,
         description=(
-            "Everything else notable across the week: commodities, crypto, "
-            "minor FX, geopolitics, non-EUR Europe, EM, etc. Bullets "
-            "'- Subtitle: content'. Do not include an Uncertainties bullet."
+            "Additional zone weekly detail: mandatory one-sentence opener, then "
+            "required detailed markdown thematic bullets '- Subtitle: content'. "
+            "Do not include an Uncertainties bullet."
         ),
     )
 
