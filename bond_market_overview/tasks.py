@@ -42,6 +42,36 @@ class _CeleryTaskResult(TypedDict, total=False):
     date: str
 
 
+def _get_bond_auction_results_ingestion_task_result(
+    *,
+    as_of: date,
+    run_result: BondAuctionIngestionRunResult,
+) -> _CeleryTaskResult:
+    """Return SUCCESS or PARTIAL from scraped auctions still missing results."""
+    missing_bond_labels: list[str] = [
+        missing_label
+        for location_result in run_result["results"]
+        for missing_label in location_result["missing_bond_labels"]
+    ]
+    if missing_bond_labels:
+        return _CeleryTaskResult(
+            status=OperationOutcomeChoices.PARTIAL.value,
+            message=(
+                "Bond auction results partially ingested "
+                f"(missing results: {', '.join(missing_bond_labels)})."
+            ),
+            date=as_of.isoformat(),
+        )
+    return _CeleryTaskResult(
+        status=OperationOutcomeChoices.SUCCESS.value,
+        message=(
+            "Bond auction results ingested successfully "
+            f"({len(run_result['results'])} locations)."
+        ),
+        date=as_of.isoformat(),
+    )
+
+
 @scheduled_task()
 def scheduled_bond_auction_results_ingestion(
     as_of_lag: int = 1,
@@ -75,13 +105,9 @@ def scheduled_bond_auction_results_ingestion(
             start_date=start_date,
             end_date=as_of,
         )
-        return _CeleryTaskResult(
-            status=OperationOutcomeChoices.SUCCESS.value,
-            message=(
-                "Bond auction results ingested successfully "
-                f"({len(run_result['results'])} locations)."
-            ),
-            date=as_of.isoformat(),
+        return _get_bond_auction_results_ingestion_task_result(
+            as_of=as_of,
+            run_result=run_result,
         )
     except Exception as exc:
         logger.error("Error in bond auction results ingestion task: %s", exc)

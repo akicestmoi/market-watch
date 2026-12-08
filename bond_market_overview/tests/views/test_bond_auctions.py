@@ -55,6 +55,7 @@ class TestBondAuctionViews(APITestCase):
                     auctions_upserted=2,
                     start_date="2026-01-15",
                     end_date="2026-01-15",
+                    missing_bond_labels=[],
                 )
             ],
         )
@@ -79,6 +80,7 @@ class TestBondAuctionViews(APITestCase):
                     auctions_upserted=2,
                     start_date="2026-01-15",
                     end_date="2026-01-15",
+                    missing_bond_labels=[],
                 )
             ],
         )
@@ -113,6 +115,7 @@ class TestBondAuctionViews(APITestCase):
                     auctions_upserted=2,
                     start_date="2026-01-01",
                     end_date="2026-01-31",
+                    missing_bond_labels=[],
                 )
             ],
         )
@@ -138,6 +141,7 @@ class TestBondAuctionViews(APITestCase):
                     auctions_upserted=2,
                     start_date="2026-01-01",
                     end_date="2026-01-31",
+                    missing_bond_labels=[],
                 )
             ],
         )

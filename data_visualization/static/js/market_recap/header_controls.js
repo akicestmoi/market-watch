@@ -113,8 +113,7 @@ function renderDailyRecapUnavailableForComparison() {
     contentEl.classList.add("unavailable");
     contentEl.style.whiteSpace = "normal";
     contentEl.textContent =
-      "The written daily recap covers a single session day. " +
-      "It is only available for day comparisons — choose Day under Compared to to view or generate it.";
+      "The written daily recap covers a single session day. It is only available for daily comparisons.";
   }
   const detailEl = getDailyRecapDetailEl();
   if (detailEl) {

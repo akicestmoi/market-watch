@@ -1,4 +1,4 @@
-"""Growth, acceleration, amount-change, and yearly statistics for one series."""
+"""Growth, acceleration, amount-change, and annual statistics for one series."""
 
 from datetime import date
 from typing import NamedTuple
@@ -617,7 +617,7 @@ def _get_carry_over_statistic(
     )
 
 
-def list_yearly_statistics(
+def list_annual_statistics(
     *,
     ordered: list[tuple[date, float]],
     frequency: str,
@@ -627,7 +627,7 @@ def list_yearly_statistics(
     seasonal: str,
     cutoff: str,
 ) -> list[StatisticResult]:
-    """Add annual-average growth, Q4-to-Q4 growth, and carry-over for a yearly context."""
+    """Add annual-average growth, Q4-to-Q4 growth, and carry-over for an annual context."""
     expected_count: int = get_periods_per_year(frequency=frequency)
     statistics: list[StatisticResult] = [
         _get_annual_average_statistic(

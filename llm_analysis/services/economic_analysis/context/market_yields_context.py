@@ -173,7 +173,7 @@ def list_market_yield_statistics(
 ) -> list[StatisticResult]:
     """Return the period's yield-curve averages.
 
-    A quarterly context gets that quarter only. A yearly context gets Q1–Q4 of the
+    A quarterly context gets that quarter only. An annual context gets Q1–Q4 of the
     reporting year.
     """
     if quarter is not None:

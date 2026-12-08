@@ -433,12 +433,12 @@
   },
   {
     "id": 37,
-    "task_name": "llm_analysis.tasks.scheduled_yearly_economic_recap",
+    "task_name": "llm_analysis.tasks.scheduled_annual_economic_recap",
     "schedule": { "day_of_month": "1", "hour": "8", "minute": "45" },
     "as_of_lag": null,
     "depends_on": [],
-    "display_name": "Yearly economic recap",
-    "description": "Write the yearly economic recap. On 1 January that is two years back; on 1 April, 1 July, and 1 October it is the previous year. Other months skip.",
+    "display_name": "Annual economic recap",
+    "description": "Write the annual economic recap. On 1 January that is two years back; on 1 April, 1 July, and 1 October it is the previous year. Other months skip.",
     "tag": "economic_analysis",
     "task_type": "update",
     "schedule_group": "monthly_cleanup_and_update"

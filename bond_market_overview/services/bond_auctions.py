@@ -36,6 +36,12 @@ from core.services.concurrency import map_concurrently
 # MOF workbooks and Fiscal Data often lag auction day by weeks; keep a wide window.
 _RESULTS_LOOKBACK_BUSINESS_DAYS: int = 45
 _CALENDAR_FORWARD_DAYS: int = 90
+_STATUSES_MISSING_RESULTS: frozenset[BondAuctionStatusChoices] = frozenset(
+    {
+        BondAuctionStatusChoices.SCHEDULED,
+        BondAuctionStatusChoices.ANNOUNCED,
+    }
+)
 
 # Day centers for nearest-maturity bucketing (365-day years).
 _TENOR_DAY_ANCHORS: list[tuple[BondAuctionTenorBucketChoices, int]] = [
@@ -136,6 +142,7 @@ class BondAuctionIngestionResult(TypedDict):
     auctions_upserted: int
     start_date: str
     end_date: str
+    missing_bond_labels: list[str]
 
 
 class BondAuctionIngestionRunResult(TypedDict):
@@ -447,6 +454,45 @@ class _LocationScrapedBondAuctions(NamedTuple):
     auctions: list[ScrapedBondAuction]
 
 
+def _format_scraped_bond_auction_missing_results_label(
+    *,
+    scraped_auction: ScrapedBondAuction,
+) -> str:
+    """Return a short label for one scraped auction that still lacks results."""
+    return (
+        f"{scraped_auction['location'].value} "
+        f"{scraped_auction['auction_date'].isoformat()} "
+        f"{scraped_auction['security_identifier']}"
+    )
+
+
+def _upsert_scraped_bond_auctions_for_location(
+    *,
+    auction_location: LocationChoices,
+    scraped_auctions: list[ScrapedBondAuction],
+    start_date: date,
+    end_date: date,
+) -> BondAuctionIngestionResult:
+    """Upsert one location's scrapes and list those still scheduled or announced."""
+    missing_bond_labels: list[str] = []
+    for scraped_auction in scraped_auctions:
+        _upsert_scraped_bond_auction(scraped_auction=scraped_auction)
+        if scraped_auction["status"] in _STATUSES_MISSING_RESULTS:
+            missing_bond_labels.append(
+                _format_scraped_bond_auction_missing_results_label(
+                    scraped_auction=scraped_auction
+                )
+            )
+    _drop_placeholder_bond_auctions_with_issued_sibling()
+    return BondAuctionIngestionResult(
+        location=auction_location.value,
+        auctions_upserted=len(scraped_auctions),
+        start_date=start_date.isoformat(),
+        end_date=end_date.isoformat(),
+        missing_bond_labels=missing_bond_labels,
+    )
+
+
 def ingest_bond_auctions(
     *,
     location: LocationChoices | None = None,
@@ -475,21 +521,15 @@ def ingest_bond_auctions(
     scraped_by_location: list[_LocationScrapedBondAuctions] = map_concurrently(
         function=_scrape_location, items=locations
     )
-    results: list[BondAuctionIngestionResult] = []
-    for location_scraped in scraped_by_location:
-        auction_location: LocationChoices = location_scraped.location
-        scraped_auctions: list[ScrapedBondAuction] = location_scraped.auctions
-        for scraped_auction in scraped_auctions:
-            _upsert_scraped_bond_auction(scraped_auction=scraped_auction)
-        _drop_placeholder_bond_auctions_with_issued_sibling()
-        results.append(
-            BondAuctionIngestionResult(
-                location=auction_location.value,
-                auctions_upserted=len(scraped_auctions),
-                start_date=start_date.isoformat(),
-                end_date=end_date.isoformat(),
-            )
+    results: list[BondAuctionIngestionResult] = [
+        _upsert_scraped_bond_auctions_for_location(
+            auction_location=location_scraped.location,
+            scraped_auctions=location_scraped.auctions,
+            start_date=start_date,
+            end_date=end_date,
         )
+        for location_scraped in scraped_by_location
+    ]
     bump_versioned_redis_cache(
         namespace=VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME[
             VersionedRedisCacheName.BOND_MARKET_PAGE

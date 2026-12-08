@@ -5,7 +5,7 @@ from typing import NotRequired, TypedDict
 
 import redis.lock
 from rest_framework import status
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -15,6 +15,7 @@ from core.open_api.schema import (
     BadRequestOpenApiResponse,
     ConflictOpenApiResponse,
     CreatedOpenApiResponse,
+    NotFoundOpenApiResponse,
     OkOpenApiResponse,
     open_api,
 )
@@ -148,7 +149,7 @@ def _post_sector_analysis_ingest(
             else f"{start_date.isoformat()} .. {end_date.isoformat()}"
         )
         if not results:
-            raise ValidationError(
+            raise NotFound(
                 detail=(
                     "No trading days with usable sector-analysis data for "
                     f"{window_label}."
@@ -199,8 +200,10 @@ class IngestSectorAnalysisView(BaseAPIView):
         error_responses=[
             BadRequestOpenApiResponse(
                 message="date is required | equity_index is not a valid choice | "
-                "Index members table is empty | "
-                "No trading days with usable sector-analysis data"
+                "Index members table is empty"
+            ),
+            NotFoundOpenApiResponse(
+                message="No trading days with usable sector-analysis data"
             ),
             ConflictOpenApiResponse(
                 message="Sector analysis ingestion already in progress for this date."
@@ -237,8 +240,10 @@ class IngestHistoricalSectorAnalysisView(BaseAPIView):
             BadRequestOpenApiResponse(
                 message="start_date is required | end_date is required | "
                 "end_date must be greater than or equal to start_date. | "
-                "equity_index is not a valid choice | Index members table is empty | "
-                "No trading days with usable sector-analysis data"
+                "equity_index is not a valid choice | Index members table is empty"
+            ),
+            NotFoundOpenApiResponse(
+                message="No trading days with usable sector-analysis data"
             ),
             ConflictOpenApiResponse(
                 message="Sector analysis ingestion already in progress for this date window."

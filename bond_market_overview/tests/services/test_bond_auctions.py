@@ -12,6 +12,8 @@ from bond_market_overview.models.bond_auctions import (
     BondAuctionTenorBucketChoices,
 )
 from bond_market_overview.services.bond_auctions import (
+    BondAuctionIngestionResult,
+    BondAuctionIngestionRunResult,
     BondAuctionRecord,
     BondAuctionResult,
     BondAuctionResultMetricChoices,
@@ -484,3 +486,132 @@ class TestIngestBondAuctions(TestCase):
                 value=25.0,
             )
         ]
+
+
+class TestIngestBondAuctionsMissingResults(TestCase):
+    """Tests for recording scraped auctions that still lack published results."""
+
+    @patch(
+        target="bond_market_overview.services.bond_auctions.bump_versioned_redis_cache"
+    )
+    @patch(
+        target="bond_market_overview.services.bond_auctions.SOURCE_SCRAP_MAP",
+        new_callable=dict,
+    )
+    def test_ingest_bond_auctions_records_scraped_missing_bond_labels(
+        self,
+        mock_scrap_map: MagicMock,
+        mock_bump_bond_market_page_cache: MagicMock,
+    ) -> None:
+        """
+        GIVEN scraped scheduled, announced, and completed auctions
+        WHEN ingesting that window
+        THEN only scheduled and announced scrapes are listed as missing results
+        """
+        scheduled: ScrapedBondAuction = ScrapedBondAuction(
+            location=LocationChoices.US,
+            auction_date=date(year=2025, month=11, day=18),
+            maturity_date=date(year=2026, month=11, day=18),
+            security_identifier="912828ABC",
+            announced_tenor_label="10-Year",
+            bond_type=BondAuctionBondTypeChoices.BOND,
+            status=BondAuctionStatusChoices.SCHEDULED,
+            announced_amount=None,
+            amount_bid=None,
+            amount_allotted=None,
+            stop_price=None,
+            average_price=None,
+            low_price=None,
+            stop_out_rate_pct=None,
+            realized_rate_pct=None,
+            low_rate_pct=None,
+            bid_to_cover=None,
+            yield_tail_bps=None,
+        )
+        announced: ScrapedBondAuction = ScrapedBondAuction(
+            location=LocationChoices.FR,
+            auction_date=date(year=2025, month=11, day=20),
+            maturity_date=date(year=2035, month=11, day=20),
+            security_identifier="FR001ABC",
+            announced_tenor_label="10-Year",
+            bond_type=BondAuctionBondTypeChoices.BOND,
+            status=BondAuctionStatusChoices.ANNOUNCED,
+            announced_amount=5_000_000_000.0,
+            amount_bid=None,
+            amount_allotted=None,
+            stop_price=None,
+            average_price=None,
+            low_price=None,
+            stop_out_rate_pct=None,
+            realized_rate_pct=None,
+            low_rate_pct=None,
+            bid_to_cover=None,
+            yield_tail_bps=None,
+        )
+        completed: ScrapedBondAuction = ScrapedBondAuction(
+            location=LocationChoices.JP,
+            auction_date=date(year=2025, month=11, day=19),
+            maturity_date=date(year=2035, month=11, day=19),
+            security_identifier="JP10Y-1",
+            announced_tenor_label="10-year",
+            bond_type=BondAuctionBondTypeChoices.BOND,
+            status=BondAuctionStatusChoices.COMPLETED,
+            announced_amount=None,
+            amount_bid=None,
+            amount_allotted=None,
+            stop_price=None,
+            average_price=None,
+            low_price=None,
+            stop_out_rate_pct=1.2,
+            realized_rate_pct=None,
+            low_rate_pct=None,
+            bid_to_cover=2.1,
+            yield_tail_bps=None,
+        )
+
+        def _scrap_us(*, start_date: date, end_date: date) -> list[ScrapedBondAuction]:
+            return [scheduled]
+
+        def _scrap_fr(*, start_date: date, end_date: date) -> list[ScrapedBondAuction]:
+            return [announced]
+
+        def _scrap_jp(*, start_date: date, end_date: date) -> list[ScrapedBondAuction]:
+            return [completed]
+
+        mock_scrap_map[LocationChoices.US] = _scrap_us
+        mock_scrap_map[LocationChoices.FR] = _scrap_fr
+        mock_scrap_map[LocationChoices.JP] = _scrap_jp
+
+        run_result: BondAuctionIngestionRunResult = ingest_bond_auctions(
+            start_date=date(year=2025, month=11, day=1),
+            end_date=date(year=2025, month=11, day=30),
+        )
+
+        assert run_result == BondAuctionIngestionRunResult(
+            start_date="2025-11-01",
+            end_date="2025-11-30",
+            results=[
+                BondAuctionIngestionResult(
+                    location="US",
+                    auctions_upserted=1,
+                    start_date="2025-11-01",
+                    end_date="2025-11-30",
+                    missing_bond_labels=["US 2025-11-18 912828ABC"],
+                ),
+                BondAuctionIngestionResult(
+                    location="FR",
+                    auctions_upserted=1,
+                    start_date="2025-11-01",
+                    end_date="2025-11-30",
+                    missing_bond_labels=["FR 2025-11-20 FR001ABC"],
+                ),
+                BondAuctionIngestionResult(
+                    location="JP",
+                    auctions_upserted=1,
+                    start_date="2025-11-01",
+                    end_date="2025-11-30",
+                    missing_bond_labels=[],
+                ),
+            ],
+        )
+        mock_bump_bond_market_page_cache.assert_called_once()

@@ -124,15 +124,15 @@ class GetEconomicRecapViewTests(APITestCase):
         )
         future_year: Response = self.client.get(
             path="/analysis/economic-recap",
-            data={"location": "US", "horizon": "yearly", "year": 2026},
+            data={"location": "US", "horizon": "annual", "year": 2026},
         )
-        yearly_with_quarter: Response = self.client.get(
+        annual_with_quarter: Response = self.client.get(
             path="/analysis/economic-recap",
-            data={"location": "US", "horizon": "yearly", "year": 2025, "quarter": 1},
+            data={"location": "US", "horizon": "annual", "year": 2025, "quarter": 1},
         )
         assert missing_quarter.status_code == 400
         assert future_year.status_code == 400
-        assert yearly_with_quarter.status_code == 400
+        assert annual_with_quarter.status_code == 400
 
 
 @freeze_time(time_to_freeze="2026-12-05")

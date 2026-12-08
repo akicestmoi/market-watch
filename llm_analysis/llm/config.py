@@ -45,7 +45,7 @@ def format_market_analysis_skills_as_prompt_block() -> str:
 
 
 def format_economic_analysis_skill_as_prompt_block() -> str:
-    """Always-on economic-analysis skill for quarterly and yearly recap prompts."""
+    """Always-on economic-analysis skill for quarterly and annual recap prompts."""
     return _read_required_markdown(directory=SKILLS_DIR, name="economic-analysis.md")
 
 

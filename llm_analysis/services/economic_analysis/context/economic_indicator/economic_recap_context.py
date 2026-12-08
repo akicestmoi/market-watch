@@ -455,7 +455,7 @@ def build_economic_recap_context(
             "Observations stop at the end of the reporting period: monthly through "
             "the last month of the quarter, quarterly through the reporting quarter, "
             "and annual through the previous completed year on a quarterly context "
-            "(the reporting year itself on a yearly context). Values are the latest "
+            "(the reporting year itself on an annual context). Values are the latest "
             "stored vintage of those periods, not a real-time reconstruction of what "
             "was published then. Read each series' frequency before treating a figure "
             "as stale."

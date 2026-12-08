@@ -12,6 +12,7 @@ from economic_overview.models.economic_indicators import (
 )
 from economic_overview.services.config.common import ANNUALIZED_ABS_LEVEL_TICKERS
 from economic_overview.services.config.eurostat import NON_SEASONALLY_ADJUSTED_TICKERS
+from llm_analysis.models import EconomicRecapHorizonChoices
 from llm_analysis.services.economic_analysis.context.economic_indicator.llm_indicator_guideline import (
     LEVEL_FAMILIES,
     POSITION_FAMILIES,
@@ -27,8 +28,8 @@ from llm_analysis.services.economic_analysis.context.statistics.growth_analytics
     calculate_mean_change_for_period_window,
     get_step_months,
     list_amount_changes,
+    list_annual_statistics,
     list_growth_and_acceleration,
-    list_yearly_statistics,
     shift_months,
     sum_deannualized_values,
 )
@@ -467,7 +468,7 @@ def _list_extra_statistics(
     horizon: str,
     use_relative_growth: bool,
 ) -> list[StatisticResult]:
-    """Add momentum, trends, position, and yearly figures that apply to this family."""
+    """Add momentum, trends, position, and annual figures that apply to this family."""
     statistics: list[StatisticResult] = _list_momentum_and_flow_statistics(
         family=family,
         frequency=frequency,
@@ -497,9 +498,9 @@ def _list_extra_statistics(
                 cutoff=cutoff,
             )
         )
-    if horizon == "yearly":
+    if horizon == EconomicRecapHorizonChoices.ANNUAL.value:
         statistics.extend(
-            list_yearly_statistics(
+            list_annual_statistics(
                 ordered=ordered,
                 frequency=frequency,
                 reporting_year=date.fromisoformat(cutoff).year,

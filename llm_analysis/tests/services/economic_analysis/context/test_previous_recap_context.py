@@ -75,14 +75,14 @@ class EconomicRecapContinuityTests(TestCase):
             )
         ]
 
-    def test_yearly_recap_reads_last_year_and_this_years_quarters(self) -> None:
+    def test_annual_recap_reads_last_year_and_this_years_quarters(self) -> None:
         """
         GIVEN last year's recap and this year's second quarter
         WHEN continuity is loaded for this year
-        THEN both narratives are returned and this year's own yearly recap is not
+        THEN both narratives are returned and this year's own annual recap is not
         """
         _save_recap(
-            horizon=EconomicRecapHorizonChoices.YEARLY,
+            horizon=EconomicRecapHorizonChoices.ANNUAL,
             year=2024,
             quarter=None,
             title="2024",
@@ -96,7 +96,7 @@ class EconomicRecapContinuityTests(TestCase):
             overview="The second quarter slowed.",
         )
         _save_recap(
-            horizon=EconomicRecapHorizonChoices.YEARLY,
+            horizon=EconomicRecapHorizonChoices.ANNUAL,
             year=2025,
             quarter=None,
             title="2025",
@@ -105,14 +105,14 @@ class EconomicRecapContinuityTests(TestCase):
         context: list[PreviousEconomicRecapContext] = (
             list_previous_economic_recap_context(
                 location=LocationChoices.US,
-                horizon=EconomicRecapHorizonChoices.YEARLY,
+                horizon=EconomicRecapHorizonChoices.ANNUAL,
                 year=2025,
                 quarter=None,
             )
         )
         assert context == [
             PreviousEconomicRecapContext(
-                horizon=EconomicRecapHorizonChoices.YEARLY,
+                horizon=EconomicRecapHorizonChoices.ANNUAL,
                 year=2024,
                 quarter=None,
                 title="2024",

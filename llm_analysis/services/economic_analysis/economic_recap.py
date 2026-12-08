@@ -1,4 +1,4 @@
-"""Write and read quarterly and yearly economic recaps."""
+"""Write and read quarterly and annual economic recaps."""
 
 import hashlib
 import json
@@ -154,7 +154,7 @@ def get_economic_recap(
     queryset = EconomicRecapModel.objects.filter(location=location, horizon=horizon)
     if year is None:
         return queryset.first()
-    if horizon == EconomicRecapHorizonChoices.YEARLY.value:
+    if horizon == EconomicRecapHorizonChoices.ANNUAL.value:
         return queryset.filter(year=year, quarter__isnull=True).first()
     return queryset.filter(year=year, quarter=quarter).first()
 
@@ -205,25 +205,40 @@ def _write_analysis(
     return _WrittenAnalysis(analysis=analysis, title=closing.title)
 
 
-def _get_evidence_fingerprint(*, recap_context: EconomicRecapContext) -> str:
-    """Hash the series pack the writer may quote for this period."""
-    evidence_text: str = json.dumps(
-        obj={
-            "cutoff": recap_context["cutoff"],
-            "vintage_note": recap_context["vintage_note"],
-            "series": recap_context["series"],
-            "cross_series": recap_context["cross_series"],
-            "policy_rates": recap_context["policy_rates"],
-            "market_yields": recap_context["market_yields"],
-        },
-        sort_keys=True,
-        default=str,
+def _format_continuity(*, recap_context: EconomicRecapContext) -> str:
+    """Format earlier recaps as narrative memory. Their figures are not context figures."""
+    context: list[PreviousEconomicRecapContext] = list_previous_economic_recap_context(
+        location=recap_context["location"],
+        horizon=recap_context["horizon"],
+        year=recap_context["year"],
+        quarter=recap_context["quarter"],
     )
-    return hashlib.sha256(evidence_text.encode(encoding="utf-8")).hexdigest()
+    if not context:
+        return "No earlier economic recap is stored for this country."
+    return json.dumps(obj=context, sort_keys=True, default=str)
+
+
+def _get_writer_input_fingerprint(*, recap_context: EconomicRecapContext) -> str:
+    """Hash the evidence pack and prior-recap memory the writer sees."""
+    return hashlib.sha256(
+        json.dumps(
+            obj={
+                "cutoff": recap_context["cutoff"],
+                "vintage_note": recap_context["vintage_note"],
+                "series": recap_context["series"],
+                "cross_series": recap_context["cross_series"],
+                "policy_rates": recap_context["policy_rates"],
+                "market_yields": recap_context["market_yields"],
+                "continuity": _format_continuity(recap_context=recap_context),
+            },
+            sort_keys=True,
+            default=str,
+        ).encode(encoding="utf-8")
+    ).hexdigest()
 
 
 def _get_step_content_hash(*, pillar: str, recap_context: EconomicRecapContext) -> str:
-    """Hash the period, evidence pack, prompt version, and model for one step."""
+    """Hash the period, writer inputs, prompt version, and model for one step."""
     quarter_label: str = (
         "year" if recap_context["quarter"] is None else str(recap_context["quarter"])
     )
@@ -234,7 +249,7 @@ def _get_step_content_hash(*, pillar: str, recap_context: EconomicRecapContext) 
             str(recap_context["year"]),
             quarter_label,
             pillar,
-            _get_evidence_fingerprint(recap_context=recap_context),
+            _get_writer_input_fingerprint(recap_context=recap_context),
             ECONOMIC_RECAP_PROMPT_VERSION,
             settings.LLM_MODEL_NAME,
         ]
@@ -488,26 +503,13 @@ def _write_closing(
     return output
 
 
-def _format_continuity(*, recap_context: EconomicRecapContext) -> str:
-    """Format earlier recaps as narrative memory. Their figures are not context figures."""
-    context: list[PreviousEconomicRecapContext] = list_previous_economic_recap_context(
-        location=recap_context["location"],
-        horizon=recap_context["horizon"],
-        year=recap_context["year"],
-        quarter=recap_context["quarter"],
-    )
-    if not context:
-        return "No earlier economic recap is stored for this country."
-    return json.dumps(obj=context, default=str)
-
-
 def _build_prompt(
     *, horizon: str, instruction: str, context_text: str, continuity_text: str
 ) -> str:
     """Prepend the economic-analysis skill to one call's context."""
     horizon_note: str = (
-        "This is a yearly recap. IV.3 answers the expenditure allocation in full."
-        if horizon == EconomicRecapHorizonChoices.YEARLY.value
+        "This is an annual recap. IV.3 answers the expenditure allocation in full."
+        if horizon == EconomicRecapHorizonChoices.ANNUAL.value
         else (
             "This is a quarterly recap. IV.3 cites the latest annual allocation "
             "and its year only."
@@ -546,6 +548,49 @@ def _prompt_with_rejected_figures(*, prompt: str, gaps: list[ProseNumberGap]) ->
         "Replace each of them with the closest context figure figure, or drop it. "
         "Do not compute a new figure."
     )
+
+
+def _join_pillar_prose(*, output: EconomicRecapPillarOutput) -> str:
+    """Join block and theme subtitles with body text so the number check sees every literal."""
+    parts: list[str] = [output.subtitle, output.summary]
+    for theme in output.themes:
+        parts.append(theme.subtitle)
+        parts.append(theme.content)
+    return "\n".join(parts)
+
+
+def _join_closing_prose(*, output: EconomicRecapClosingOutput) -> str:
+    """Join overview and risks titles, subtitles, and body text for the number check."""
+    parts: list[str] = [output.title, output.overview.subtitle, output.overview.summary]
+    for theme in output.overview.themes:
+        parts.append(theme.subtitle)
+        parts.append(theme.content)
+    parts.append(output.risks.subtitle)
+    parts.append(output.risks.summary)
+    for theme in output.risks.themes:
+        parts.append(theme.subtitle)
+        parts.append(theme.content)
+    return "\n".join(parts)
+
+
+def _run_pillar_agent(*, prompt: str) -> EconomicRecapPillarOutput:
+    """Call the model for one pillar."""
+    agent: Agent[None, EconomicRecapPillarOutput] = Agent(
+        model=settings.LLM_MODEL_NAME,
+        output_type=EconomicRecapPillarOutput,
+        instructions=load_instruction(name="economic_recap_system.md"),
+    )
+    return agent.run_sync(user_prompt=prompt).output
+
+
+def _run_closing_agent(*, prompt: str) -> EconomicRecapClosingOutput:
+    """Call the model for the overview and the risks."""
+    agent: Agent[None, EconomicRecapClosingOutput] = Agent(
+        model=settings.LLM_MODEL_NAME,
+        output_type=EconomicRecapClosingOutput,
+        instructions=load_instruction(name="economic_recap_system.md"),
+    )
+    return agent.run_sync(user_prompt=prompt).output
 
 
 def _run_checked_pillar(*, prompt: str, context_text: str) -> EconomicRecapPillarOutput:
@@ -598,26 +643,6 @@ def _run_checked_closing(
     return retried
 
 
-def _run_pillar_agent(*, prompt: str) -> EconomicRecapPillarOutput:
-    """Call the model for one pillar."""
-    agent: Agent[None, EconomicRecapPillarOutput] = Agent(
-        model=settings.LLM_MODEL_NAME,
-        output_type=EconomicRecapPillarOutput,
-        instructions=load_instruction(name="economic_recap_system.md"),
-    )
-    return agent.run_sync(user_prompt=prompt).output
-
-
-def _run_closing_agent(*, prompt: str) -> EconomicRecapClosingOutput:
-    """Call the model for the overview and the risks."""
-    agent: Agent[None, EconomicRecapClosingOutput] = Agent(
-        model=settings.LLM_MODEL_NAME,
-        output_type=EconomicRecapClosingOutput,
-        instructions=load_instruction(name="economic_recap_system.md"),
-    )
-    return agent.run_sync(user_prompt=prompt).output
-
-
 def _get_block_report(
     *, output: EconomicRecapPillarOutput | EconomicRecapOverviewOutput
 ) -> EconomicRecapPillarReport:
@@ -647,23 +672,6 @@ def _get_pillar_output(
             for theme in report["themes"]
         ],
     )
-
-
-def _join_pillar_prose(*, output: EconomicRecapPillarOutput) -> str:
-    """Join the subtitle, summary, and theme text so the number check sees every literal."""
-    parts: list[str] = [output.subtitle, output.summary]
-    parts.extend(theme.content for theme in output.themes)
-    return "\n".join(parts)
-
-
-def _join_closing_prose(*, output: EconomicRecapClosingOutput) -> str:
-    """Join the overview and the risks for the number check."""
-    parts: list[str] = [output.title, output.overview.subtitle, output.overview.summary]
-    parts.extend(theme.content for theme in output.overview.themes)
-    parts.append(output.risks.subtitle)
-    parts.append(output.risks.summary)
-    parts.extend(theme.content for theme in output.risks.themes)
-    return "\n".join(parts)
 
 
 def _upsert_economic_recap(

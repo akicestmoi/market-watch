@@ -84,6 +84,7 @@ class TestScheduledBondAuctionIngestion(TestCase):
                     auctions_upserted=1,
                     start_date="2025-10-10",
                     end_date="2025-12-12",
+                    missing_bond_labels=[],
                 )
             ],
         )
@@ -139,6 +140,50 @@ class TestScheduledBondAuctionIngestion(TestCase):
             status="success",
             message="Bond auction results ingested successfully (0 locations).",
             date="2025-12-11",
+        )
+        mock_release.assert_called_once()
+
+    @freeze_time(time_to_freeze="2025-12-15")
+    @patch(target="bond_market_overview.tasks.ingest_bond_auctions")
+    @patch(target="bond_market_overview.tasks.try_acquire_redis_lock")
+    @patch(target="bond_market_overview.tasks.release_redis_lock")
+    def test_scheduled_bond_auction_results_partial_when_results_missing(
+        self,
+        mock_release: MagicMock,
+        mock_lock: MagicMock,
+        mock_ingest: MagicMock,
+    ) -> None:
+        """
+        GIVEN ingest reports a scraped auction still missing results
+        WHEN scheduled_bond_auction_results_ingestion runs
+        THEN the task returns PARTIAL naming that auction
+        """
+        mock_lock.return_value = _mock_ingestion_lock()
+        mock_ingest.return_value = BondAuctionIngestionRunResult(
+            start_date="2025-10-10",
+            end_date="2025-12-12",
+            results=[
+                BondAuctionIngestionResult(
+                    location="US",
+                    auctions_upserted=0,
+                    start_date="2025-10-10",
+                    end_date="2025-12-12",
+                    missing_bond_labels=["US 2025-11-18 912828ABC"],
+                )
+            ],
+        )
+
+        result: _CeleryTaskResult = scheduled_bond_auction_results_ingestion(
+            as_of_lag=1
+        )
+
+        assert result == _CeleryTaskResult(
+            status="partial",
+            message=(
+                "Bond auction results partially ingested "
+                "(missing results: US 2025-11-18 912828ABC)."
+            ),
+            date="2025-12-12",
         )
         mock_release.assert_called_once()
 

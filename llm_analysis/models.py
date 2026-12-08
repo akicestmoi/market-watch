@@ -180,7 +180,7 @@ class EconomicRecapHorizonChoices(models.TextChoices):
     """Whether an economic recap covers one quarter or one calendar year."""
 
     QUARTERLY = "quarterly", _(message="Quarterly")
-    YEARLY = "yearly", _(message="Yearly")
+    ANNUAL = "annual", _(message="Annual")
 
 
 class EconomicRecapModel(BaseModel):
@@ -205,7 +205,7 @@ class EconomicRecapModel(BaseModel):
             blank=True,
             help_text=(
                 "Calendar quarter (1 to 4) when the recap is quarterly. "
-                "Empty for a yearly recap."
+                "Empty for an annual recap."
             ),
         )
     )
@@ -246,7 +246,7 @@ class EconomicRecapModel(BaseModel):
             ),
             models.UniqueConstraint(
                 fields=["location", "horizon", "year"],
-                condition=models.Q(horizon="yearly"),
+                condition=models.Q(horizon="annual"),
                 name="llm_analysis_economic_recap_year_unique",
             ),
             models.CheckConstraint(
@@ -256,7 +256,7 @@ class EconomicRecapModel(BaseModel):
                         quarter__gte=1,
                         quarter__lte=4,
                     )
-                    | models.Q(horizon="yearly", quarter__isnull=True)
+                    | models.Q(horizon="annual", quarter__isnull=True)
                 ),
                 name="llm_analysis_economic_recap_quarter_matches_horizon",
             ),
@@ -293,7 +293,7 @@ class EconomicRecapPillarModel(BaseModel):
     horizon: models.CharField[str, str] = models.CharField(
         max_length=16,
         choices=EconomicRecapHorizonChoices.choices,
-        help_text="Whether this draft is for a quarterly or yearly recap.",
+        help_text="Whether this draft is for a quarterly or annual recap.",
     )
     year: models.PositiveIntegerField[int, int] = models.PositiveIntegerField(
         help_text="Calendar year the draft is about.",
@@ -304,7 +304,7 @@ class EconomicRecapPillarModel(BaseModel):
             blank=True,
             help_text=(
                 "Calendar quarter (1 to 4) when the draft is quarterly. "
-                "Empty for a yearly draft."
+                "Empty for an annual draft."
             ),
         )
     )
@@ -319,8 +319,9 @@ class EconomicRecapPillarModel(BaseModel):
     content_hash: models.CharField[str, str] = models.CharField(
         max_length=64,
         help_text=(
-            "Hash of the country, period, evidence pack, prompt version, and model. "
-            "A matching hash means this draft can be reused."
+            "Hash of the country, period, writer inputs (evidence and prior "
+            "recaps), prompt version, and model. A matching hash means this "
+            "draft can be reused."
         ),
     )
     # Usage of dict: pillar answers or the closing draft, shaped by the step.
@@ -340,7 +341,7 @@ class EconomicRecapPillarModel(BaseModel):
             ),
             models.UniqueConstraint(
                 fields=["location", "horizon", "year", "pillar"],
-                condition=models.Q(horizon="yearly"),
+                condition=models.Q(horizon="annual"),
                 name="llm_analysis_economic_recap_pillar_year_unique",
             ),
             models.CheckConstraint(
@@ -350,7 +351,7 @@ class EconomicRecapPillarModel(BaseModel):
                         quarter__gte=1,
                         quarter__lte=4,
                     )
-                    | models.Q(horizon="yearly", quarter__isnull=True)
+                    | models.Q(horizon="annual", quarter__isnull=True)
                 ),
                 name="llm_analysis_economic_recap_pillar_quarter_matches_horizon",
             ),

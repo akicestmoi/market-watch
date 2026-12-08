@@ -542,10 +542,10 @@ def test_a_survey_changes_in_points() -> None:
     ]
 
 
-def test_yearly_pack_adds_average_growth_q4_growth_and_carry_over() -> None:
+def test_annual_pack_adds_average_growth_q4_growth_and_carry_over() -> None:
     """
     GIVEN four quarterly levels of 100 in 2024 and four of 110 in 2025
-    WHEN a yearly context is built
+    WHEN an annual context is built
     THEN annual-average growth, Q4-to-Q4 growth, and carry-over are 10, 10, and 0
     """
     observations: list[tuple[date, float]] = []
@@ -557,15 +557,15 @@ def test_yearly_pack_adds_average_growth_q4_growth_and_carry_over() -> None:
         frequency=EconomicPublicationFrequencyChoices.QUARTERLY.value,
         measure_type=IndicatorMeasureTypeChoices.INDEX.value,
         observations=observations,
-        horizon="yearly",
+        horizon="annual",
     )
-    yearly: list[StatisticResult] = [
+    annual: list[StatisticResult] = [
         statistic
         for statistic in series["statistics"]
         if statistic["transform"]
         in {"annual average growth", "Q4 to Q4 growth", "carry-over"}
     ]
-    assert yearly == [
+    assert annual == [
         _available(
             tool="S1",
             value=10.0,
@@ -1074,13 +1074,13 @@ def test_component_contribution_uses_the_prior_parent_level() -> None:
 class MarketYieldStatisticsTests(TestCase):
     """Average government yield-curve rates for economic-recap periods."""
 
-    def test_quarterly_pack_averages_the_curve_and_yearly_feeds_four_quarters(
+    def test_quarterly_pack_averages_the_curve_and_annual_feeds_four_quarters(
         self,
     ) -> None:
         """
         GIVEN UST prints in 2025 Q2 and none in Q1
-        WHEN quarterly and yearly market yields are listed
-        THEN Q2 averages the curve and the yearly context carries four quarter slots
+        WHEN quarterly and annual market yields are listed
+        THEN Q2 averages the curve and the annual context carries four quarter slots
         """
         two_year: AssetModel = AssetModel.objects.create(
             short_name="UST2Y_TEST",
@@ -1116,7 +1116,7 @@ class MarketYieldStatisticsTests(TestCase):
         quarterly: list[StatisticResult] = list_market_yield_statistics(
             location="US", year=2025, quarter=2, cutoff="2025-06-30"
         )
-        yearly: list[StatisticResult] = list_market_yield_statistics(
+        annual: list[StatisticResult] = list_market_yield_statistics(
             location="US", year=2025, quarter=None, cutoff="2025-12-31"
         )
         assert quarterly == [
@@ -1138,13 +1138,13 @@ class MarketYieldStatisticsTests(TestCase):
                 cutoff="2025-06-30",
             )
         ]
-        assert [item["horizon"] for item in yearly] == [
+        assert [item["horizon"] for item in annual] == [
             "2025 Q1",
             "2025 Q2",
             "2025 Q3",
             "2025 Q4",
         ]
-        assert yearly[1] == StatisticResult(
+        assert annual[1] == StatisticResult(
             tool="market_yield",
             available=True,
             value=5.0,
@@ -1161,7 +1161,7 @@ class MarketYieldStatisticsTests(TestCase):
             seasonal_treatment="not applicable",
             cutoff="2025-12-31",
         )
-        assert [item["available"] for item in yearly] == [False, True, False, False]
+        assert [item["available"] for item in annual] == [False, True, False, False]
 
     def test_quarterly_pack_skips_nan_yield_prints(self) -> None:
         """

@@ -25,7 +25,7 @@ class _YearAndQuarter(NamedTuple):
 
 
 class EconomicRecapPeriod(NamedTuple):
-    """One quarterly or yearly recap window."""
+    """One quarterly or annual recap window."""
 
     horizon: EconomicRecapHorizonChoices
     year: int
@@ -66,13 +66,13 @@ def get_quarterly_economic_recap_period(*, as_of: date) -> EconomicRecapPeriod |
     )
 
 
-def get_yearly_economic_recap_period(*, as_of: date) -> EconomicRecapPeriod | None:
+def get_annual_economic_recap_period(*, as_of: date) -> EconomicRecapPeriod | None:
     """Return Y−2 on 1 January and Y−1 on the other quarter-start days."""
     if not is_quarter_start_day(as_of=as_of):
         return None
     years_back: int = 2 if as_of.month == 1 else 1
     return EconomicRecapPeriod(
-        horizon=EconomicRecapHorizonChoices.YEARLY,
+        horizon=EconomicRecapHorizonChoices.ANNUAL,
         year=as_of.year - years_back,
         quarter=None,
     )
@@ -92,8 +92,8 @@ def get_default_quarterly_recap_period(*, today: date) -> EconomicRecapPeriod:
     )
 
 
-def get_default_yearly_recap_year(*, today: date) -> int:
-    """Return the yearly dropdown default: Y−2 before 1 April, otherwise Y−1."""
+def get_default_annual_recap_year(*, today: date) -> int:
+    """Return the annual dropdown default: Y−2 before 1 April, otherwise Y−1."""
     if today.month < 4:
         return today.year - 2
     return today.year - 1
@@ -152,7 +152,7 @@ def has_economic_recap_period_ended(
     today: date,
 ) -> bool:
     """Return whether the reporting quarter or year has finished before 'today'."""
-    if horizon == EconomicRecapHorizonChoices.YEARLY:
+    if horizon == EconomicRecapHorizonChoices.ANNUAL:
         return date(year=year, month=12, day=31) < today
     if quarter is None:
         return False

@@ -1,7 +1,7 @@
 """DRF response serializers for bond auction and bond holder API outputs."""
 
 from rest_framework import serializers
-from rest_framework.fields import CharField, FloatField, IntegerField
+from rest_framework.fields import CharField, FloatField, IntegerField, ListField
 
 from core.open_api.serializers import APISerializer
 
@@ -37,6 +37,9 @@ class BondAuctionIngestionResultResponseSerializer(APISerializer):
     auctions_upserted: IntegerField = serializers.IntegerField()
     start_date: CharField = serializers.CharField()
     end_date: CharField = serializers.CharField()
+    missing_bond_labels: ListField = serializers.ListField(
+        child=serializers.CharField()
+    )
 
 
 class IngestBondAuctionsResponseSerializer(APISerializer):

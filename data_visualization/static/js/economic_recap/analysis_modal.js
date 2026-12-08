@@ -37,7 +37,7 @@ function getAnalysisCoverage(horizon) {
     : economicRecapAsOfState;
   const laggedQuarter = getQuarterBefore(todayYear, todayQuarter, 2);
   const previousQuarter = getQuarterBefore(todayYear, todayQuarter, 1);
-  const laggedYearlyYear = todayQuarter === 1 ? todayYear - 2 : todayYear - 1;
+  const laggedAnnualYear = todayQuarter === 1 ? todayYear - 2 : todayYear - 1;
   const isLatest = asOf.year == null;
   const isPreviousQuarter =
     asOf.month == null &&
@@ -46,29 +46,29 @@ function getAnalysisCoverage(horizon) {
     asOf.quarter === previousQuarter.quarter;
 
   if (isLatest || isPreviousQuarter) {
-    if (horizon === "yearly") {
-      return { year: laggedYearlyYear, quarter: null };
+    if (horizon === "annual") {
+      return { year: laggedAnnualYear, quarter: null };
     }
     return { year: laggedQuarter.year, quarter: laggedQuarter.quarter };
   }
   if (asOf.month != null) {
     const quarter = Math.floor((asOf.month - 1) / 3) + 1;
-    return horizon === "yearly"
+    return horizon === "annual"
       ? { year: asOf.year, quarter: null }
       : { year: asOf.year, quarter: quarter };
   }
   if (asOf.quarter != null) {
-    return horizon === "yearly"
+    return horizon === "annual"
       ? { year: asOf.year, quarter: null }
       : { year: asOf.year, quarter: asOf.quarter };
   }
-  return horizon === "yearly"
+  return horizon === "annual"
     ? { year: asOf.year, quarter: null }
     : { year: asOf.year, quarter: 1 };
 }
 
 function formatAnalysisCoverage(horizon, coverage) {
-  if (horizon === "yearly") {
+  if (horizon === "annual") {
     return String(coverage.year);
   }
   return coverage.year + " Q" + coverage.quarter;
@@ -194,7 +194,7 @@ let pendingEconomicAnalysis = null;
 function openEconomicAnalysisConfirm(horizon, coverage) {
   const region = getSelectedEconomicRegion();
   const label = formatAnalysisCoverage(horizon, coverage);
-  const horizonLabel = horizon === "yearly" ? "yearly" : "quarterly";
+  const horizonLabel = horizon === "annual" ? "annual" : "quarterly";
   document.getElementById("economic-analysis-confirm-message").textContent =
     "Generate the " + horizonLabel + " recap for " + region + " " + label +
     "? This will run in the background and may take a while. You can keep using the site. " +
@@ -240,8 +240,8 @@ async function generateEconomicAnalysis(horizon, coverage) {
       setEconomicAnalysisStatus("Could not queue the recap.");
       return false;
     }
-    const label = horizon === "yearly"
-      ? region + " yearly recap " + coverage.year
+    const label = horizon === "annual"
+      ? region + " annual recap " + coverage.year
       : region + " quarterly recap " + coverage.year + " Q" + coverage.quarter;
     window.trackLlmAnalysisJob({
       requestId: payload.request_id,
@@ -275,7 +275,7 @@ function openEconomicAnalysisModal(horizon) {
   const region = getSelectedEconomicRegion();
   const coverage = getAnalysisCoverage(horizon);
   modal.dataset.horizon = horizon;
-  const horizonLabel = horizon === "yearly" ? "Annual" : "Quarterly";
+  const horizonLabel = horizon === "annual" ? "Annual" : "Quarterly";
   const coverageLabel = formatAnalysisCoverage(horizon, coverage);
   document.getElementById("economic-analysis-title").textContent =
     horizonLabel + " Economic Analysis (" + region + " - " + coverageLabel + ")";
@@ -326,6 +326,6 @@ document.getElementById("economic-analysis-confirm").addEventListener("click", f
 });
 
 const openAnalysis = new URLSearchParams(window.location.search).get("open_analysis");
-if (openAnalysis === "quarterly" || openAnalysis === "yearly") {
+if (openAnalysis === "quarterly" || openAnalysis === "annual") {
   openEconomicAnalysisModal(openAnalysis);
 }

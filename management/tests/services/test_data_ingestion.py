@@ -5,7 +5,10 @@ from unittest.mock import MagicMock, patch
 
 from django.test import SimpleTestCase
 
-from bond_market_overview.services.bond_auctions import BondAuctionIngestionRunResult
+from bond_market_overview.services.bond_auctions import (
+    BondAuctionIngestionResult,
+    BondAuctionIngestionRunResult,
+)
 from core.models import OperationOutcomeChoices
 from core.services.locks import ResourceLocked
 from management.services.data_ingestion import (
@@ -41,9 +44,9 @@ class TestIngestBondAuctionsStep(SimpleTestCase):
         mock_ingest_bond_auctions: MagicMock,
     ) -> None:
         """
-        GIVEN a target date
+        GIVEN a target date and no auctions still missing results
         WHEN bond auction ingest runs
-        THEN it uses the scheduled results lookback window ending on that date
+        THEN it uses the scheduled results lookback and returns SUCCESS
         """
         target_date: date = date(year=2025, month=12, day=15)
         lookback_start: date = date(year=2025, month=10, day=13)
@@ -62,12 +65,57 @@ class TestIngestBondAuctionsStep(SimpleTestCase):
                 start_date="2025-10-13",
                 end_date="2025-12-15",
                 results=[],
+                missing_bond_labels=[],
             ),
         )
         mock_lookback_start.assert_called_once_with(as_of=target_date)
         mock_ingest_bond_auctions.assert_called_once_with(
             start_date=lookback_start,
             end_date=target_date,
+        )
+
+    @patch(target="management.services.data_ingestion.ingest_bond_auctions")
+    @patch(
+        target=(
+            "management.services.data_ingestion.get_lookback_start_for_bond_auction_results"
+        )
+    )
+    def test_ingest_bond_auctions_step_partial_when_results_missing(
+        self,
+        mock_lookback_start: MagicMock,
+        mock_ingest_bond_auctions: MagicMock,
+    ) -> None:
+        """
+        GIVEN ingest reports scraped auctions still missing results
+        WHEN bond auction ingest runs
+        THEN the step returns PARTIAL with those auction labels
+        """
+        target_date: date = date(year=2025, month=12, day=15)
+        lookback_start: date = date(year=2025, month=10, day=13)
+        mock_lookback_start.return_value = lookback_start
+        location_result: BondAuctionIngestionResult = BondAuctionIngestionResult(
+            location="US",
+            auctions_upserted=0,
+            start_date=lookback_start.isoformat(),
+            end_date=target_date.isoformat(),
+            missing_bond_labels=["US 2025-11-18 912828ABC"],
+        )
+        mock_ingest_bond_auctions.return_value = BondAuctionIngestionRunResult(
+            start_date=lookback_start.isoformat(),
+            end_date=target_date.isoformat(),
+            results=[location_result],
+        )
+
+        result: _StepRunOutcome = ingest_bond_auctions_step(target_date=target_date)
+
+        assert result == _StepRunOutcome(
+            status=OperationOutcomeChoices.PARTIAL,
+            detail=BondAuctionsStepDetail(
+                start_date="2025-10-13",
+                end_date="2025-12-15",
+                results=[location_result],
+                missing_bond_labels=["US 2025-11-18 912828ABC"],
+            ),
         )
 
 
@@ -149,6 +197,7 @@ class TestIngestMarketWatchDay(SimpleTestCase):
             start_date="2025-12-15",
             end_date="2025-12-15",
             results=[],
+            missing_bond_labels=[],
         )
         economics_detail: EconomicsStepDetail = EconomicsStepDetail(
             updated_indicators=[],

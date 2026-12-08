@@ -50,7 +50,7 @@ function syncEconomicRecapAsOfUrl() {
   const openAnalysis = new URLSearchParams(window.location.search).get(
     "open_analysis"
   );
-  if (openAnalysis === "quarterly" || openAnalysis === "yearly") {
+  if (openAnalysis === "quarterly" || openAnalysis === "annual") {
     params.set("open_analysis", openAnalysis);
   }
   const query = params.toString();

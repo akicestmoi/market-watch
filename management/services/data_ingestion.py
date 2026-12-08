@@ -99,6 +99,7 @@ class BondAuctionsStepDetail(TypedDict):
     start_date: str
     end_date: str
     results: list[BondAuctionIngestionResult]
+    missing_bond_labels: list[str]
 
 
 class EconomicsStepDetail(TypedDict):
@@ -294,12 +295,22 @@ def ingest_bond_auctions_step(target_date: date) -> _StepRunOutcome:
         start_date=start_date,
         end_date=target_date,
     )
+    missing_bond_labels: list[str] = [
+        missing_label
+        for location_result in result["results"]
+        for missing_label in location_result["missing_bond_labels"]
+    ]
     return _StepRunOutcome(
-        status=OperationOutcomeChoices.SUCCESS,
+        status=(
+            OperationOutcomeChoices.PARTIAL
+            if missing_bond_labels
+            else OperationOutcomeChoices.SUCCESS
+        ),
         detail=BondAuctionsStepDetail(
             start_date=result["start_date"],
             end_date=result["end_date"],
             results=result["results"],
+            missing_bond_labels=missing_bond_labels,
         ),
     )
 

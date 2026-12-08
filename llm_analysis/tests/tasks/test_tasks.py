@@ -14,11 +14,11 @@ from llm_analysis.services.market_analysis.weekly_recap import WeeklyRecapAttemp
 from llm_analysis.tasks import (
     EconomicRecapPillarDraftCleanupResult,
     EconomicRecapTaskResult,
+    scheduled_annual_economic_recap,
     scheduled_daily_market_analysis_pipeline,
     scheduled_economic_recap_pillar_drafts_cleanup,
     scheduled_quarterly_economic_recap,
     scheduled_weekly_market_recap,
-    scheduled_yearly_economic_recap,
 )
 
 
@@ -90,13 +90,13 @@ class ScheduledEconomicRecapTests(TestCase):
     ) -> None:
         """
         GIVEN 1 January 2026
-        WHEN the quarterly and yearly tasks run
+        WHEN the quarterly and annual tasks run
         THEN each writes the United States, France, and Japan
         """
         quarterly: EconomicRecapTaskResult = scheduled_quarterly_economic_recap(
             reporting_date="2026-01-01"
         )
-        yearly: EconomicRecapTaskResult = scheduled_yearly_economic_recap(
+        annual: EconomicRecapTaskResult = scheduled_annual_economic_recap(
             reporting_date="2026-01-01"
         )
         assert quarterly == EconomicRecapTaskResult(
@@ -106,7 +106,7 @@ class ScheduledEconomicRecapTests(TestCase):
             period="2025 Q3",
             failed_locations=[],
         )
-        assert yearly == EconomicRecapTaskResult(
+        assert annual == EconomicRecapTaskResult(
             status=OperationOutcomeChoices.SUCCESS.value,
             message="Economic recap written for 2024.",
             date="2026-01-01",
@@ -125,7 +125,7 @@ class ScheduledEconomicRecapTests(TestCase):
         quarterly: EconomicRecapTaskResult = scheduled_quarterly_economic_recap(
             reporting_date="2026-02-01"
         )
-        yearly: EconomicRecapTaskResult = scheduled_yearly_economic_recap(
+        annual: EconomicRecapTaskResult = scheduled_annual_economic_recap(
             reporting_date="2026-02-01"
         )
         skipped: EconomicRecapTaskResult = EconomicRecapTaskResult(
@@ -136,7 +136,7 @@ class ScheduledEconomicRecapTests(TestCase):
             failed_locations=[],
         )
         assert quarterly == skipped
-        assert yearly == skipped
+        assert annual == skipped
         mock_generate.assert_not_called()
 
     @patch(target="llm_analysis.tasks.generate_economic_recap_with_lock")
@@ -145,10 +145,10 @@ class ScheduledEconomicRecapTests(TestCase):
     ) -> None:
         """
         GIVEN 1 April 2026
-        WHEN the yearly task runs
+        WHEN the annual task runs
         THEN it writes 2025 for three countries
         """
-        result: EconomicRecapTaskResult = scheduled_yearly_economic_recap(
+        result: EconomicRecapTaskResult = scheduled_annual_economic_recap(
             reporting_date="2026-04-01"
         )
         assert result == EconomicRecapTaskResult(

@@ -1,4 +1,4 @@
-"""API views to fetch or generate a quarterly or yearly economic recap."""
+"""API views to fetch or generate a quarterly or annual economic recap."""
 
 from typing import NotRequired, TypedDict
 
@@ -46,11 +46,11 @@ class _EconomicRecapValidatedData(TypedDict):
 
 
 def _require_period(*, horizon: str, year: int | None, quarter: int | None) -> None:
-    """Reject a quarterly request without a quarter, or a yearly request with one."""
+    """Reject a quarterly request without a quarter, or an annual request with one."""
     if horizon == EconomicRecapHorizonChoices.QUARTERLY.value and quarter is None:
         raise ValidationError(detail="quarter is required for a quarterly recap.")
-    if horizon == EconomicRecapHorizonChoices.YEARLY.value and quarter is not None:
-        raise ValidationError(detail="quarter must be empty for a yearly recap.")
+    if horizon == EconomicRecapHorizonChoices.ANNUAL.value and quarter is not None:
+        raise ValidationError(detail="quarter must be empty for an annual recap.")
     if year is None:
         raise ValidationError(detail="year is required.")
     if not has_economic_recap_period_ended(
@@ -80,7 +80,7 @@ class GetEconomicRecapView(BaseAPIView):
                 message=(
                     "location is required | horizon is required | "
                     "quarter is required for a quarterly recap | "
-                    "quarter must be empty for a yearly recap"
+                    "quarter must be empty for an annual recap"
                 )
             ),
             NotFoundOpenApiResponse(message="Economic recap not found"),
@@ -130,7 +130,7 @@ class GenerateEconomicRecapView(BaseAPIView):
                 message=(
                     "location is required | horizon is required | year is required | "
                     "quarter is required for a quarterly recap | "
-                    "quarter must be empty for a yearly recap | period has not ended"
+                    "quarter must be empty for an annual recap | period has not ended"
                 )
             ),
         ],

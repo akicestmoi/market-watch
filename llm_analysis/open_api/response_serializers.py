@@ -41,7 +41,7 @@ class DailyMarketRecapResponseSerializer(APISerializer):
 
 
 class EconomicRecapResponseSerializer(APISerializer):
-    """Persisted quarterly or yearly economic recap."""
+    """Persisted quarterly or annual economic recap."""
 
     id: IntegerField = serializers.IntegerField()
     location: CharField = serializers.CharField()

@@ -103,9 +103,9 @@ def _previous_quarter(*, year: int, quarter: int) -> _CalendarQuarter:
 def list_previous_economic_recap_context(
     *, location: str, horizon: str, year: int, quarter: int | None
 ) -> list[PreviousEconomicRecapContext]:
-    """Return earlier recaps for continuity. A yearly recap also sees that year's quarters."""
+    """Return earlier recaps for continuity. An annual recap also sees that year's quarters."""
     context: list[PreviousEconomicRecapContext] = []
-    if horizon == EconomicRecapHorizonChoices.YEARLY.value:
+    if horizon == EconomicRecapHorizonChoices.ANNUAL.value:
         previous_year: EconomicRecapModel | None = _get_saved_recap(
             location=location,
             horizon=horizon,

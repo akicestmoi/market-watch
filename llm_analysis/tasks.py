@@ -13,8 +13,8 @@ from core.services.calendar import get_local_today
 from llm_analysis.models import EconomicRecapHorizonChoices
 from llm_analysis.services.economic_analysis.context.economic_indicator.coverage_period import (
     EconomicRecapPeriod,
+    get_annual_economic_recap_period,
     get_quarterly_economic_recap_period,
-    get_yearly_economic_recap_period,
 )
 from llm_analysis.services.economic_analysis.economic_recap import (
     delete_economic_recap_pillar_drafts_older_than,
@@ -85,7 +85,7 @@ def scheduled_weekly_market_recap(reporting_date: str) -> WeeklyRecapAttemptResu
 
 
 class EconomicRecapTaskResult(TypedDict):
-    """Outcome of one quarterly or yearly economic-recap run."""
+    """Outcome of one quarterly or annual economic-recap run."""
 
     status: Required[str]
     message: Required[str]
@@ -127,7 +127,7 @@ def _run_economic_recap_for_locations(
             failed_locations.append(location.value)
     period_label: str = (
         f"{period.year}"
-        if period.horizon == EconomicRecapHorizonChoices.YEARLY
+        if period.horizon == EconomicRecapHorizonChoices.ANNUAL
         else f"{period.year} Q{period.quarter}"
     )
     if len(failed_locations) == len(LocationChoices.main_coverage()):
@@ -164,7 +164,7 @@ def scheduled_quarterly_economic_recap(reporting_date: str) -> EconomicRecapTask
 
 
 @scheduled_task()
-def scheduled_yearly_economic_recap(reporting_date: str) -> EconomicRecapTaskResult:
+def scheduled_annual_economic_recap(reporting_date: str) -> EconomicRecapTaskResult:
     """Write Y−2 on 1 January and Y−1 on 1 April, 1 July, and 1 October.
 
     Other mornings return skipped. Y−1 is rewritten on each of those three dates.
@@ -172,7 +172,7 @@ def scheduled_yearly_economic_recap(reporting_date: str) -> EconomicRecapTaskRes
     as_of: date = date.fromisoformat(reporting_date)
     return _run_economic_recap_for_locations(
         as_of=as_of,
-        period=get_yearly_economic_recap_period(as_of=as_of),
+        period=get_annual_economic_recap_period(as_of=as_of),
     )
 
 

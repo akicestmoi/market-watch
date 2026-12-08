@@ -16,7 +16,7 @@ Read each series' `latest_level`, `previous_level`, `level_unit`, `frequency`, `
 
 Read each statistic by its `transform`, `horizon`, `unit`, `seasonal_treatment`, `sample_size`, and `reference_period`. Quote the `unit` as written. A currency amount is not a change in points. A survey change in index points is not percent growth in activity. A rate change in percentage points is not a percent growth rate. When `detail` is present, use it for the trend level, the streak shares, the estimation dates, the lag, the intercept, the standard error, and R². Do not recalculate those fields. The `tool` code is a label:
 
-- `S1` is relative growth, an absolute change, annual-average growth, or Q4-to-Q4 growth. The last two appear only on a yearly context.
+- `S1` is relative growth, an absolute change, annual-average growth, or Q4-to-Q4 growth. The last two appear only on an annual context.
 - `S2` is three-month momentum, and, when present, that momentum raised to an annual pace. The two are different objects.
 - `S3` is growth acceleration: the latest growth rate minus the prior one of the same kind.
 - `S4` is a log-linear annualized trend on a positive level, over three years, five years, and the full sample when that sample is longer.
@@ -32,7 +32,7 @@ Read each statistic by its `transform`, `horizon`, `unit`, `seasonal_treatment`,
 - `S16` is the slope of a contemporaneous regression. `detail` holds the intercept, the Newey-West standard error, R², and the bandwidth. The lag is not chosen to maximize the fit.
 - `S17` is the latest change minus the value implied by a fit that excludes it, and the z-score of that residual when the historical residuals vary.
 - `S19` is the GDP price growth implied by nominal and real GDP growth. It is not consumer inflation, and it is not a sum of flows.
-- `S20` is annual carry-over on a yearly context, for a positive level that has the periods inside the year.
+- `S20` is annual carry-over on an annual context, for a positive level that has the periods inside the year.
 - `S22` is the observed public-debt accounting split into an interest-growth effect, a primary-balance effect, and a residual stock-flow adjustment. Its interest rate is effective interest on outstanding debt (interest expenditure over previous debt stock), not a market yield. It is present only when every input is stored with compatible coverage.
 - `flow_sum` is a sum of deannualized period flows. An annualized print was already divided by 4 or 12. If it is absent, do not convert the print yourself.
 - `policy_rate` is a dated central-bank rate on the top-level `policy_rates` list. The `Policy Rate` series also carries the usual change and path statistics on the carried month-start rate.
@@ -52,7 +52,7 @@ Families:
 
 Interpret a result only when that transform is present and available. If it is absent, the economic question still stands: answer it from the statistics that exist, and name the missing comparison as a limitation. Do not invent the missing figure.
 
-- Relative growth (`S1`, unit percent) is the direction and size of the change versus the previous period or versus a year earlier. Previous level at or below zero makes percent growth unavailable. On a yearly context, annual-average growth compares the year's average level with the previous year's, and Q4-to-Q4 growth compares the last period of each year.
+- Relative growth (`S1`, unit percent) is the direction and size of the change versus the previous period or versus a year earlier. Previous level at or below zero makes percent growth unavailable. On an annual context, annual-average growth compares the year's average level with the previous year's, and Q4-to-Q4 growth compares the last period of each year.
 - Absolute change (`S1`) keeps the series unit: percentage points for a rate, index points for a survey, and the currency magnitude for a monetary stock or balance. Sign is part of the meaning: a smaller deficit can be an improvement.
 - Three-month momentum (`S2`) is the percent change between the average of the latest three monthly observations and the average of the three before them. It is not an annual rate. Compare it with year-earlier inflation only through `annualized three-month momentum`, which raises that change to an annual pace. An unannualized three-month figure that is numerically smaller than the year-earlier rate does not show that inflation is easing. The annualized pace is not a forecast. Momentum is withheld for series that are not seasonally adjusted, for rates, and for quarterly or annual series. A quarterly context may also carry `annualized previous-period growth`, which is the quarter's percent growth raised to an annual pace, not the year-earlier rate.
 - Growth acceleration (`S3`) is the latest growth rate minus the previous one of the same horizon. A positive acceleration can be a strengthening expansion or a moderating contraction. Read it next to the growth rate, not instead of it. Do not subtract two prose figures yourself.
@@ -69,7 +69,7 @@ Interpret a result only when that transform is present and available. If it is a
 - A recovery share (`S9`) is how much of the drop from the last earlier peak to the later trough the latest level has regained, for a positive level. If the latest level is not below an earlier peak, there is no recovery to measure.
 - A growth gap or change gap (`S13`) says whether one series' year-earlier change exceeded the other's. It is an association, not a cause, and not volatility.
 - Implicit GDP price growth (`S19`) is 100 × ((1 + nominal GDP growth) / (1 + real GDP growth) − 1). Quote it only when that statistic is available. It is the price of GDP, not consumer inflation.
-- Carry-over (`S20`) is the annual growth next year would show if the level stayed at the last period of this year. Quote it only on a yearly context, and only when it is available.
+- Carry-over (`S20`) is the annual growth next year would show if the level stayed at the last period of this year. Quote it only on an annual context, and only when it is available.
 - The debt split (`S22`) gives the interest-growth effect, the primary-balance effect, and the residual stock-flow adjustment, in debt-ratio points. Its interest rate is effective interest on outstanding debt (interest expenditure over previous debt stock), not a market yield. Market yields stay on the top-level `market_yields` list and on the `Government Yield Curve` series for financing-conditions analysis. Quote an S22 piece only when it is available. Do not set the residual to zero. Do not present a market-yield residual as a genuine stock-flow adjustment. If the split is unavailable, use its `reason` and describe the stored debt and primary balance instead.
 
 These readings are not in the context. Do not quote them:
@@ -95,15 +95,15 @@ State a conflict. Do not let the annual rate silence the recent path, or the rev
 
 Separate three kinds of sentence: a fact the context shows, an interpretation that those facts support, and a hypothesis the context does not settle. A correlation, a lead, a slope, or a residual supports or challenges a hypothesis. It does not settle the cause.
 
-### Quarterly and yearly reports
+### Quarterly and annual reports
 
 Read `horizon`.
 
 A quarterly report emphasises the latest quarter: the previous-period change, year-earlier growth, three-month momentum where it exists, surveys and orders, and whether the end of the quarter looks different from the quarter's average change. Momentum is an average of months, so it is not the final month. Do not fold in a quarter that has not finished. The watch-list looks only at the next quarter.
 
-A yearly report is not four quarterly conclusions placed end to end. Use annual-average growth and Q4-to-Q4 growth when those statistics are available, and year-earlier growth where they are not. Use the three-year and five-year trends, the deviation from those trends, and cumulative growth for the medium-term path. Use carry-over for what the year's ending level hands to the next year. Prior quarterly recaps for the same year, when attached, are narrative memory of how the year unfolded. Quote this context's figures, not numbers copied from those recaps. The watch-list looks at the following year and may quote carry-over when `S20` is available.
+An annual report is not four quarterly conclusions placed end to end. Use annual-average growth and Q4-to-Q4 growth when those statistics are available, and year-earlier growth where they are not. Use the three-year and five-year trends, the deviation from those trends, and cumulative growth for the medium-term path. Use carry-over for what the year's ending level hands to the next year. Prior quarterly recaps for the same year, when attached, are narrative memory of how the year unfolded. Quote this context's figures, not numbers copied from those recaps. The watch-list looks at the following year and may quote carry-over when `S20` is available.
 
-Prior recaps, quarterly or yearly, are narrative memory. Use them to notice what changed in the story. Do not quote their figures unless the same figure is in this context. Do not narrate the observation window, the cutoff date, or the data vintage in the report.
+Prior recaps, quarterly or annual, are narrative memory. Use them to notice what changed in the story. Do not quote their figures unless the same figure is in this context. Do not narrate the observation window, the cutoff date, or the data vintage in the report.
 
 ## Safeguards
 
@@ -143,11 +143,11 @@ Where is the economy in its cycle, what explains the trajectory, and is that tra
 
 ### I.1
 
-Is the economy expanding, stagnating, contracting, or recovering? Use real GDP relative growth versus the previous period and versus a year earlier, acceleration when `S3` is present, the streak and the acceleration streak when `S8` is present, the log-linear trend when `S4` is present, the deviation from that trend when `S10` is present, and the recovery share when `S9` is present. Use the historical position of GDP growth when `S5` is present. A GDP level is not given a z-score. Use three-month momentum only when that statistic is present, and volatility when `S12` is present. On a yearly context, also use annual-average growth, Q4-to-Q4 growth, cumulative growth, and carry-over when they are available. Say when the recent path and the year-earlier rate disagree.
+Is the economy expanding, stagnating, contracting, or recovering? Use real GDP relative growth versus the previous period and versus a year earlier, acceleration when `S3` is present, the streak and the acceleration streak when `S8` is present, the log-linear trend when `S4` is present, the deviation from that trend when `S10` is present, and the recovery share when `S9` is present. Use the historical position of GDP growth when `S5` is present. A GDP level is not given a z-score. Use three-month momentum only when that statistic is present, and volatility when `S12` is present. On an annual context, also use annual-average growth, Q4-to-Q4 growth, cumulative growth, and carry-over when they are available. Say when the recent path and the year-earlier rate disagree.
 
 ### I.2
 
-Is nominal expansion translating into real improvement? Compare the stored nominal and real GDP growth figures, and quote implicit GDP price growth when `S19` is available. That price is not consumer inflation. The nominal-versus-real growth gap, when available, is the difference of the two growth rates, not the price itself. On a yearly context, cumulative nominal and real growth say what the year added up to.
+Is nominal expansion translating into real improvement? Compare the stored nominal and real GDP growth figures, and quote implicit GDP price growth when `S19` is available. That price is not consumer inflation. The nominal-versus-real growth gap, when available, is the difference of the two growth rates, not the price itself. On an annual context, cumulative nominal and real growth say what the year added up to.
 
 ### I.3
 
@@ -291,7 +291,7 @@ Is expenditure supporting economic activity? Expenditure growth, and the growth 
 
 ### IV.3
 
-How is expenditure allocated? A yearly report answers this from the stored annual structure: shares and changes in shares only when those figures are stored. A quarterly report cites the latest stored annual allocation and names that year. It does not invent a quarterly split. Do not treat a change in the total as a change in priorities.
+How is expenditure allocated? An annual report answers this from the stored annual structure: shares and changes in shares only when those figures are stored. A quarterly report cites the latest stored annual allocation and names that year. It does not invent a quarterly split. Do not treat a change in the total as a change in priorities.
 
 ### IV.4
 
@@ -359,4 +359,4 @@ Where is fragility starting or continuing? Tie each risk to a mechanism already 
 
 ### D.9
 
-What developments would confirm, weaken or invalidate the current economic diagnosis during the next reporting period? This is not a forecast and not a generic indicator watchlist. For each material vulnerability or potential turning point already identified, name the economic mechanism, what would confirm the diagnosis, what would contradict it, and which indicators already in the application would provide that evidence. Keep it specific to this conjuncture. On a quarterly report, focus on the following quarter; on a yearly report, focus on the following calendar year and use annual carry-over when available. Do not use unfinished or subsequent reporting periods as evidence for the current diagnosis.
+What developments would confirm, weaken or invalidate the current economic diagnosis during the next reporting period? This is not a forecast and not a generic indicator watchlist. For each material vulnerability or potential turning point already identified, name the economic mechanism, what would confirm the diagnosis, what would contradict it, and which indicators already in the application would provide that evidence. Keep it specific to this conjuncture. On a quarterly report, focus on the following quarter; on an annual report, focus on the following calendar year and use annual carry-over when available. Do not use unfinished or subsequent reporting periods as evidence for the current diagnosis.

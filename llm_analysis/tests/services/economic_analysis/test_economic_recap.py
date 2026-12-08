@@ -25,12 +25,18 @@ from llm_analysis.services.economic_analysis.consistency_gate import (
 from llm_analysis.services.economic_analysis.context.economic_indicator.economic_recap_context import (
     EconomicRecapContext,
 )
+from llm_analysis.services.economic_analysis.context.previous_recap_context import (
+    PreviousEconomicRecapContext,
+)
 from llm_analysis.services.economic_analysis.economic_recap import (
     EconomicRecapNumberError,
     EconomicRecapPillarReport,
     _get_closing_content_hash,
     _get_saved_closing,
     _get_saved_pillar_report,
+    _get_step_content_hash,
+    _join_closing_prose,
+    _join_pillar_prose,
     _MainEconomicRecapPillars,
     delete_economic_recap_pillar_drafts_older_than,
 )
@@ -39,12 +45,21 @@ from llm_analysis.services.economic_analysis.pipeline_orchestration import (
 )
 
 
-def test_get_closing_content_hash_changes_when_pillar_reports_change() -> None:
+@patch(
+    target=(
+        "llm_analysis.services.economic_analysis.economic_recap."
+        "list_previous_economic_recap_context"
+    )
+)
+def test_get_closing_content_hash_changes_when_pillar_reports_change(
+    mock_list_previous_economic_recap_context: MagicMock,
+) -> None:
     """
     GIVEN the same recap context and two pillar packs that differ only in macro
     WHEN _get_closing_content_hash runs for each pack
     THEN the hashes differ
     """
+    mock_list_previous_economic_recap_context.return_value = []
     recap_context: EconomicRecapContext = EconomicRecapContext(
         location="US",
         horizon="quarterly",
@@ -89,6 +104,118 @@ def test_get_closing_content_hash_changes_when_pillar_reports_change() -> None:
         recap_context=recap_context,
         main_pillars=second_pillars,
     )
+
+
+@patch(
+    target=(
+        "llm_analysis.services.economic_analysis.economic_recap."
+        "list_previous_economic_recap_context"
+    )
+)
+def test_get_step_content_hash_changes_when_prior_recaps_change(
+    mock_list_previous_economic_recap_context: MagicMock,
+) -> None:
+    """
+    GIVEN the same evidence pack and two different prior-recap continuity payloads
+    WHEN _get_step_content_hash runs for each payload
+    THEN the hashes differ
+    """
+    recap_context: EconomicRecapContext = EconomicRecapContext(
+        location="US",
+        horizon="quarterly",
+        year=2025,
+        quarter=3,
+        cutoff="2025-09-30",
+        vintage_note="Latest stored vintage.",
+        series=[],
+        cross_series=[],
+        policy_rates=[],
+        market_yields=[],
+    )
+    mock_list_previous_economic_recap_context.return_value = []
+    empty_continuity_hash: str = _get_step_content_hash(
+        pillar="macro",
+        recap_context=recap_context,
+    )
+    mock_list_previous_economic_recap_context.return_value = [
+        PreviousEconomicRecapContext(
+            horizon="quarterly",
+            year=2025,
+            quarter=2,
+            title="Prior quarter",
+            overview="Demand held up.",
+        )
+    ]
+    with_prior_recap_hash: str = _get_step_content_hash(
+        pillar="macro",
+        recap_context=recap_context,
+    )
+    assert empty_continuity_hash != with_prior_recap_hash
+
+
+def test_join_pillar_prose_includes_theme_subtitles() -> None:
+    """
+    GIVEN a pillar output whose only unbacked figure sits in a theme subtitle
+    WHEN the joined prose is checked against empty context
+    THEN that figure is reported as unbacked
+    """
+    gaps: list[ProseNumberGap] = list_unbacked_prose_gaps(
+        prose=_join_pillar_prose(
+            output=EconomicRecapPillarOutput(
+                subtitle="Activity held up.",
+                summary="Activity held up without quoting a level.",
+                themes=[
+                    EconomicRecapThemeOutput(
+                        subtitle="Growth near 99.9",
+                        content="Activity held up without quoting a level.",
+                    )
+                ],
+            )
+        ),
+        context_text="{}",
+    )
+    assert gaps == [
+        ProseNumberGap(token="99.9", closest=None, difference=None),
+    ]
+
+
+def test_join_closing_prose_includes_theme_subtitles() -> None:
+    """
+    GIVEN a closing output whose only unbacked figure sits in an overview theme subtitle
+    WHEN the joined prose is checked against empty context
+    THEN that figure is reported as unbacked
+    """
+    gaps: list[ProseNumberGap] = list_unbacked_prose_gaps(
+        prose=_join_closing_prose(
+            output=EconomicRecapClosingOutput(
+                title="Steady quarter",
+                overview=EconomicRecapOverviewOutput(
+                    subtitle="Expansion continued.",
+                    summary="Demand held up while imbalances stayed contained.",
+                    themes=[
+                        EconomicRecapOverviewThemeOutput(
+                            subtitle="Policy rate near 5.25",
+                            content="Private demand carried the expansion.",
+                        )
+                    ],
+                ),
+                risks=EconomicRecapPillarOutput(
+                    subtitle="Softening remains possible.",
+                    summary="A softer path remains possible if demand cools.",
+                    themes=[
+                        EconomicRecapThemeOutput(
+                            subtitle="Demand soft patch",
+                            content="A softer path remains possible.",
+                        )
+                    ],
+                ),
+            )
+        ),
+        context_text="{}",
+    )
+    assert gaps == [
+        ProseNumberGap(token="5.25", closest=None, difference=None),
+    ]
 
 
 def test_number_check_accepts_equivalent_rounding_and_survey_thresholds() -> None:

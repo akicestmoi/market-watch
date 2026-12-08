@@ -1021,7 +1021,7 @@ const ENDPOINTS = {
       },
       {
         name: "Get Economic Recap",
-        description: "Fetch a saved quarterly or yearly economic recap for the United States, France, or Japan.",
+        description: "Fetch a saved quarterly or annual economic recap for the United States, France, or Japan.",
         help: "Leave year empty to load the newest saved recap for that country and horizon. Set year, and quarter when the horizon is quarterly, to load that period.",
         method: "GET",
         path: "/analysis/economic-recap",
@@ -1036,7 +1036,7 @@ const ENDPOINTS = {
           {
             name: "horizon",
             type: "select",
-            options: ["quarterly", "yearly"],
+            options: ["quarterly", "annual"],
             required: true,
           },
           { name: "year", type: "number", required: false },
@@ -1046,7 +1046,7 @@ const ENDPOINTS = {
       {
         name: "Generate Economic Recap",
         description: "Queue the economic recap for one finished quarter or year.",
-        help: "Quarter is required for a quarterly recap and must be empty for a yearly recap. A period that has not ended is rejected. If a matching job is already pending, returns that request_id with already_running true. Poll GET /management/delayed-jobs/<request_id>/ until the job leaves pending.",
+        help: "Quarter is required for a quarterly recap and must be empty for an annual recap. A period that has not ended is rejected. If a matching job is already pending, returns that request_id with already_running true. Poll GET /management/delayed-jobs/<request_id>/ until the job leaves pending.",
         method: "POST",
         path: "/analysis/economic-recap/generate",
         pollDelayedJob: true,
@@ -1060,7 +1060,7 @@ const ENDPOINTS = {
           {
             name: "horizon",
             type: "select",
-            options: ["quarterly", "yearly"],
+            options: ["quarterly", "annual"],
             required: true,
           },
           { name: "year", type: "number", required: true },

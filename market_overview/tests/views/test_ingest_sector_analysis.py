@@ -168,7 +168,7 @@ class TestIngestSectorAnalysisView(APITestCase):
         target="market_overview.views.sector_analysis."
         "ingest_all_equity_index_subsector_daily_moves_for_date_range"
     )
-    def test_ingest_sector_analysis_empty_results_returns_400(
+    def test_ingest_sector_analysis_empty_results_returns_404(
         self,
         mock_ingest_all_range: MagicMock,
         mock_try_acquire: MagicMock,
@@ -177,7 +177,7 @@ class TestIngestSectorAnalysisView(APITestCase):
         """
         GIVEN ingest returns no day results
         WHEN POST /markets/sector-analysis/ingest is called
-        THEN a 400 response explains that no usable data was found
+        THEN a 404 response explains that no usable data was found
         """
         mock_try_acquire.return_value = LOCK_ACQUIRED
         mock_ingest_all_range.return_value = []
@@ -188,7 +188,7 @@ class TestIngestSectorAnalysisView(APITestCase):
             format="json",
         )
 
-        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert response.status_code == status.HTTP_404_NOT_FOUND
         assert "No trading days with usable sector-analysis data" in str(
             response.json()
         )
