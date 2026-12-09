@@ -8,9 +8,10 @@ from pydantic import TypeAdapter
 from core.models import LocationChoices
 from core.services.calculations.time_series import TimeSeriesPoint
 from data_visualization.services.cache import (
-    EconomicDisplayCacheType,
-    get_cached_economic_display,
-    set_cached_economic_display,
+    EconomicDataDisplayCacheType,
+    VisualizationPageCacheName,
+    get_cached_visualization_page,
+    set_cached_visualization_page,
 )
 from data_visualization.services.config import (
     CROSS_REGION_PREFERRED_INDICATORS_FOR_LINE_CHART_COMPARISON,
@@ -717,10 +718,11 @@ def get_economic_charts_data(
         period_window=period_window,
         countries_key=countries_key,
     )
-    cached_charts_data: list[EconomicChartsData] | None = get_cached_economic_display(
-        cache_type=EconomicDisplayCacheType.CHARTS,
+    cached_charts_data: list[EconomicChartsData] | None = get_cached_visualization_page(
+        cache_name=VisualizationPageCacheName.ECONOMIC_DATA_DISPLAY,
         fingerprint=fingerprint,
         adapter=_CHARTS_CACHE_ADAPTER,
+        cache_type=EconomicDataDisplayCacheType.CHARTS,
     )
     if cached_charts_data is not None:
         return cached_charts_data
@@ -732,9 +734,10 @@ def get_economic_charts_data(
         cross_region=cross_region,
         countries=active_countries if cross_region else None,
     )
-    set_cached_economic_display(
-        cache_type=EconomicDisplayCacheType.CHARTS,
+    set_cached_visualization_page(
+        cache_name=VisualizationPageCacheName.ECONOMIC_DATA_DISPLAY,
         fingerprint=fingerprint,
         payload=economic_charts_data,
+        cache_type=EconomicDataDisplayCacheType.CHARTS,
     )
     return economic_charts_data

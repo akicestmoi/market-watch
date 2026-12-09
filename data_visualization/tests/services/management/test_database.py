@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, Mock, patch
 
 from django.test import TestCase
 
-from data_visualization.services.database_management import (
+from data_visualization.services.management.database import (
     DatabaseTableInfo,
     _format_model_name,
     _format_table_size,
@@ -148,8 +148,8 @@ class TestDatabaseManagementServices(TestCase):
         assert _format_table_size(size_bytes=1024 * 1024 * 1024 * 1024) == "1.00 TB"
         assert _format_table_size(size_bytes=2 * 1024 * 1024 * 1024 * 1024) == "2.00 TB"
 
-    @patch(target="data_visualization.services.database_management.apps")
-    @patch(target="data_visualization.services.database_management.connection")
+    @patch(target="data_visualization.services.management.database.apps")
+    @patch(target="data_visualization.services.management.database.connection")
     def test_get_database_information(
         self, mock_connection: MagicMock, mock_apps: MagicMock
     ) -> None:
@@ -206,7 +206,7 @@ class TestDatabaseManagementServices(TestCase):
             return size_bytes_by_table[table_name]
 
         with patch(
-            target="data_visualization.services.database_management._get_table_size",
+            target="data_visualization.services.management.database._get_table_size",
             side_effect=get_table_size_side_effect,
         ):
             result: list[DatabaseTableInfo] = get_database_information()
@@ -235,8 +235,8 @@ class TestDatabaseManagementServices(TestCase):
             ),
         ]
 
-    @patch(target="data_visualization.services.database_management.apps")
-    @patch(target="data_visualization.services.database_management.connection")
+    @patch(target="data_visualization.services.management.database.apps")
+    @patch(target="data_visualization.services.management.database.connection")
     def test_get_database_information_handles_size_query_exception(
         self, mock_connection: MagicMock, mock_apps: MagicMock
     ) -> None:
@@ -273,8 +273,8 @@ class TestDatabaseManagementServices(TestCase):
             )
         ]
 
-    @patch(target="data_visualization.services.database_management.apps")
-    @patch(target="data_visualization.services.database_management.connection")
+    @patch(target="data_visualization.services.management.database.apps")
+    @patch(target="data_visualization.services.management.database.connection")
     def test_get_database_information_empty_models(
         self, mock_connection: MagicMock, mock_apps: MagicMock
     ) -> None:
@@ -296,8 +296,8 @@ class TestDatabaseManagementServices(TestCase):
 
         assert result == []
 
-    @patch(target="data_visualization.services.database_management.apps")
-    @patch(target="data_visualization.services.database_management.connection")
+    @patch(target="data_visualization.services.management.database.apps")
+    @patch(target="data_visualization.services.management.database.connection")
     def test_get_database_information_null_fetchone_result(
         self, mock_connection: MagicMock, mock_apps: MagicMock
     ) -> None:

@@ -64,23 +64,8 @@ class TestBumpVersionedRedisCaches(TestCase):
 
         assert bump_results == [
             VersionedRedisCacheBumpResult(
-                name=VersionedRedisCacheName.ECONOMIC_DISPLAY.value,
+                name=cache_name.value,
                 version="3",
-            ),
-            VersionedRedisCacheBumpResult(
-                name=VersionedRedisCacheName.SECTOR_ANALYSIS_PAGE.value,
-                version="3",
-            ),
-            VersionedRedisCacheBumpResult(
-                name=VersionedRedisCacheName.BOND_MARKET_PAGE.value,
-                version="3",
-            ),
-            VersionedRedisCacheBumpResult(
-                name=VersionedRedisCacheName.EARNINGS_WATCHLIST_COMPANIES.value,
-                version="3",
-            ),
-            VersionedRedisCacheBumpResult(
-                name=VersionedRedisCacheName.PROBABILITY_MATRIX.value,
-                version="3",
-            ),
+            )
+            for cache_name in VersionedRedisCacheName
         ]

@@ -3,8 +3,6 @@
 from datetime import date
 from typing import TypedDict
 
-from pydantic import TypeAdapter
-
 from bond_market_overview.models.bond_auctions import BondAuctionTenorBucketChoices
 from bond_market_overview.services.bond_auctions import (
     BondAuctionRecord,
@@ -16,11 +14,6 @@ from bond_market_overview.services.bond_auctions import (
     list_latest_completed_bond_auctions_by_tenor,
 )
 from core.models import LocationChoices
-from data_visualization.services.cache import (
-    BondMarketPageCacheType,
-    get_cached_bond_market_page,
-    set_cached_bond_market_page,
-)
 from data_visualization.services.config import (
     BOND_AUCTION_CHART_RESULT_METRICS_BY_LOCATION,
     BOND_AUCTION_PAGE_TENOR_BUCKETS_BY_LOCATION,
@@ -105,11 +98,6 @@ class BondAuctionPageData(TypedDict):
     tenor_buckets: list[str]
 
 
-_AUCTION_PAGE_ADAPTER: TypeAdapter[BondAuctionPageData] = TypeAdapter[
-    BondAuctionPageData
-](type=BondAuctionPageData)
-
-
 def _get_result_values(
     auction: BondAuctionRecord,
 ) -> _BondAuctionResultValues:
@@ -141,10 +129,7 @@ def _get_day_result(
     *,
     prior: _BondAuctionResultValues | None,
 ) -> _BondAuctionDayResult:
-    """
-    Map one domain auction into a daily-results row with optional same-tenor
-    prior.
-    """
+    """Map one domain auction into daily results with optional same-tenor prior."""
     result_values: _BondAuctionResultValues = _get_result_values(auction=auction)
     return _BondAuctionDayResult(
         auction_date=result_values["auction_date"],
@@ -197,7 +182,7 @@ def _get_day_result_with_prior(
     location: LocationChoices,
     auction: BondAuctionRecord,
 ) -> _BondAuctionDayResult:
-    """Build one daily row and attach the previous completed auction for its tenor."""
+    """Build one daily result and attach the previous completed auction for its tenor."""
     prior_record: BondAuctionRecord | None = (
         get_previous_completed_bond_auction_for_tenor(
             location=location,
@@ -249,16 +234,7 @@ def _list_bond_auction_result_series_for_page(
     return result_series
 
 
-def _format_bond_auction_page_fingerprint(
-    *,
-    location: LocationChoices,
-    reference_date: date,
-) -> str:
-    """Build the Redis fingerprint for one auction page payload."""
-    return f"{location.value}|{reference_date.isoformat()}"
-
-
-def _build_bond_auction_page_data(
+def build_bond_auction_page_data(
     location: LocationChoices,
     reference_date: date,
 ) -> BondAuctionPageData:
@@ -301,31 +277,3 @@ def _build_bond_auction_page_data(
         result_series=result_series,
         tenor_buckets=page_tenor_buckets,
     )
-
-
-def get_bond_auction_page_data(
-    location: LocationChoices,
-    reference_date: date,
-) -> BondAuctionPageData:
-    """Return auction page data for one region and date, Redis-cached when possible."""
-    fingerprint: str = _format_bond_auction_page_fingerprint(
-        location=location,
-        reference_date=reference_date,
-    )
-    cached_page: BondAuctionPageData | None = get_cached_bond_market_page(
-        cache_type=BondMarketPageCacheType.AUCTION,
-        fingerprint=fingerprint,
-        adapter=_AUCTION_PAGE_ADAPTER,
-    )
-    if cached_page is not None:
-        return cached_page
-    page_data: BondAuctionPageData = _build_bond_auction_page_data(
-        location=location,
-        reference_date=reference_date,
-    )
-    set_cached_bond_market_page(
-        cache_type=BondMarketPageCacheType.AUCTION,
-        fingerprint=fingerprint,
-        payload=page_data,
-    )
-    return page_data

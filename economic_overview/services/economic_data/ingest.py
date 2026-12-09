@@ -8,11 +8,7 @@ from django.db.models import QuerySet
 from django.utils import timezone
 
 from core.models import LocationChoices
-from core.services.cache import (
-    VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME,
-    VersionedRedisCacheName,
-    bump_versioned_redis_cache,
-)
+from core.services.cache import bump_all_versioned_redis_caches
 from core.services.concurrency import map_concurrently
 from core.services.orm import upsert_with_logs
 from economic_overview.models.common import (
@@ -369,11 +365,7 @@ def ingest_economic_data(
         )
         if not is_success:
             economic_data_not_updated.append(indicator.full_name)
-    bump_versioned_redis_cache(
-        namespace=VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME[
-            VersionedRedisCacheName.ECONOMIC_DISPLAY
-        ]
-    )
+    bump_all_versioned_redis_caches()
     return economic_data_not_updated
 
 
@@ -484,11 +476,7 @@ def ingest_specific_economic_data(
                     period=request.period,
                 )
             )
-    bump_versioned_redis_cache(
-        namespace=VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME[
-            VersionedRedisCacheName.ECONOMIC_DISPLAY
-        ]
-    )
+    bump_all_versioned_redis_caches()
     return economic_data_not_updated
 
 
@@ -626,9 +614,5 @@ def ingest_historical_economic_data(
                 period=window_label,
             )
         )
-    bump_versioned_redis_cache(
-        namespace=VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME[
-            VersionedRedisCacheName.ECONOMIC_DISPLAY
-        ]
-    )
+    bump_all_versioned_redis_caches()
     return economic_data_not_updated

@@ -82,7 +82,11 @@ function handleDropdownChange(selectId, paramKey) {
     } else {
       params.set(paramKey, selected);
     }
-    window.location.search = params.toString();
+    if (typeof window.setLocationSearch === "function") {
+      window.setLocationSearch(params.toString());
+    } else {
+      window.location.search = params.toString();
+    }
   });
 }
 
@@ -94,7 +98,11 @@ function handleRemoveComparison(btnId, paramKey) {
   btn.addEventListener("click", () => {
     const params = new URLSearchParams(window.location.search);
     params.delete(paramKey);
-    window.location.search = params.toString();
+    if (typeof window.setLocationSearch === "function") {
+      window.setLocationSearch(params.toString());
+    } else {
+      window.location.search = params.toString();
+    }
   });
 }
 

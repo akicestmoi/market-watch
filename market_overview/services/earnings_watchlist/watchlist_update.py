@@ -5,11 +5,7 @@ from datetime import date, datetime
 from enum import StrEnum
 from typing import NamedTuple, NotRequired, TypedDict
 
-from core.services.cache import (
-    VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME,
-    VersionedRedisCacheName,
-    bump_versioned_redis_cache,
-)
+from core.services.cache import bump_all_versioned_redis_caches
 from core.services.calendar import (
     convert_to_display_timezone,
     get_market_watch_as_of_date,
@@ -17,7 +13,6 @@ from core.services.calendar import (
 from core.services.concurrency import map_concurrently
 from market_overview.models.common import EquityIndexChoices
 from market_overview.models.earnings import EarningsWatchlistModel
-from market_overview.services.cache import bump_earnings_watchlist_companies_cache
 from market_overview.services.earnings_watchlist.watchlist_companies_listings import (
     EarningsWatchlistCatalogEntry,
     list_earnings_watchlist_catalog_entries,
@@ -650,12 +645,7 @@ def _run_earnings_watchlist_update(
             as_of=effective_as_of, equity_index=equity_index
         ),
     )
-    bump_earnings_watchlist_companies_cache()
-    bump_versioned_redis_cache(
-        namespace=VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME[
-            VersionedRedisCacheName.SECTOR_ANALYSIS_PAGE
-        ]
-    )
+    bump_all_versioned_redis_caches()
     return run_result
 
 

@@ -170,7 +170,7 @@
         window.defaultReferenceDate = "{{ default_reference_date }}";
         window.defaultPreviousDate = "{{ default_previous_date }}";
     </script>
-    <script src="{% static 'js/errors.js' %}"></script>
+    <script src="{% static 'js/errors.js' %}?v=20261209a"></script>
     {% if error_messages %}
     <script>
         window.errorMessages = {{ error_messages|safe }};

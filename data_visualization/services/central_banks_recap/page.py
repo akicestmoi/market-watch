@@ -2,7 +2,9 @@
 
 import logging
 from datetime import date, datetime
-from typing import TypedDict
+from typing import NamedTuple, TypedDict
+
+from pydantic import TypeAdapter
 
 from central_banks_overview.models import CentralBankChoices
 from central_banks_overview.services.central_banks_data import get_central_bank_data
@@ -25,6 +27,11 @@ from core.services.calculations.time_series import (
     calculate_value_change,
 )
 from core.services.calendar import convert_to_display_timezone
+from data_visualization.services.cache import (
+    VisualizationPageCacheName,
+    get_cached_visualization_page,
+    set_cached_visualization_page,
+)
 from data_visualization.services.economic_recap.display_modes import (
     get_lookback_period_for_mode_change,
 )
@@ -45,6 +52,35 @@ class CentralBankRecapFigure(TypedDict):
 
     label: str
     value: str
+
+
+class CentralBankRecapPagePayload(TypedDict):
+    """One central bank block in the central banks recap template context."""
+
+    display_name: str
+    data: list[CentralBankRecapFigure]
+    probability_matrix: CentralBankProbabilityMatrix | None
+    probability_change_matrix: CentralBankProbabilityMatrix | None
+
+
+class CentralBanksRecapCachedPayload(TypedDict):
+    """Redis-serializable central banks recap page data without error messages."""
+
+    # Usage of dict: keys are CentralBankChoices wire codes; values are one bank's page block.
+    central_banks_data: dict[str, CentralBankRecapPagePayload]
+
+
+class CentralBanksRecapPageResult(NamedTuple):
+    """Live or cached central banks recap page payload plus validation errors."""
+
+    payload: CentralBanksRecapCachedPayload
+    # Usage of dict: keys are form field names or '{bank}_*' scrape error keys.
+    errors: dict[str, str]
+
+
+_CENTRAL_BANKS_RECAP_PAGE_ADAPTER: TypeAdapter[CentralBanksRecapCachedPayload] = (
+    TypeAdapter[CentralBanksRecapCachedPayload](type=CentralBanksRecapCachedPayload)
+)
 
 
 class _InflationRateValue(TypedDict):
@@ -376,3 +412,109 @@ def get_formatted_probability_matrix_changes(
         meeting_dates=probability_change_matrix["meeting_dates"],
         probability_matrix=sorted_probability_change_matrix,
     )
+
+
+def _get_central_bank_recap_page_payload(
+    central_bank: CentralBankChoices,
+    reference_date: date,
+    previous_date: date,
+    # Usage of dict: keys are form field names or '{bank}_*' scrape error keys.
+    errors: dict[str, str],
+) -> CentralBankRecapPagePayload:
+    """Load recap figures and probability matrices for one central bank."""
+    central_bank_recap_figures: list[CentralBankRecapFigure] = []
+    probability_matrix: CentralBankProbabilityMatrix | None = None
+    probability_change_matrix: CentralBankProbabilityMatrix | None = None
+
+    try:
+        central_bank_recap_figures = list_central_bank_recap_figures(
+            central_bank=central_bank, reference_date=reference_date
+        )
+    except Exception as exc:
+        errors[f"{central_bank.value}_data_item"] = (
+            f"Error getting central bank data item for {central_bank.label}: {exc}"
+        )
+
+    try:
+        probability_matrix = get_formatted_probability_matrix_for_central_bank(
+            central_bank=central_bank, reference_date=reference_date
+        )
+    except Exception as exc:
+        errors[f"{central_bank.value}_probability_matrix"] = (
+            f"Error getting probability matrix for {central_bank.label}: {exc}"
+        )
+
+    try:
+        previous_probability_matrix: CentralBankProbabilityMatrix | None = (
+            get_formatted_probability_matrix_for_central_bank(
+                central_bank=central_bank, reference_date=previous_date
+            )
+        )
+        probability_change_matrix = get_formatted_probability_matrix_changes(
+            probability_matrix=probability_matrix,
+            previous_probability_matrix=previous_probability_matrix,
+            previous_date=previous_date,
+        )
+    except Exception as exc:
+        errors[f"{central_bank.value}_probability_change_matrix"] = (
+            f"Error getting probability change matrix for {central_bank.label}: {exc}"
+        )
+
+    return CentralBankRecapPagePayload(
+        display_name=str(central_bank.label),
+        data=central_bank_recap_figures,
+        probability_matrix=probability_matrix,
+        probability_change_matrix=probability_change_matrix,
+    )
+
+
+def _build_central_banks_recap_cached_payload(
+    *,
+    reference_date: date,
+    previous_date: date,
+    # Usage of dict: keys are form field names or '{bank}_*' scrape error keys.
+    errors: dict[str, str],
+) -> CentralBanksRecapCachedPayload:
+    """Build the central banks recap page payload for every configured bank."""
+    # Usage of dict: keys are CentralBankChoices wire codes; values are page blocks.
+    central_banks_data: dict[str, CentralBankRecapPagePayload] = {}
+    for central_bank in CentralBankChoices.ordered():
+        central_banks_data[central_bank.value] = _get_central_bank_recap_page_payload(
+            central_bank=central_bank,
+            reference_date=reference_date,
+            previous_date=previous_date,
+            errors=errors,
+        )
+    return CentralBanksRecapCachedPayload(central_banks_data=central_banks_data)
+
+
+def get_central_banks_recap_page_payload(
+    *,
+    reference_date: date,
+    previous_date: date,
+) -> CentralBanksRecapPageResult:
+    """Return a Redis-cached central banks recap page payload and live build errors."""
+    fingerprint: str = f"{reference_date.isoformat()}|{previous_date.isoformat()}"
+    cached_payload: CentralBanksRecapCachedPayload | None = (
+        get_cached_visualization_page(
+            cache_name=VisualizationPageCacheName.CENTRAL_BANKS_RECAP_PAGE,
+            fingerprint=fingerprint,
+            adapter=_CENTRAL_BANKS_RECAP_PAGE_ADAPTER,
+        )
+    )
+    if cached_payload is not None:
+        return CentralBanksRecapPageResult(payload=cached_payload, errors={})
+
+    # Usage of dict: keys are form field names or '{bank}_*' scrape error keys.
+    errors: dict[str, str] = {}
+    payload: CentralBanksRecapCachedPayload = _build_central_banks_recap_cached_payload(
+        reference_date=reference_date,
+        previous_date=previous_date,
+        errors=errors,
+    )
+    set_cached_visualization_page(
+        cache_name=VisualizationPageCacheName.CENTRAL_BANKS_RECAP_PAGE,
+        fingerprint=fingerprint,
+        payload=payload,
+    )
+    return CentralBanksRecapPageResult(payload=payload, errors=errors)

@@ -25,11 +25,7 @@ from bond_market_overview.services.scrapers.bond_auctions.ust import (
     list_us_treasury_bond_auctions,
 )
 from core.models import LocationChoices
-from core.services.cache import (
-    VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME,
-    VersionedRedisCacheName,
-    bump_versioned_redis_cache,
-)
+from core.services.cache import bump_all_versioned_redis_caches
 from core.services.calendar import get_previous_business_day
 from core.services.concurrency import map_concurrently
 
@@ -530,11 +526,7 @@ def ingest_bond_auctions(
         )
         for location_scraped in scraped_by_location
     ]
-    bump_versioned_redis_cache(
-        namespace=VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME[
-            VersionedRedisCacheName.BOND_MARKET_PAGE
-        ]
-    )
+    bump_all_versioned_redis_caches()
     return BondAuctionIngestionRunResult(
         start_date=start_date.isoformat(),
         end_date=end_date.isoformat(),

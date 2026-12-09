@@ -133,7 +133,7 @@ function ensureRunningJob(job) {
   return card;
 }
 
-function showLlmJobNotice(job, message, failed) {
+function showBackgroundJobToast(message, failed, href) {
   const toast = document.createElement("div");
   toast.className = failed ? "llm-job-toast is-failed" : "llm-job-toast";
   toast.setAttribute("role", "status");
@@ -152,15 +152,23 @@ function showLlmJobNotice(job, message, failed) {
   body.type = "button";
   body.className = "llm-job-toast-body";
   body.textContent = message;
-  if (!failed && job.href) {
+  if (!failed && href) {
     body.addEventListener("click", () => {
-      window.location.assign(job.href);
+      if (typeof window.assignWithPageLoader === "function") {
+        window.assignWithPageLoader(href);
+      } else {
+        window.location.assign(href);
+      }
     });
   }
 
   toast.appendChild(closeButton);
   toast.appendChild(body);
   getNoticeStack().appendChild(toast);
+}
+
+function showLlmJobNotice(job, message, failed) {
+  showBackgroundJobToast(message, failed, job.href || null);
 }
 
 async function pollLlmJob(job) {
@@ -315,6 +323,7 @@ function confirmBackgroundLlmJob(options) {
 window.trackLlmAnalysisJob = trackLlmAnalysisJob;
 window.confirmBackgroundLlmJob = confirmBackgroundLlmJob;
 window.notifyLlmJobAlreadyRunning = notifyLlmJobAlreadyRunning;
+window.showBackgroundJobToast = showBackgroundJobToast;
 
 document.addEventListener("DOMContentLoaded", () => {
   readLlmJobs().forEach((job) => {

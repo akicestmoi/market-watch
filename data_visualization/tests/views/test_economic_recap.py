@@ -9,7 +9,10 @@ from freezegun import freeze_time
 
 from core.models import LocationChoices
 from core.testing import DjangoTemplateTestResponse
-from data_visualization.services.cache import bump_economic_display_cache
+from data_visualization.services.cache import (
+    VisualizationPageCacheName,
+    bump_visualization_page_cache,
+)
 from data_visualization.services.economic_recap.table_content.annual_gdp_growth import (
     EconomicRecapTimeSeriesValue,
 )
@@ -205,7 +208,9 @@ class TestEconomicRecapView(TestCase):
 
     def setUp(self) -> None:
         """Set up test fixtures."""
-        bump_economic_display_cache()
+        bump_visualization_page_cache(
+            cache_name=VisualizationPageCacheName.ECONOMIC_DATA_DISPLAY
+        )
         EconomicDataModel.objects.all().delete()
         EconomicIndicatorInformationModel.objects.all().delete()
         self.client: Client = Client()

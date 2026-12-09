@@ -304,6 +304,8 @@ Static CSS/JS stay under `data_visualization/static/`. Bump the template `?v=` c
 
 ## Naming
 
+Every name (functions, types, parameters, constants, maps, …) must be **clear, plain English, and goal-oriented**: a reader should see the intent and outcome at the call site or table without opening the callee. The subsections below spell that out for wording tone and for making the why obvious.
+
 ### Prefer plain, casual wording
 
 Names, docstrings, `#` comments, Celery Beat notes, and Django `help_text=` should read like clear speech with a light technical touch — not formal or corporate jargon. Prefer everyday words the domain already uses (`keep`, `past`, `already landed`) over abstract verbs (`persist`, `elapsed`, `materialize`) when both mean the same thing.
@@ -750,13 +752,13 @@ When a private callable is registered with an external API (e.g. an LLM tool), p
 
 ## Prefer enums / `TextChoices` over plain `str`
 
-When a value’s allowed choices are a **closed, determined set**, use an enum (or Django `TextChoices` / `IntegerChoices`) — **annotate and pass that type**, not `str`. If no enum exists yet, **introduce one** next to the code that owns the set (e.g. `EconomicDisplayCacheType` in `services/cache.py` for Redis namespaces). Do not leave magic strings like `"charts"` / `"recap"` as parameters or module constants when the set is known up front.
+When a value’s allowed choices are a **closed, determined set**, use an enum (or Django `TextChoices` / `IntegerChoices`) — **annotate and pass that type**, not `str`. If no enum exists yet, **introduce one** next to the code that owns the set (e.g. `EconomicDataDisplayCacheType` in `services/cache.py` for Redis namespaces). Do not leave magic strings like `"charts"` / `"recap"` as parameters or module constants when the set is known up front.
 
 **Use the dedicated enum bases** — `StrEnum` / `IntEnum` from `enum` (not the older `(str, Enum)` / `(int, Enum)` mixins). Django ORM choice fields stay `models.TextChoices` / `models.IntegerChoices`.
 
 ```python
 # ❌ BAD — closed set passed as free-form str
-def get_cached_economic_display(kind: str, fingerprint: str, ...) -> ...: ...
+def get_cached_economic_data_display(kind: str, fingerprint: str, ...) -> ...: ...
 _CHARTS_CACHE_KIND = "charts"
 
 def ingest(source: str, location: str) -> None: ...
@@ -766,17 +768,17 @@ class Filters(TypedDict, total=False):
     source: str
 
 # ❌ BAD — legacy mixin form
-class EconomicDisplayCacheType(str, Enum):
+class EconomicDataDisplayCacheType(str, Enum):
     CHARTS = "charts"
     RECAP = "recap"
 
 # ✅ GOOD — StrEnum / IntEnum for non-ORM closed sets
-class EconomicDisplayCacheType(StrEnum):
+class EconomicDataDisplayCacheType(StrEnum):
     CHARTS = "charts"
     RECAP = "recap"
 
-def get_cached_economic_display(
-    kind: EconomicDisplayCacheType, fingerprint: str, ...
+def get_cached_economic_data_display(
+    kind: EconomicDataDisplayCacheType, fingerprint: str, ...
 ) -> ...: ...
 
 def ingest(source: PriceSourceChoices, location: LocationChoices) -> None: ...

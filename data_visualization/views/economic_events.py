@@ -6,9 +6,9 @@ from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
 
 from data_visualization.services.config import ECONOMIC_EVENTS_INITIAL_WEEK_PAIR_INDEX
-from data_visualization.services.economic_events.events_recap import (
+from data_visualization.services.economic_events.page import (
     UpcomingWeekGroup,
-    group_upcoming_events_by_week,
+    get_economic_events_page_payload,
 )
 
 
@@ -21,7 +21,7 @@ class _EconomicEventsPageContext(TypedDict):
 
 def economic_events_view(request: HttpRequest) -> HttpResponse:
     """Render the economic events calendar page."""
-    upcoming_weeks: list[UpcomingWeekGroup] = group_upcoming_events_by_week()
+    upcoming_weeks: list[UpcomingWeekGroup] = get_economic_events_page_payload()
     context: _EconomicEventsPageContext = _EconomicEventsPageContext(
         upcoming_weeks=upcoming_weeks,
         initial_week_pair_index=ECONOMIC_EVENTS_INITIAL_WEEK_PAIR_INDEX,

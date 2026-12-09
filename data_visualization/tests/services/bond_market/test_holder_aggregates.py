@@ -13,7 +13,7 @@ from bond_market_overview.models.bond_holders import (
     BondHolderTypeChoices,
 )
 from core.models import LocationChoices
-from data_visualization.services.bond_markets.bond_holder_metrics import (
+from data_visualization.services.bond_market.holders import (
     BondHolderComparison,
     BondHolderComparisonPoint,
     BondHolderHistory,

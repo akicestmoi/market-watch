@@ -9,7 +9,7 @@ from bond_market_overview.models.bond_holders import (
     BondHolderMetricChoices,
 )
 from core.models import LocationChoices
-from data_visualization.services.bond_markets.bond_holder_metrics import (
+from data_visualization.services.bond_market.holders import (
     BondHolderComparison,
     BondHolderComparisonPoint,
     BondHolderHistory,
@@ -17,8 +17,6 @@ from data_visualization.services.bond_markets.bond_holder_metrics import (
     BondHolderHistorySeries,
     BondHolderPie,
     BondHolderSlice,
-)
-from data_visualization.services.bond_markets.bond_ownership_page import (
     BondOwnershipPageData,
     _BondOwnershipComparison,
     _BondOwnershipComparisonPoint,
@@ -30,8 +28,8 @@ from data_visualization.services.bond_markets.bond_ownership_page import (
     _BondOwnershipPieGroup,
     _BondOwnershipPieQuarter,
     _BondOwnershipPieSlice,
-    get_bond_ownership_page_data,
 )
+from data_visualization.services.bond_market.page import get_bond_ownership_page_payload
 
 
 def _empty_instrument_pies(
@@ -273,45 +271,45 @@ def _expected_bond_ownership_page_data() -> BondOwnershipPageData:
 
 
 class TestGetBondOwnershipPageData(TestCase):
-    """Test cases for get_bond_ownership_page_data."""
+    """Test cases for get_bond_ownership_page_payload."""
 
     @patch(
-        target="data_visualization.services.bond_markets.bond_ownership_page.set_cached_bond_market_page"
+        target="data_visualization.services.bond_market.page.set_cached_visualization_page"
     )
     @patch(
-        target="data_visualization.services.bond_markets.bond_ownership_page.get_cached_bond_market_page"
+        target="data_visualization.services.bond_market.page.get_cached_visualization_page"
     )
     @patch(
-        target="data_visualization.services.bond_markets.bond_ownership_page.list_bond_holder_history"
+        target="data_visualization.services.bond_market.holders.list_bond_holder_history"
     )
     @patch(
-        target="data_visualization.services.bond_markets.bond_ownership_page.list_bond_holder_comparison"
+        target="data_visualization.services.bond_market.holders.list_bond_holder_comparison"
     )
     @patch(
-        target="data_visualization.services.bond_markets.bond_ownership_page.list_bond_holder_pies_by_quarter"
+        target="data_visualization.services.bond_market.holders.list_bond_holder_pies_by_quarter"
     )
-    def test_get_bond_ownership_page_data(
+    def test_get_bond_ownership_page_payload(
         self,
         mock_list_bond_holder_pies_by_quarter: MagicMock,
         mock_list_bond_holder_comparison: MagicMock,
         mock_list_bond_holder_history: MagicMock,
-        mock_get_cached_bond_market_page: MagicMock,
-        mock_set_cached_bond_market_page: MagicMock,
+        mock_get_cached_visualization_page: MagicMock,
+        mock_set_cached_visualization_page: MagicMock,
     ) -> None:
         """
         GIVEN a US all-securities pie and a foreign share for Japan and the US
         WHEN assembling the ownership page payload
         THEN pies, the shared metric charts, and the Banque de France note are returned
         """
-        mock_get_cached_bond_market_page.return_value = None
+        mock_get_cached_visualization_page.return_value = None
         mock_list_bond_holder_pies_by_quarter.side_effect = _pies_by_quarter
         mock_list_bond_holder_comparison.side_effect = _comparison
         mock_list_bond_holder_history.side_effect = _history
 
-        result: BondOwnershipPageData = get_bond_ownership_page_data()
+        result: BondOwnershipPageData = get_bond_ownership_page_payload()
 
         assert mock_list_bond_holder_pies_by_quarter.call_count == 7
         assert mock_list_bond_holder_comparison.call_count == 4
         assert mock_list_bond_holder_history.call_count == 4
         assert result == _expected_bond_ownership_page_data()
-        mock_set_cached_bond_market_page.assert_called_once()
+        mock_set_cached_visualization_page.assert_called_once()

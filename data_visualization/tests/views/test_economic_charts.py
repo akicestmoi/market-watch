@@ -10,6 +10,10 @@ from freezegun import freeze_time
 
 from core.models import LocationChoices
 from core.testing import DjangoTemplateTestResponse
+from data_visualization.services.cache import (
+    VisualizationPageCacheName,
+    bump_visualization_page_cache,
+)
 from data_visualization.services.economic_charts.indicator_breakdown.composition_config import (
     CompositionChartPanel,
 )
@@ -360,6 +364,9 @@ class TestEconomicChartsView(TestCase):
 
     def setUp(self) -> None:
         """Set up test fixtures."""
+        bump_visualization_page_cache(
+            cache_name=VisualizationPageCacheName.ECONOMIC_DATA_DISPLAY
+        )
         self.client: Client = Client()
         self.base_url: str = "/economic-charts/"
 

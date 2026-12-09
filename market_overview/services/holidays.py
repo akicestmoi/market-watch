@@ -9,6 +9,7 @@ from django.db.models import QuerySet
 from pydantic import TypeAdapter, ValidationError
 
 from core.models import LocationChoices
+from core.services.cache import bump_all_versioned_redis_caches
 from market_overview.models.holidays import HolidayModel
 from market_overview.services.config import HOLIDAY_API_URL
 
@@ -75,6 +76,7 @@ def ingest_one_year_holidays(
             filter_start_date=holiday_start_date,
             filter_end_date=holiday_end_date,
         )
+    bump_all_versioned_redis_caches()
 
 
 def get_holidays(

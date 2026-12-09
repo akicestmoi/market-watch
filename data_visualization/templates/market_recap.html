@@ -204,7 +204,7 @@
         {% endif %}
     </script>
     {{ fx_currency_metrics|json_script:"fx-currency-metrics-data" }}
-    <script src="{% static 'js/errors.js' %}"></script>
+    <script src="{% static 'js/errors.js' %}?v=20261209a"></script>
     {% if error_messages %}
     <script>
         window.errorMessages = {{ error_messages | safe }};
@@ -213,8 +213,8 @@
     <script src="{% static 'js/comparison_period.js' %}"></script>
     <script src="{% static 'js/location_flags.js' %}"></script>
     <script src="{% static 'js/market_recap/agent_chat_storage.js' %}"></script>
-    <script src="{% static 'js/market_recap/header_controls.js' %}?v=20261208a"></script>
-    <script src="{% static 'js/market_recap/daily_recap.js' %}?v=20261205w"></script>
+    <script src="{% static 'js/market_recap/header_controls.js' %}?v=20261209a"></script>
+    <script src="{% static 'js/market_recap/daily_recap.js' %}?v=20261209c"></script>
     <script src="{% static 'js/market_recap/weekly_recap.js' %}?v=20261205w"></script>
     <script src="{% static 'js/market_recap/agent_chat.js' %}"></script>
     <script src="{% static 'js/market_recap/init.js' %}"></script>

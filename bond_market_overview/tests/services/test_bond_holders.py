@@ -98,7 +98,7 @@ class TestIngestBondHolders(TestCase):
     """Tests for locked and repeated bond-holder ingests."""
 
     @patch(
-        target="bond_market_overview.services.bond_holders.bump_versioned_redis_cache"
+        target="bond_market_overview.services.bond_holders.bump_all_versioned_redis_caches"
     )
     @patch(target="bond_market_overview.services.bond_holders.acquire_redis_lock")
     def test_ingest_bond_holders_when_locked(
@@ -129,7 +129,7 @@ class TestIngestBondHolders(TestCase):
         mock_bump_bond_market_page_cache.assert_not_called()
 
     @patch(
-        target="bond_market_overview.services.bond_holders.bump_versioned_redis_cache"
+        target="bond_market_overview.services.bond_holders.bump_all_versioned_redis_caches"
     )
     @patch(
         target=(

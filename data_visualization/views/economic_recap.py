@@ -12,8 +12,8 @@ from data_visualization.services.config import (
     ECONOMIC_RECAP_LOCATIONS,
     ECONOMIC_RECAP_QUARTER_END_MONTH_BY_QUARTER,
 )
-from data_visualization.services.economic_recap.final_data import (
-    get_economic_recap_data,
+from data_visualization.services.economic_recap.page import (
+    get_economic_recap_page_payload,
     get_nominal_gdp_recap_items,
 )
 from data_visualization.services.economic_recap.table_content.table_lines import (
@@ -137,7 +137,7 @@ def economic_recap_view(request: HttpRequest) -> HttpResponse:
     selected: EconomicRecapSelectedLocation = get_selected_location_for_economic_recap(
         region=request.GET.get(key="region")
     )
-    economic_data: list[EconomicRecapCategoryGroup] = get_economic_recap_data(
+    economic_data: list[EconomicRecapCategoryGroup] = get_economic_recap_page_payload(
         locations=[selected.selected_location]
     )
     nominal_gdp_items: list[EconomicRecapItem] = get_nominal_gdp_recap_items(

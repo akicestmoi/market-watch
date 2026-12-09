@@ -521,14 +521,25 @@ function closeResultModal() {
   modal.classList.remove("active");
 }
 
-function showLoadingModal() {
+function showLoadingModal(message) {
+  if (typeof window.showInPageLoader === "function") {
+    window.showInPageLoader(message || "Processing request…");
+    return;
+  }
   const modal = document.getElementById("loading-modal-overlay");
-  modal.classList.add("active");
+  if (modal) {
+    modal.classList.add("active");
+  }
 }
 
 function hideLoadingModal() {
+  if (typeof window.hideInPageLoader === "function") {
+    window.hideInPageLoader();
+  }
   const modal = document.getElementById("loading-modal-overlay");
-  modal.classList.remove("active");
+  if (modal) {
+    modal.classList.remove("active");
+  }
 }
 
 // Close modals when clicking outside

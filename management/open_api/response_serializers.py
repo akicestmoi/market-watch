@@ -78,6 +78,7 @@ class ScheduledTaskRunRecordSerializer(APISerializer):
 
     id: IntegerField = serializers.IntegerField()
     event_id: IntegerField = serializers.IntegerField(allow_null=True)
+    display_name: CharField = serializers.CharField(allow_null=True)
     celery_task_id: CharField = serializers.CharField(allow_null=True)
     as_of_date: CharField = serializers.CharField()
     started_at: CharField = serializers.CharField(allow_null=True)

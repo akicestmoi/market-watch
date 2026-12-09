@@ -20,11 +20,7 @@ from core.open_api.schema import (
     open_api,
 )
 from core.open_api.serializers import get_serializer_payload
-from core.services.cache import (
-    VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME,
-    VersionedRedisCacheName,
-    bump_versioned_redis_cache,
-)
+from core.services.cache import bump_all_versioned_redis_caches
 from core.services.locks import acquire_redis_lock
 from core.views import BaseAPIView
 from economic_overview.models.economic_indicators import (
@@ -104,11 +100,7 @@ class GenerateBaseEconomicIndicatorInformationView(BaseAPIView):
         except ValueError as exc:
             raise ValidationError(detail=str(exc)) from exc
 
-        bump_versioned_redis_cache(
-            namespace=VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME[
-                VersionedRedisCacheName.ECONOMIC_DISPLAY
-            ]
-        )
+        bump_all_versioned_redis_caches()
         return Response(
             data={
                 "message": "Economic indicator information successfully generated.",

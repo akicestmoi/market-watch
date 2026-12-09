@@ -1117,10 +1117,10 @@ class TestEconomicChartServices(TestCase):
         )
 
     @patch(
-        target="data_visualization.services.economic_charts.line_charts.charts_data.get_cached_economic_display"
+        target="data_visualization.services.economic_charts.line_charts.charts_data.get_cached_visualization_page"
     )
     @patch(
-        target="data_visualization.services.economic_charts.line_charts.charts_data.set_cached_economic_display"
+        target="data_visualization.services.economic_charts.line_charts.charts_data.set_cached_visualization_page"
     )
     def test_get_charts_data_uses_redis_cache(
         self, mock_set_cache: MagicMock, mock_get_cache: MagicMock

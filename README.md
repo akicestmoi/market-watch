@@ -80,7 +80,7 @@ Collection sync is **on demand** only (not automatic when endpoints change). Age
    npm install                     # JS/CSS linters
    ```
 
-   Prefer Docker Compose for day-to-day work (`make start`); it brings up Redis, Postgres 17, webapp, and Celery.
+   Prefer Docker Compose for day-to-day work (`make start`); it brings up Redis, Postgres 17, webapp, and Celery. The image runs `uv sync --frozen --all-groups`, so ruff/pyright/pytest survive container recreate (no separate `make install` required for audit tools).
 
    For Cursor / VS Code on PEP 810 `lazy import`:
 
@@ -151,7 +151,7 @@ Collection sync is **on demand** only (not automatic when endpoints change). Age
 
    ```bash
    make help            # Show all available commands
-   make install         # Install dependencies (uv sync --all-groups + npm)
+   make install         # Refresh running-container deps + npm (optional; image already has all-groups)
    make audit           # Ruff + format check + pyright + npm lint + tests
    make format          # Ruff import sort + format (whole tree)
    make pyright         # Run Pyright

@@ -26,10 +26,13 @@ CachedPayloadT = TypeVar(name="CachedPayloadT")
 class RedisCacheLogLabel(StrEnum):
     """Log prefix for Redis cache helpers — one label per cache domain."""
 
-    ECONOMIC_DISPLAY = "Economic display cache"
+    MARKET_PRICE_DISPLAY = "Market price display cache"
+    EARNINGS_WATCHLIST_COMPANIES = "Earnings watchlist companies cache"
     SECTOR_ANALYSIS_PAGE = "Sector analysis page cache"
     BOND_MARKET_PAGE = "Bond market page cache"
-    EARNINGS_WATCHLIST_COMPANIES = "Earnings watchlist companies cache"
+    ECONOMIC_EVENTS_PAGE = "Economic events page cache"
+    ECONOMIC_DATA_DISPLAY = "Economic data display cache"
+    CENTRAL_BANKS_RECAP_PAGE = "Central banks recap page cache"
     PROBABILITY_MATRIX = "Probability matrix cache"
     ARTICLE_ANALYSIS = "Article analysis cache"
 
@@ -37,10 +40,13 @@ class RedisCacheLogLabel(StrEnum):
 class VersionedRedisCacheName(StrEnum):
     """Closed set of version-stamped Redis cache namespaces."""
 
-    ECONOMIC_DISPLAY = "economic_display"
+    MARKET_PRICE_DISPLAY = "market_price_display"
+    EARNINGS_WATCHLIST_COMPANIES = "earnings_watchlist_companies"
     SECTOR_ANALYSIS_PAGE = "sector_analysis_page"
     BOND_MARKET_PAGE = "bond_market_page"
-    EARNINGS_WATCHLIST_COMPANIES = "earnings_watchlist_companies"
+    ECONOMIC_EVENTS_PAGE = "economic_events_page"
+    ECONOMIC_DATA_DISPLAY = "economic_data_display"
+    CENTRAL_BANKS_RECAP_PAGE = "central_banks_recap_page"
     PROBABILITY_MATRIX = "probability_matrix"
 
 
@@ -60,10 +66,17 @@ class VersionedRedisCacheNamespace(NamedTuple):
 VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME: dict[
     VersionedRedisCacheName, VersionedRedisCacheNamespace
 ] = {
-    VersionedRedisCacheName.ECONOMIC_DISPLAY: VersionedRedisCacheNamespace(
-        name=VersionedRedisCacheName.ECONOMIC_DISPLAY,
-        key_prefix="data_visualization:economic_display",
-        log_label=RedisCacheLogLabel.ECONOMIC_DISPLAY,
+    VersionedRedisCacheName.MARKET_PRICE_DISPLAY: VersionedRedisCacheNamespace(
+        name=VersionedRedisCacheName.MARKET_PRICE_DISPLAY,
+        key_prefix="data_visualization:market_price_display",
+        log_label=RedisCacheLogLabel.MARKET_PRICE_DISPLAY,
+    ),
+    VersionedRedisCacheName.EARNINGS_WATCHLIST_COMPANIES: (
+        VersionedRedisCacheNamespace(
+            name=VersionedRedisCacheName.EARNINGS_WATCHLIST_COMPANIES,
+            key_prefix="market_overview:earnings_watchlist_companies",
+            log_label=RedisCacheLogLabel.EARNINGS_WATCHLIST_COMPANIES,
+        )
     ),
     VersionedRedisCacheName.SECTOR_ANALYSIS_PAGE: VersionedRedisCacheNamespace(
         name=VersionedRedisCacheName.SECTOR_ANALYSIS_PAGE,
@@ -75,12 +88,20 @@ VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME: dict[
         key_prefix="data_visualization:bond_market_page",
         log_label=RedisCacheLogLabel.BOND_MARKET_PAGE,
     ),
-    VersionedRedisCacheName.EARNINGS_WATCHLIST_COMPANIES: (
-        VersionedRedisCacheNamespace(
-            name=VersionedRedisCacheName.EARNINGS_WATCHLIST_COMPANIES,
-            key_prefix="market_overview:earnings_watchlist_companies",
-            log_label=RedisCacheLogLabel.EARNINGS_WATCHLIST_COMPANIES,
-        )
+    VersionedRedisCacheName.ECONOMIC_EVENTS_PAGE: VersionedRedisCacheNamespace(
+        name=VersionedRedisCacheName.ECONOMIC_EVENTS_PAGE,
+        key_prefix="data_visualization:economic_events_page",
+        log_label=RedisCacheLogLabel.ECONOMIC_EVENTS_PAGE,
+    ),
+    VersionedRedisCacheName.ECONOMIC_DATA_DISPLAY: VersionedRedisCacheNamespace(
+        name=VersionedRedisCacheName.ECONOMIC_DATA_DISPLAY,
+        key_prefix="data_visualization:economic_data_display",
+        log_label=RedisCacheLogLabel.ECONOMIC_DATA_DISPLAY,
+    ),
+    VersionedRedisCacheName.CENTRAL_BANKS_RECAP_PAGE: VersionedRedisCacheNamespace(
+        name=VersionedRedisCacheName.CENTRAL_BANKS_RECAP_PAGE,
+        key_prefix="data_visualization:central_banks_recap_page",
+        log_label=RedisCacheLogLabel.CENTRAL_BANKS_RECAP_PAGE,
     ),
     VersionedRedisCacheName.PROBABILITY_MATRIX: VersionedRedisCacheNamespace(
         name=VersionedRedisCacheName.PROBABILITY_MATRIX,
@@ -128,10 +149,7 @@ def get_redis_cache_version(
     """Return the integer cache version stored at 'version_key', or '0'."""
     try:
         client: redis.Redis = get_redis_client(decode_responses=True)
-        # redis-py: sync get is ResponseT (includes Awaitable); no stub narrows the sync path.
-        raw_version: bytes | str | None = client.get(  # pyright: ignore[reportAssignmentType]
-            name=version_key
-        )
+        raw_version: object = client.get(name=version_key)
     except Exception as exc:
         logger.warning("%s get failed: %s", log_label.value, exc)
         return "0"
@@ -139,7 +157,7 @@ def get_redis_cache_version(
         return "0"
     if isinstance(raw_version, bytes):
         return raw_version.decode(encoding="utf-8")
-    return raw_version
+    return str(raw_version)
 
 
 def bump_redis_cache_version(
@@ -150,10 +168,7 @@ def bump_redis_cache_version(
     """Increment the cache version at 'version_key' and return the new value."""
     try:
         client: redis.Redis = get_redis_client(decode_responses=True)
-        # redis-py: sync incr is ResponseT (includes Awaitable); no stub narrows the sync path.
-        new_version: int = client.incr(  # pyright: ignore[reportAssignmentType]
-            name=version_key
-        )
+        new_version: object = client.incr(name=version_key)
     except Exception as exc:
         logger.warning("%s bump failed: %s", log_label.value, exc)
         return "0"
@@ -189,11 +204,11 @@ def delete_redis_keys_with_prefix(
                 key_text = str(redis_key_raw)  # pyright: ignore[reportUnknownArgumentType]
             if key_text in keys_to_keep:
                 continue
-            # redis-py: sync delete is ResponseT (includes Awaitable); no stub narrows the sync path.
-            deleted: int = client.delete(  # pyright: ignore[reportAssignmentType]
-                key_text
-            )
-            deleted_count += deleted
+            deleted: object = client.delete(key_text)
+            if isinstance(deleted, int):
+                deleted_count += deleted
+            else:
+                deleted_count += int(str(deleted))
     except Exception as exc:
         logger.warning("%s delete-by-prefix failed: %s", log_label.value, exc)
         return 0
@@ -221,7 +236,7 @@ def bump_versioned_redis_cache(
 
 
 def bump_all_versioned_redis_caches() -> list[VersionedRedisCacheBumpResult]:
-    """Bump every registered version-stamped Redis cache namespace."""
+    """Bump every registered version-stamped Redis cache and return the new stamps."""
     bump_results: list[VersionedRedisCacheBumpResult] = []
     for namespace in VERSIONED_REDIS_CACHE_NAMESPACES:
         bump_results.append(
@@ -245,20 +260,13 @@ def get_cached_json(
     """
     try:
         client: redis.Redis = get_redis_client(decode_responses=True)
-        # redis-py: sync get is ResponseT (includes Awaitable); no stub narrows the sync path.
-        raw_value: bytes | str | None = client.get(  # pyright: ignore[reportAssignmentType]
-            name=key
-        )
+        raw: object = client.get(name=key)
     except Exception as exc:
         logger.warning("%s get failed: %s", log_label.value, exc)
         return None
-    if raw_value is None:
+    if raw is None:
         return None
-    raw_text: str = (
-        raw_value.decode(encoding="utf-8")
-        if isinstance(raw_value, bytes)
-        else raw_value
-    )
+    raw_text: str = raw.decode(encoding="utf-8") if isinstance(raw, bytes) else str(raw)
     try:
         return adapter.validate_python(json.loads(raw_text))
     except (TypeError, json.JSONDecodeError, ValidationError) as exc:

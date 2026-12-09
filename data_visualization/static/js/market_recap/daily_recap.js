@@ -497,6 +497,10 @@ async function loadDailyRecap() {
 }
 
 function showLoadingModal(message) {
+  if (typeof window.showInPageLoader === "function") {
+    window.showInPageLoader(message || "Processing request…");
+    return;
+  }
   const modal = document.getElementById("loading-modal-overlay");
   const textEl = document.getElementById("loading-modal-text");
   if (textEl && message) {
@@ -508,6 +512,9 @@ function showLoadingModal(message) {
 }
 
 function hideLoadingModal() {
+  if (typeof window.hideInPageLoader === "function") {
+    window.hideInPageLoader();
+  }
   const modal = document.getElementById("loading-modal-overlay");
   if (modal) {
     modal.classList.remove("active");

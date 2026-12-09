@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime
 from django.test import SimpleTestCase, TestCase
 
 from core.models import OperationOutcomeChoices
-from data_visualization.services.management_tasks import (
+from data_visualization.services.management.tasks import (
     ScheduledTaskCallKwargs,
     ScheduledTaskRunGroup,
     ScheduledTaskRunRow,

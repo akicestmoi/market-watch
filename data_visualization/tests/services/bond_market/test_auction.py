@@ -11,53 +11,53 @@ from bond_market_overview.services.bond_auctions import (
     BondAuctionResult,
 )
 from core.models import LocationChoices
-from data_visualization.services.bond_markets.bond_auction import (
+from data_visualization.services.bond_market.auction import (
     BondAuctionPageData,
     _BondAuctionDayResult,
     _BondAuctionLatestByTenor,
     _BondAuctionResultSeries,
     _BondAuctionResultSeriesPoint,
     _BondAuctionResultValues,
-    get_bond_auction_page_data,
 )
+from data_visualization.services.bond_market.page import get_bond_auction_page_payload
 
 
 class TestGetBondAuctionPageData(TestCase):
-    """Test cases for get_bond_auction_page_data."""
+    """Test cases for get_bond_auction_page_payload."""
 
     @patch(
-        target="data_visualization.services.bond_markets.bond_auction.set_cached_bond_market_page"
+        target="data_visualization.services.bond_market.page.set_cached_visualization_page"
     )
     @patch(
-        target="data_visualization.services.bond_markets.bond_auction.get_cached_bond_market_page"
+        target="data_visualization.services.bond_market.page.get_cached_visualization_page"
     )
     @patch(
-        target="data_visualization.services.bond_markets.bond_auction.list_bond_auction_results"
+        target="data_visualization.services.bond_market.auction.list_bond_auction_results"
     )
     @patch(
-        target="data_visualization.services.bond_markets.bond_auction.list_latest_completed_bond_auctions_by_tenor"
+        target="data_visualization.services.bond_market.auction.list_latest_completed_bond_auctions_by_tenor"
     )
     @patch(
-        target="data_visualization.services.bond_markets.bond_auction.get_previous_completed_bond_auction_for_tenor"
+        target="data_visualization.services.bond_market.auction.get_previous_completed_bond_auction_for_tenor"
     )
     @patch(
-        target="data_visualization.services.bond_markets.bond_auction.list_bond_auctions_on_date"
+        target="data_visualization.services.bond_market.auction.list_bond_auctions_on_date"
     )
-    def test_get_bond_auction_page_data(
+    def test_get_bond_auction_page_payload(
         self,
         mock_day_results: MagicMock,
         mock_previous_for_tenor: MagicMock,
         mock_latest_by_tenor: MagicMock,
         mock_results: MagicMock,
-        mock_get_cached_bond_market_page: MagicMock,
-        mock_set_cached_bond_market_page: MagicMock,
+        mock_get_cached_visualization_page: MagicMock,
+        mock_set_cached_visualization_page: MagicMock,
     ) -> None:
         """
         GIVEN domain day results with a same-tenor prior, tenor cards, and series points
         WHEN assembling the Bond Auction page payload
         THEN each day row carries its prior and BTC / bid-width series cover every tenor
         """
-        mock_get_cached_bond_market_page.return_value = None
+        mock_get_cached_visualization_page.return_value = None
         sample_record: BondAuctionRecord = BondAuctionRecord(
             location="US",
             auction_date="2026-01-15",
@@ -111,7 +111,7 @@ class TestGetBondAuctionPageData(TestCase):
             )
         ]
 
-        result: BondAuctionPageData = get_bond_auction_page_data(
+        result: BondAuctionPageData = get_bond_auction_page_payload(
             location=LocationChoices.US,
             reference_date=date(year=2026, month=1, day=15),
         )

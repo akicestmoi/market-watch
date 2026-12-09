@@ -2,14 +2,15 @@
 
 from collections import defaultdict
 from datetime import date, timedelta
-from typing import TypedDict
+from typing import NamedTuple, TypedDict
 
 from pydantic import TypeAdapter
 
 from core.models import LocationChoices
 from data_visualization.services.cache import (
-    get_cached_sector_analysis_page,
-    set_cached_sector_analysis_page,
+    VisualizationPageCacheName,
+    get_cached_visualization_page,
+    set_cached_visualization_page,
 )
 from data_visualization.services.config import SECTOR_ANALYSIS_HISTORY_CALENDAR_DAYS
 from market_overview.models.common import EquityIndexChoices
@@ -159,6 +160,23 @@ def _list_sector_history_points(
     return history_points
 
 
+def _get_sector_with_biggest_contribution(
+    sector_day: list[_SectorDaySlice],
+) -> _SectorDaySlice | None:
+    """Return the sector slice with the largest absolute index contribution."""
+    if not sector_day:
+        return None
+    # Biggest sector contributor wins; ties break on absolute return, then name.
+    return max(
+        sector_day,
+        key=lambda sector_slice: (
+            abs(sector_slice["contribution"]),
+            abs(sector_slice["daily_return"]),
+            sector_slice["name"],
+        ),
+    )
+
+
 def _get_subsector_with_biggest_contribution(
     subsector_day: list[_SubsectorDaySlice],
 ) -> _SubsectorDaySlice | None:
@@ -173,6 +191,64 @@ def _get_subsector_with_biggest_contribution(
             abs(subsector_slice["daily_return"]),
             subsector_slice["name"],
         ),
+    )
+
+
+class _SelectedSectorAndSubsector(NamedTuple):
+    """Hold the default sector and subsector highlighted on the page."""
+
+    sector: str | None
+    subsector: str | None
+
+
+def _get_selected_sector_and_subsector(
+    sector_day: list[_SectorDaySlice],
+    subsector_day: list[_SubsectorDaySlice],
+) -> _SelectedSectorAndSubsector:
+    """Pick the main sector by abs contribution, then its biggest subsector."""
+    selected_sector_slice: _SectorDaySlice | None = (
+        _get_sector_with_biggest_contribution(sector_day=sector_day)
+    )
+    if selected_sector_slice is None:
+        return _SelectedSectorAndSubsector(sector=None, subsector=None)
+    selected_sector: str = selected_sector_slice["name"]
+    subsectors_in_sector: list[_SubsectorDaySlice] = [
+        subsector_slice
+        for subsector_slice in subsector_day
+        if subsector_slice["sector"] == selected_sector
+    ]
+    selected_subsector_slice: _SubsectorDaySlice | None = (
+        _get_subsector_with_biggest_contribution(subsector_day=subsectors_in_sector)
+    )
+    if selected_subsector_slice is None:
+        return _SelectedSectorAndSubsector(
+            sector=selected_sector,
+            subsector=None,
+        )
+    return _SelectedSectorAndSubsector(
+        sector=selected_sector,
+        subsector=selected_subsector_slice["name"],
+    )
+
+
+def _apply_selected_sector_and_subsector(
+    page_data: SectorAnalysisPageData,
+) -> SectorAnalysisPageData:
+    """Re-derive selected sector and subsector from the day slices on the page."""
+    selected: _SelectedSectorAndSubsector = _get_selected_sector_and_subsector(
+        sector_day=page_data["sector_day"],
+        subsector_day=page_data["subsector_day"],
+    )
+    return SectorAnalysisPageData(
+        location=page_data["location"],
+        equity_index=page_data["equity_index"],
+        as_of=page_data["as_of"],
+        selected_sector=selected.sector,
+        selected_subsector=selected.subsector,
+        sector_history=page_data["sector_history"],
+        sector_day=page_data["sector_day"],
+        subsector_day=page_data["subsector_day"],
+        earnings_card=page_data["earnings_card"],
     )
 
 
@@ -218,20 +294,16 @@ def _get_populated_sector_analysis_page_data(
     subsector_day: list[_SubsectorDaySlice] = _list_subsector_day_slices(
         subsector_moves=subsector_moves
     )
-    selected_subsector_slice: _SubsectorDaySlice | None = (
-        _get_subsector_with_biggest_contribution(subsector_day=subsector_day)
+    selected: _SelectedSectorAndSubsector = _get_selected_sector_and_subsector(
+        sector_day=sector_day,
+        subsector_day=subsector_day,
     )
-    selected_sector: str | None = None
-    selected_subsector: str | None = None
-    if selected_subsector_slice is not None:
-        selected_sector = selected_subsector_slice["sector"]
-        selected_subsector = selected_subsector_slice["name"]
     return SectorAnalysisPageData(
         location=location,
         equity_index=equity_index,
         as_of=as_of.isoformat(),
-        selected_sector=selected_sector,
-        selected_subsector=selected_subsector,
+        selected_sector=selected.sector,
+        selected_subsector=selected.subsector,
         sector_history=_list_sector_history_points(
             equity_index=equity_index, as_of=as_of
         ),
@@ -241,7 +313,7 @@ def _get_populated_sector_analysis_page_data(
     )
 
 
-def get_sector_analysis_page_data(
+def get_sector_analysis_page_payload(
     location: LocationChoices,
     as_of: date,
 ) -> SectorAnalysisPageData:
@@ -249,13 +321,15 @@ def get_sector_analysis_page_data(
 
     Results are Redis-cached and versioned by subsector-move and earnings state.
     """
-    cached_page: SectorAnalysisPageData | None = get_cached_sector_analysis_page(
-        location=location,
-        as_of=as_of,
+    fingerprint: str = f"{location.value}|{as_of.isoformat()}"
+    cached_page: SectorAnalysisPageData | None = get_cached_visualization_page(
+        cache_name=VisualizationPageCacheName.SECTOR_ANALYSIS_PAGE,
+        fingerprint=fingerprint,
         adapter=_SECTOR_ANALYSIS_PAGE_ADAPTER,
     )
     if cached_page is not None:
-        return cached_page
+        # Selection rules can change without a cache bump; re-derive on read.
+        return _apply_selected_sector_and_subsector(page_data=cached_page)
 
     equity_index: EquityIndexChoices = _get_equity_index_for_location(location=location)
     earnings_card: list[EarningsWatchlistCompany] = (
@@ -282,9 +356,9 @@ def get_sector_analysis_page_data(
             earnings_card=earnings_card,
             subsector_moves=subsector_moves,
         )
-    set_cached_sector_analysis_page(
-        location=location,
-        as_of=as_of,
+    set_cached_visualization_page(
+        cache_name=VisualizationPageCacheName.SECTOR_ANALYSIS_PAGE,
+        fingerprint=fingerprint,
         payload=page_data,
     )
     return page_data

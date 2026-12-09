@@ -43,6 +43,7 @@ class TestScheduledTaskRunsListView(APITestCase):
             ScheduledTaskRunRecord(
                 id=10,
                 event_id=1,
+                display_name="Morning prices",
                 celery_task_id="run-1",
                 as_of_date="2026-03-02",
                 started_at="2026-03-03T07:00:00+00:00",
@@ -61,6 +62,7 @@ class TestScheduledTaskRunsListView(APITestCase):
                 {
                     "id": 10,
                     "event_id": 1,
+                    "display_name": "Morning prices",
                     "celery_task_id": "run-1",
                     "as_of_date": "2026-03-02",
                     "started_at": "2026-03-03T07:00:00+00:00",
@@ -136,6 +138,7 @@ class TestScheduledTaskRunsListView(APITestCase):
                 {
                     "id": matched_run.pk,
                     "event_id": 1,
+                    "display_name": morning_event.display_name,
                     "celery_task_id": "run-match",
                     "as_of_date": "2026-03-02",
                     "started_at": "2026-03-03T07:00:00+00:00",

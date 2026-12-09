@@ -13,15 +13,13 @@ from core.services.calendar import (
     get_market_watch_as_of_date,
     get_previous_business_day,
 )
-from data_visualization.services.market_charts import (
+from data_visualization.services.market_charts.charts_data import (
     ChartDuration,
-    MarketChartsData,
-    MarketChartsDropdownValues,
     MarketChartsFrontData,
-    MarketChartsLabels,
-    get_market_charts_data,
-    get_market_charts_dropdown_values,
-    get_market_charts_labels,
+)
+from data_visualization.services.market_charts.page import (
+    MarketChartsPagePayload,
+    get_market_charts_page_payload,
 )
 
 
@@ -99,7 +97,9 @@ def _get_required_market_charts_string(
 ) -> str:
     """Return a non-None string for a required market-charts front-data field."""
     value: str | None = raw_front_data[key]
-    return value if value is not None else ""
+    if value is None:
+        raise ValueError(f"Market charts front-data field {key!r} is required.")
+    return value
 
 
 # Usage of dict: raw GET param bag for selected_values JSON.
@@ -189,18 +189,10 @@ def _get_market_charts_front_data(
         spread_rates_chart_duration=_get_market_charts_duration(
             raw_front_data=raw_front_data, duration_key="spread_rates_chart_duration"
         ),
-        equity_index_name_compare=_get_required_market_charts_string(
-            raw_front_data=raw_front_data, key="equity_index_name_compare"
-        ),
-        fx_name_compare=_get_required_market_charts_string(
-            raw_front_data=raw_front_data, key="fx_name_compare"
-        ),
-        crypto_name_compare=_get_required_market_charts_string(
-            raw_front_data=raw_front_data, key="crypto_name_compare"
-        ),
-        commodity_name_compare=_get_required_market_charts_string(
-            raw_front_data=raw_front_data, key="commodity_name_compare"
-        ),
+        equity_index_name_compare=raw_front_data["equity_index_name_compare"],
+        fx_name_compare=raw_front_data["fx_name_compare"],
+        crypto_name_compare=raw_front_data["crypto_name_compare"],
+        commodity_name_compare=raw_front_data["commodity_name_compare"],
     )
 
 
@@ -244,13 +236,7 @@ def market_charts_view(request: HttpRequest) -> HttpResponse:
         "previous_curve_date": previous_curve_date.isoformat(),
     }
 
-    dropdown_values: MarketChartsDropdownValues = get_market_charts_dropdown_values()
-    labels: MarketChartsLabels = get_market_charts_labels(
-        dropdown_values=dropdown_values, front_data=front_data
-    )
-    charts_data: MarketChartsData = get_market_charts_data(
-        reference_date=reference_date,
-        previous_curve_date=previous_curve_date,
+    page_payload: MarketChartsPagePayload = get_market_charts_page_payload(
         front_data=front_data,
     )
 
@@ -260,10 +246,10 @@ def market_charts_view(request: HttpRequest) -> HttpResponse:
         "previous_curve_date": previous_curve_date.isoformat(),
         "default_reference_date": default_values["reference_date"],
         "default_previous_curve_date": default_values["previous_curve_date"],
-        "dropdown_values": json.dumps(obj=dropdown_values, default=str),
+        "dropdown_values": json.dumps(obj=page_payload["dropdown_values"], default=str),
         "selected_values": json.dumps(obj=selected_values),
-        "labels": json.dumps(obj=labels),
-        "market_data": json.dumps(obj=charts_data, default=str),
+        "labels": json.dumps(obj=page_payload["labels"]),
+        "market_data": json.dumps(obj=page_payload["market_data"], default=str),
     }
     if errors:
         context["error_messages"] = json.dumps(obj=errors)

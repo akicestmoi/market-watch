@@ -166,7 +166,12 @@
       (formSelector && document.querySelector(formSelector)) ||
       (select && select.closest("form")) ||
       document.querySelector(".header-date-form");
-    if (form) {
+    if (!form) {
+      return;
+    }
+    if (typeof window.submitFormWithPageLoader === "function") {
+      window.submitFormWithPageLoader(form);
+    } else {
       form.submit();
     }
   }

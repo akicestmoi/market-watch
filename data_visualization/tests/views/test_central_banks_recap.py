@@ -20,8 +20,14 @@ from central_banks_overview.services.probability_inference.common import (
 )
 from core.models import LocationChoices
 from core.testing import DjangoTemplateTestResponse
-from data_visualization.services.central_banks_recap import CentralBankRecapFigure
-from data_visualization.views.central_banks_recap import _CentralBankRecapPagePayload
+from data_visualization.services.cache import (
+    VisualizationPageCacheName,
+    bump_visualization_page_cache,
+)
+from data_visualization.services.central_banks_recap.page import (
+    CentralBankRecapFigure,
+    CentralBankRecapPagePayload,
+)
 from market_overview.models.market_prices import (
     AssetClassChoices,
     AssetModel,
@@ -36,6 +42,9 @@ class TestCentralBanksRecapView(TestCase):
 
     def setUp(self) -> None:
         """Set up test fixtures."""
+        bump_visualization_page_cache(
+            cache_name=VisualizationPageCacheName.CENTRAL_BANKS_RECAP_PAGE
+        )
         self.client: Client = Client()
         self.base_url: str = "/central-banks-recap/"
         self.reference_date: date = date(year=2025, month=12, day=15)
@@ -238,7 +247,7 @@ class TestCentralBanksRecapView(TestCase):
             "reference_date": self.reference_date.isoformat(),
             "previous_date": self.previous_date.isoformat(),
             "central_banks_data": {
-                CentralBankChoices.BOJ: _CentralBankRecapPagePayload(
+                CentralBankChoices.BOJ: CentralBankRecapPagePayload(
                     display_name="Bank of Japan (BOJ)",
                     data=[
                         CentralBankRecapFigure(
@@ -257,7 +266,7 @@ class TestCentralBanksRecapView(TestCase):
                     probability_matrix=None,
                     probability_change_matrix=None,
                 ),
-                CentralBankChoices.ECB: _CentralBankRecapPagePayload(
+                CentralBankChoices.ECB: CentralBankRecapPagePayload(
                     display_name="European Central Bank (ECB)",
                     data=[
                         CentralBankRecapFigure(
@@ -280,7 +289,7 @@ class TestCentralBanksRecapView(TestCase):
                     probability_matrix=None,
                     probability_change_matrix=None,
                 ),
-                CentralBankChoices.FRB: _CentralBankRecapPagePayload(
+                CentralBankChoices.FRB: CentralBankRecapPagePayload(
                     display_name="Federal Reserve (FRB)",
                     data=[
                         CentralBankRecapFigure(
@@ -471,7 +480,7 @@ class TestCentralBanksRecapView(TestCase):
         assert response.status_code == 200
         central_banks_data: object | None = response.context.get("central_banks_data")
         assert central_banks_data == {
-            CentralBankChoices.BOJ: _CentralBankRecapPagePayload(
+            CentralBankChoices.BOJ: CentralBankRecapPagePayload(
                 display_name="Bank of Japan (BOJ)",
                 data=[
                     CentralBankRecapFigure(
@@ -498,7 +507,7 @@ class TestCentralBanksRecapView(TestCase):
                 ),
                 probability_change_matrix=None,
             ),
-            CentralBankChoices.ECB: _CentralBankRecapPagePayload(
+            CentralBankChoices.ECB: CentralBankRecapPagePayload(
                 display_name="European Central Bank (ECB)",
                 data=[
                     CentralBankRecapFigure(
@@ -529,7 +538,7 @@ class TestCentralBanksRecapView(TestCase):
                 ),
                 probability_change_matrix=None,
             ),
-            CentralBankChoices.FRB: _CentralBankRecapPagePayload(
+            CentralBankChoices.FRB: CentralBankRecapPagePayload(
                 display_name="Federal Reserve (FRB)",
                 data=[
                     CentralBankRecapFigure(

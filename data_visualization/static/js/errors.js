@@ -81,13 +81,25 @@
           msg = data.error_message || data.message;
         }
       } catch(_){ /* ignore */ }
+      if(typeof window.hideInPageLoader === "function"){
+        window.hideInPageLoader();
+      }
+      if(typeof window.hidePageLoader === "function"){
+        window.hidePageLoader();
+      }
       showError(msg);
       return false;
     }
 
     if(method==="GET"){
       // Keep UX consistent: update URL and reload to refresh charts/context
-      window.location.search = params.toString();
+      if(typeof window.setLocationSearch === "function"){
+        window.setLocationSearch(params.toString());
+      } else {
+        window.location.search = params.toString();
+      }
+    } else if(typeof window.reloadWithPageLoader === "function"){
+      window.reloadWithPageLoader();
     } else {
       window.location.reload();
     }

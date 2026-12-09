@@ -42,6 +42,7 @@ Source of truth: [`.cursor/rules/coding-conventions.mdc`](../../rules/coding-con
 
 ## Naming
 
+- [ ] Names are clear, plain English, and goal-oriented (intent/outcome obvious at the call site)
 - [ ] Plain casual wording (no stiff/abstract verbs; no “row”/“print” stand-ins for domain nouns)
 - [ ] Intention obvious; no `resolve`; purpose over mechanism
 - [ ] Prefer raise over silent fallbacks

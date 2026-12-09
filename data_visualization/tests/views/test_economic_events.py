@@ -6,13 +6,17 @@ from django.test import Client, TestCase
 from freezegun import freeze_time
 
 from core.testing import DjangoTemplateTestResponse, read_file_content
+from data_visualization.services.cache import (
+    VisualizationPageCacheName,
+    bump_visualization_page_cache,
+)
 from data_visualization.services.config import (
     ECONOMIC_EVENTS_CACHED_WEEKS,
     ECONOMIC_EVENTS_INITIAL_WEEK_PAIR_INDEX,
     ECONOMIC_EVENTS_PAST_WEEKS,
 )
 from data_visualization.services.economic_events.common import UpcomingEventGroup
-from data_visualization.services.economic_events.events_recap import (
+from data_visualization.services.economic_events.page import (
     UpcomingWeekGroup,
     _format_day_label,
     _format_week_label,
@@ -61,6 +65,9 @@ class TestEconomicEventsView(TestCase):
 
     def setUp(self) -> None:
         """Set up test fixtures."""
+        bump_visualization_page_cache(
+            cache_name=VisualizationPageCacheName.ECONOMIC_EVENTS_PAGE
+        )
         self.client: Client = Client()
         self.base_url: str = "/economic-events/"
 

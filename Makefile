@@ -32,9 +32,9 @@ install:
 	$(DOCKER_COMPOSE) exec webapp uv sync --frozen --all-groups
 	$(DOCKER_COMPOSE) exec webapp npm install
 
-# Pyright
+# Pyright — '-v /opt' uses image '/opt/.venv' -> '/opt/venv', not host '/app/.venv'
 pyright:
-	$(DOCKER_COMPOSE) exec webapp pyright
+	$(DOCKER_COMPOSE) exec webapp pyright -v /opt
 
 # Apply ruff import sort (I) and format to the whole tree
 format:

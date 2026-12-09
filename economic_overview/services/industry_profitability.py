@@ -5,11 +5,7 @@ from datetime import date
 from typing import NamedTuple, TypedDict
 
 from core.models import LocationChoices, OperationOutcomeChoices
-from core.services.cache import (
-    VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME,
-    VersionedRedisCacheName,
-    bump_versioned_redis_cache,
-)
+from core.services.cache import bump_all_versioned_redis_caches
 from core.services.calendar import get_local_today
 from core.services.concurrency import map_concurrently
 from economic_overview.models.common import (
@@ -314,11 +310,7 @@ def _build_industry_profitability_ingest_report(
         f"{len(failed)} failed."
     )
     logger.info(msg=message)
-    bump_versioned_redis_cache(
-        namespace=VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME[
-            VersionedRedisCacheName.ECONOMIC_DISPLAY
-        ]
-    )
+    bump_all_versioned_redis_caches()
     report_status: OperationOutcomeChoices
     if failed and not succeeded:
         report_status = OperationOutcomeChoices.ERROR

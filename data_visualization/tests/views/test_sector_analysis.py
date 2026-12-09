@@ -8,8 +8,11 @@ from freezegun import freeze_time
 
 from core.models import LocationChoices
 from core.testing import DjangoTemplateTestResponse, read_file_content
-from data_visualization.services.cache import bump_sector_analysis_page_cache
-from data_visualization.services.sector_analysis import SectorAnalysisPageData
+from data_visualization.services.cache import (
+    VisualizationPageCacheName,
+    bump_visualization_page_cache,
+)
+from data_visualization.services.sector_analysis.page import SectorAnalysisPageData
 from data_visualization.views.sector_analysis import (
     _SectorAnalysisPageContext,
     sector_analysis_view,
@@ -55,13 +58,14 @@ class TestSectorAnalysisView(TestCase):
 
     def setUp(self) -> None:
         """Set up test fixtures."""
-        bump_sector_analysis_page_cache()
+        bump_visualization_page_cache(
+            cache_name=VisualizationPageCacheName.SECTOR_ANALYSIS_PAGE
+        )
         self.client: Client = Client()
         self.base_url: str = "/sector-analysis/"
 
     @patch(
-        target="data_visualization.services.sector_analysis."
-        "list_earnings_watchlist_companies_for_location"
+        target="data_visualization.services.sector_analysis.page.list_earnings_watchlist_companies_for_location"
     )
     def test_sector_analysis_view_success(
         self, mock_list_earnings_watchlist_companies_for_location: MagicMock
@@ -90,8 +94,7 @@ class TestSectorAnalysisView(TestCase):
         assert response.content == _EXPECTED_US_HTML
 
     @patch(
-        target="data_visualization.services.sector_analysis."
-        "list_earnings_watchlist_companies_for_location"
+        target="data_visualization.services.sector_analysis.page.list_earnings_watchlist_companies_for_location"
     )
     def test_sector_analysis_view_region_and_date(
         self, mock_list_earnings_watchlist_companies_for_location: MagicMock

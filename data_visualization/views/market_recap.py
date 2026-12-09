@@ -14,28 +14,20 @@ from core.services.calendar import (
     get_local_today,
     is_weekly_recap_calendar_unlocked,
 )
-from data_visualization.services.config import FX_MATRIX_ORDER
 from data_visualization.services.market_recap.common import DayEventsLocationGroup
-from data_visualization.services.market_recap.day_events_recap import (
-    get_day_events_grouped_by_location,
+from data_visualization.services.market_recap.fx_metrics import FxCurrencyMetrics
+from data_visualization.services.market_recap.page import (
+    MarketRecapDisplayPayload,
+    get_market_recap_page_payload,
 )
-from data_visualization.services.market_recap.fx_metrics import (
-    FxCurrencyMetrics,
-    list_fx_currency_metrics,
-)
-from data_visualization.services.market_recap.prices import (
-    DisplayData,
-    FxMatrixEntry,
-    format_market_prices_for_recap_display,
-    get_fx_prices_matrix,
-)
+from data_visualization.services.market_recap.prices import DisplayData, FxMatrixEntry
 from data_visualization.views.common import (
     RecapDatesBaseContext,
     RecapReferenceDates,
     get_recap_dates_base_context,
     parse_recap_reference_and_previous_dates,
 )
-from market_overview.models.market_prices import AssetClassChoices, MarketPriceModel
+from market_overview.models.market_prices import MarketPriceModel
 from market_overview.services.market_data import (
     get_all_asset_prices_for_date,
     get_all_asset_prices_for_date_without_holidays,
@@ -146,20 +138,12 @@ def _build_market_recap_page_context(
     errors: _MarketRecapValidationErrors,
 ) -> _MarketRecapPageContext:
     """Assemble template context for the market recap page."""
-    data_to_display: list[DisplayData] = format_market_prices_for_recap_display(
+    display_payload: MarketRecapDisplayPayload = get_market_recap_page_payload(
+        reference_date=recap_dates.reference_date,
+        previous_date=recap_dates.previous_date,
         reference_market_prices=reference_market_prices,
         previous_market_prices=previous_market_prices,
     )
-    left_asset_classes: list[str] = [
-        str(AssetClassChoices.EQUITY_INDEX.label),
-        str(AssetClassChoices.COMMODITIES.label),
-        str(AssetClassChoices.FX.label),
-        str(AssetClassChoices.CRYPTO.label),
-        str(AssetClassChoices.OTHERS.label),
-    ]
-    right_asset_classes: list[str] = [
-        str(AssetClassChoices.RATES.label),
-    ]
     week_header: _MarketRecapWeekHeader = _get_market_recap_week_header(
         reference_date=recap_dates.reference_date
     )
@@ -168,21 +152,13 @@ def _build_market_recap_page_context(
         previous_date=base_context["previous_date"],
         default_reference_date=base_context["default_reference_date"],
         default_previous_date=base_context["default_previous_date"],
-        data_to_display=data_to_display,
-        left_asset_classes=left_asset_classes,
-        right_asset_classes=right_asset_classes,
-        fx_matrix=get_fx_prices_matrix(
-            price_date=recap_dates.reference_date,
-            previous_price_date=recap_dates.previous_date,
-        ),
-        fx_matrix_order=FX_MATRIX_ORDER,
-        fx_currency_metrics=list_fx_currency_metrics(
-            as_of=recap_dates.reference_date,
-            previous_date=recap_dates.previous_date,
-        ),
-        day_events_by_location=get_day_events_grouped_by_location(
-            event_date=recap_dates.reference_date
-        ),
+        data_to_display=display_payload["data_to_display"],
+        left_asset_classes=display_payload["left_asset_classes"],
+        right_asset_classes=display_payload["right_asset_classes"],
+        fx_matrix=display_payload["fx_matrix"],
+        fx_matrix_order=display_payload["fx_matrix_order"],
+        fx_currency_metrics=display_payload["fx_currency_metrics"],
+        day_events_by_location=display_payload["day_events_by_location"],
         week_label=week_header["week_label"],
         week_friday=week_header["week_friday"],
         week_monday=week_header["week_monday"],

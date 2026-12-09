@@ -217,6 +217,7 @@ class ScheduledTaskRunRecord(TypedDict):
 
     id: int
     event_id: int | None
+    display_name: str | None
     celery_task_id: str | None
     as_of_date: str
     started_at: str | None
@@ -258,6 +259,7 @@ def _get_scheduled_task_run_record(*, run: ScheduledTaskRun) -> ScheduledTaskRun
     return ScheduledTaskRunRecord(
         id=run.pk,
         event_id=event.id if event is not None else None,
+        display_name=event.display_name if event is not None else None,
         celery_task_id=run.celery_task_id,
         as_of_date=run.as_of_date.isoformat(),
         started_at=_format_optional_datetime(value=run.started_at),

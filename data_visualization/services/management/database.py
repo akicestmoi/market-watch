@@ -10,7 +10,7 @@ from django.db.models import Model
 
 
 class DatabaseTableInfo(TypedDict):
-    """Information about a database table."""
+    """One database table's name, row count, and on-disk size."""
 
     name: str
     display_name: str
@@ -20,17 +20,17 @@ class DatabaseTableInfo(TypedDict):
 
 
 class _ModelWithName(Protocol):
-    """Protocol for objects that have a __name__ attribute."""
+    """Django model classes expose a PascalCase '__name__' for display formatting."""
 
     __name__: str
 
 
 def _format_model_name(model: _ModelWithName) -> str:
-    """Format model class name for display.
+    """Turn a PascalCase model class name into a spaced display label.
 
-    Uses the actual model class name (e.g., CentralBankDataModel)
+    Uses the actual model class name (e.g. 'CentralBankDataModel')
     to ensure correct spacing based on camelCase.
-    Example: CentralBankDataModel -> "Central Bank Data"
+    Example: CentralBankDataModel -> "Central Bank Data".
     """
     model_name: str = model.__name__
 
@@ -50,7 +50,7 @@ def _format_model_name(model: _ModelWithName) -> str:
 
 
 def _format_table_size(size_bytes: int) -> str:
-    """Format table size in bytes."""
+    """Return a human-readable on-disk size label for one table."""
     if size_bytes < 1024:
         return f"{size_bytes} bytes"
     if size_bytes < 1024 * 1024:
@@ -64,7 +64,7 @@ def _format_table_size(size_bytes: int) -> str:
 
 
 def _get_table_size(cursor: CursorWrapper, table_name: str) -> int:
-    """Get table size."""
+    """Return the total on-disk size in bytes for one Postgres table."""
     try:
         cursor.execute(
             sql="""
@@ -73,17 +73,21 @@ def _get_table_size(cursor: CursorWrapper, table_name: str) -> int:
             """,
             params=[table_name, table_name],
         )
-        result: tuple[object, ...] | None = cursor.fetchone()
-        if result is None or len(result) < 2:
+        # Usage of tuple: Django cursor.fetchone returns a positional SQL row.
+        fetch_result: tuple[str | int, ...] | None = cursor.fetchone()
+        if fetch_result is None or len(fetch_result) < 2:
             return 0
-        size_value: object = result[1]
-        return int(size_value) if isinstance(size_value, int) else 0
+        # SELECT lists pretty size first, then the raw byte count used below.
+        size_bytes_value: str | int = fetch_result[1]
+        if not isinstance(size_bytes_value, int):
+            return 0
+        return size_bytes_value
     except Exception:
         return 0
 
 
 def get_database_information() -> list[DatabaseTableInfo]:
-    """Get information about all database tables."""
+    """Return name, count, and size for every app table plus a rolled-up Admin line."""
     tables_info: list[DatabaseTableInfo] = []
     admin_total_count: int = 0
     admin_total_size_bytes: int = 0
@@ -120,7 +124,11 @@ def get_database_information() -> list[DatabaseTableInfo]:
                     )
                 )
 
-    tables_info.sort(key=lambda x: x["size_bytes"], reverse=True)
+    def _get_table_size_bytes(table_info: DatabaseTableInfo) -> int:
+        """Return 'size_bytes' for sorting largest tables first."""
+        return table_info["size_bytes"]
+
+    tables_info.sort(key=_get_table_size_bytes, reverse=True)
 
     if admin_total_count > 0 or admin_total_size_bytes > 0:
         tables_info.append(

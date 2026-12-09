@@ -13,7 +13,7 @@ from central_banks_overview.services.probability_inference.common import (
     CentralBankProbabilityMatrix,
 )
 from core.services.calendar import get_previous_business_day
-from data_visualization.services.central_banks_recap import (
+from data_visualization.services.central_banks_recap.page import (
     get_formatted_probability_matrix_changes,
     get_formatted_probability_matrix_for_central_bank,
     list_central_bank_recap_figures,

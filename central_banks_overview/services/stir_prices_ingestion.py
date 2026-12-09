@@ -17,7 +17,6 @@ from central_banks_overview.models import (
     StirFuturesNameChoices,
     StirFuturesPriceUpdateLogModel,
 )
-from central_banks_overview.services.cache import bump_probability_matrix_cache
 from central_banks_overview.services.scrapers.common import StirFutures
 from central_banks_overview.services.scrapers.fedfunds_futures import (
     get_fedfunds_futures_prices,
@@ -25,6 +24,7 @@ from central_banks_overview.services.scrapers.fedfunds_futures import (
 from central_banks_overview.services.scrapers.tfx_mutan_futures import (
     get_mutan_futures_prices,
 )
+from core.services.cache import bump_all_versioned_redis_caches
 from core.services.orm import update_with_logs
 
 logger: Logger = logging.getLogger(name=__name__)
@@ -203,7 +203,7 @@ def ingest_stir_futures_prices(
         StirFuturesModel.objects.bulk_update(
             objs=stir_futures_to_update, fields=["price", "comment", "last_modified"]
         )
-    bump_probability_matrix_cache()
+    bump_all_versioned_redis_caches()
     return stir_futures_updated
 
 
@@ -224,7 +224,7 @@ def delete_stir_futures_prices(ids: list[int]) -> int:
     )
     deleted_count: int = futures_queryset.count()
     futures_queryset.delete()
-    bump_probability_matrix_cache()
+    bump_all_versioned_redis_caches()
     return deleted_count
 
 
@@ -264,7 +264,7 @@ def bulk_update_futures_prices(
                 none_skip_fields=["price"],
             )
         )
-    bump_probability_matrix_cache()
+    bump_all_versioned_redis_caches()
     return updated_futures
 
 
@@ -319,4 +319,4 @@ def delete_stir_futures_prices_before_date(
     StirFuturesModel.objects.filter(
         central_bank=central_bank, date__lt=price_date
     ).delete()
-    bump_probability_matrix_cache()
+    bump_all_versioned_redis_caches()

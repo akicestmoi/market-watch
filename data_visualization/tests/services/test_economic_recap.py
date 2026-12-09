@@ -7,9 +7,12 @@ from django.test import SimpleTestCase, TestCase
 from freezegun import freeze_time
 
 from core.models import LocationChoices
-from data_visualization.services.cache import bump_economic_display_cache
-from data_visualization.services.economic_recap.final_data import (
-    get_economic_recap_data,
+from data_visualization.services.cache import (
+    VisualizationPageCacheName,
+    bump_visualization_page_cache,
+)
+from data_visualization.services.economic_recap.page import (
+    get_economic_recap_page_payload,
 )
 from data_visualization.services.economic_recap.table_content.annual_gdp_growth import (
     AnnualGdpGrowthTriplet,
@@ -65,7 +68,9 @@ class TestEconomicRecapServices(TestCase):
 
     def setUp(self) -> None:
         """Set up test fixtures."""
-        bump_economic_display_cache()
+        bump_visualization_page_cache(
+            cache_name=VisualizationPageCacheName.ECONOMIC_DATA_DISPLAY
+        )
         EconomicDataModel.objects.all().delete()
         EconomicIndicatorInformationModel.objects.all().delete()
         self.indicator: EconomicIndicatorInformationModel = (
@@ -96,12 +101,12 @@ class TestEconomicRecapServices(TestCase):
         )
 
     @patch(
-        target="data_visualization.services.economic_recap.final_data.get_cached_economic_display"
+        target="data_visualization.services.economic_recap.page.get_cached_visualization_page"
     )
     @patch(
-        target="data_visualization.services.economic_recap.final_data.set_cached_economic_display"
+        target="data_visualization.services.economic_recap.page.set_cached_visualization_page"
     )
-    def test_get_economic_recap_data_uses_redis_cache(
+    def test_get_economic_recap_page_payload_uses_redis_cache(
         self, mock_set_cache: MagicMock, mock_get_cache: MagicMock
     ) -> None:
         """
@@ -157,20 +162,20 @@ class TestEconomicRecapServices(TestCase):
         ]
         mock_get_cache.return_value = cached_payload
 
-        result: list[EconomicRecapCategoryGroup] = get_economic_recap_data(
+        result: list[EconomicRecapCategoryGroup] = get_economic_recap_page_payload(
             locations=[LocationChoices.FR]
         )
 
         assert result == cached_payload
         mock_set_cache.assert_not_called()
 
-    def test_get_economic_recap_data_success(self) -> None:
+    def test_get_economic_recap_page_payload_success(self) -> None:
         """
         GIVEN existing economic data
         WHEN getting economic recap data
         THEN the correct data with current, previous, and change is returned
         """
-        result: list[EconomicRecapCategoryGroup] = get_economic_recap_data(
+        result: list[EconomicRecapCategoryGroup] = get_economic_recap_page_payload(
             locations=[LocationChoices.FR]
         )
         assert result == [
@@ -227,7 +232,9 @@ class TestEconomicRecapServices(TestCase):
             )
         ]
 
-    def test_get_economic_recap_data_aligns_shared_type_across_locations(self) -> None:
+    def test_get_economic_recap_page_payload_aligns_shared_type_across_locations(
+        self,
+    ) -> None:
         """
         GIVEN the same indicator type seeded for FR and US
         WHEN getting economic recap data for both locations
@@ -272,7 +279,7 @@ class TestEconomicRecapServices(TestCase):
             data_value=150.0,
         )
 
-        result: list[EconomicRecapCategoryGroup] = get_economic_recap_data(
+        result: list[EconomicRecapCategoryGroup] = get_economic_recap_page_payload(
             locations=[LocationChoices.FR, LocationChoices.US]
         )
         assert result == [
@@ -437,7 +444,7 @@ class TestEconomicRecapServices(TestCase):
             ),
         ]
 
-    def test_get_economic_recap_data_country_only_type_pads_other_locations(
+    def test_get_economic_recap_page_payload_country_only_type_pads_other_locations(
         self,
     ) -> None:
         """
@@ -470,7 +477,7 @@ class TestEconomicRecapServices(TestCase):
             data_value=200.0,
         )
 
-        result: list[EconomicRecapCategoryGroup] = get_economic_recap_data(
+        result: list[EconomicRecapCategoryGroup] = get_economic_recap_page_payload(
             locations=[LocationChoices.FR, LocationChoices.US]
         )
         assert result == [
@@ -630,7 +637,9 @@ class TestEconomicRecapServices(TestCase):
             ),
         ]
 
-    def test_get_economic_recap_data_duplicate_type_in_location_uses_name(self) -> None:
+    def test_get_economic_recap_page_payload_duplicate_type_in_location_uses_name(
+        self,
+    ) -> None:
         """
         GIVEN two JP indicators sharing the same type
         WHEN getting economic recap data
@@ -671,7 +680,7 @@ class TestEconomicRecapServices(TestCase):
             indicator=medium, period=self.first_period, data_value=5.0
         )
 
-        result: list[EconomicRecapCategoryGroup] = get_economic_recap_data(
+        result: list[EconomicRecapCategoryGroup] = get_economic_recap_page_payload(
             locations=[LocationChoices.JP]
         )
         assert result == [
@@ -758,7 +767,7 @@ class TestEconomicRecapServices(TestCase):
             )
         ]
 
-    def test_get_economic_recap_data_same_type_different_categories_uses_type(
+    def test_get_economic_recap_page_payload_same_type_different_categories_uses_type(
         self,
     ) -> None:
         """
@@ -805,7 +814,7 @@ class TestEconomicRecapServices(TestCase):
             indicator=business_investment, period=self.first_period, data_value=80.0
         )
 
-        result: list[EconomicRecapCategoryGroup] = get_economic_recap_data(
+        result: list[EconomicRecapCategoryGroup] = get_economic_recap_page_payload(
             locations=[LocationChoices.US]
         )
         assert result == [
@@ -903,7 +912,9 @@ class TestEconomicRecapServices(TestCase):
             ),
         ]
 
-    def test_get_economic_recap_data_trade_order_follows_catalog_ids(self) -> None:
+    def test_get_economic_recap_page_payload_trade_order_follows_catalog_ids(
+        self,
+    ) -> None:
         """
         GIVEN FR Current Account seeded with a lower id than FR REER
         WHEN getting economic recap data for FR only
@@ -944,7 +955,7 @@ class TestEconomicRecapServices(TestCase):
             indicator=fr_reer, period=self.first_period, data_value=100.0
         )
 
-        result: list[EconomicRecapCategoryGroup] = get_economic_recap_data(
+        result: list[EconomicRecapCategoryGroup] = get_economic_recap_page_payload(
             locations=[LocationChoices.FR]
         )
         trade_entries: list[EconomicRecapItem] = result[0]["subcategories"][0][
@@ -955,13 +966,13 @@ class TestEconomicRecapServices(TestCase):
             "Real Effective Exchange Rate",
         ]
 
-    def test_get_economic_recap_data_no_location(self) -> None:
+    def test_get_economic_recap_page_payload_no_location(self) -> None:
         """
         GIVEN only FR indicators exist
         WHEN getting economic recap data for JP
         THEN no placeholder lines are invented for missing locations' indicators
         """
-        result: list[EconomicRecapCategoryGroup] = get_economic_recap_data(
+        result: list[EconomicRecapCategoryGroup] = get_economic_recap_page_payload(
             locations=[LocationChoices.JP]
         )
         assert result == []

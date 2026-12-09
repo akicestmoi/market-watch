@@ -9,8 +9,8 @@ from freezegun import freeze_time
 
 from core.models import LocationChoices
 from core.testing import DjangoTemplateTestResponse
-from data_visualization.services.bond_markets.bond_auction import BondAuctionPageData
-from data_visualization.services.bond_markets.bond_ownership_page import (
+from data_visualization.services.bond_market.page import (
+    BondAuctionPageData,
     BondOwnershipPageData,
 )
 from data_visualization.views.bond_market import (
@@ -52,12 +52,14 @@ class TestBondMarketView(TestCase):
         self.client: Client = Client()
         self.base_url: str = "/bond-market/"
 
-    @patch(target="data_visualization.views.bond_market.get_bond_ownership_page_data")
-    @patch(target="data_visualization.views.bond_market.get_bond_auction_page_data")
+    @patch(
+        target="data_visualization.views.bond_market.get_bond_ownership_page_payload"
+    )
+    @patch(target="data_visualization.views.bond_market.get_bond_auction_page_payload")
     def test_bond_market_view_defaults_to_us_auction(
         self,
-        mock_get_bond_auction_page_data: MagicMock,
-        mock_get_bond_ownership_page_data: MagicMock,
+        mock_get_bond_auction_page_payload: MagicMock,
+        mock_get_bond_ownership_page_payload: MagicMock,
     ) -> None:
         """
         GIVEN no mode, region, or target date
@@ -68,7 +70,7 @@ class TestBondMarketView(TestCase):
             location="US",
             reference_date="2025-12-15",
         )
-        mock_get_bond_auction_page_data.return_value = auction_page_data
+        mock_get_bond_auction_page_payload.return_value = auction_page_data
 
         response: DjangoTemplateTestResponse = self.client.get(path=self.base_url)
 
@@ -89,18 +91,20 @@ class TestBondMarketView(TestCase):
             page_data=auction_page_data,
             ownership_page_data=None,
         )
-        mock_get_bond_auction_page_data.assert_called_once_with(
+        mock_get_bond_auction_page_payload.assert_called_once_with(
             location=LocationChoices.US,
             reference_date=date(year=2025, month=12, day=15),
         )
-        mock_get_bond_ownership_page_data.assert_not_called()
+        mock_get_bond_ownership_page_payload.assert_not_called()
 
-    @patch(target="data_visualization.views.bond_market.get_bond_ownership_page_data")
-    @patch(target="data_visualization.views.bond_market.get_bond_auction_page_data")
+    @patch(
+        target="data_visualization.views.bond_market.get_bond_ownership_page_payload"
+    )
+    @patch(target="data_visualization.views.bond_market.get_bond_auction_page_payload")
     def test_bond_market_view_ownership_mode(
         self,
-        mock_get_bond_auction_page_data: MagicMock,
-        mock_get_bond_ownership_page_data: MagicMock,
+        mock_get_bond_auction_page_payload: MagicMock,
+        mock_get_bond_ownership_page_payload: MagicMock,
     ) -> None:
         """
         GIVEN an ownership mode request that still carries a region and date
@@ -108,7 +112,7 @@ class TestBondMarketView(TestCase):
         THEN ownership charts load and the auction payload is left out
         """
         ownership_page_data: BondOwnershipPageData = _ownership_page_data()
-        mock_get_bond_ownership_page_data.return_value = ownership_page_data
+        mock_get_bond_ownership_page_payload.return_value = ownership_page_data
 
         response: DjangoTemplateTestResponse = self.client.get(
             path=self.base_url,
@@ -135,15 +139,17 @@ class TestBondMarketView(TestCase):
             page_data=None,
             ownership_page_data=ownership_page_data,
         )
-        mock_get_bond_ownership_page_data.assert_called_once_with()
-        mock_get_bond_auction_page_data.assert_not_called()
+        mock_get_bond_ownership_page_payload.assert_called_once_with()
+        mock_get_bond_auction_page_payload.assert_not_called()
 
-    @patch(target="data_visualization.views.bond_market.get_bond_ownership_page_data")
-    @patch(target="data_visualization.views.bond_market.get_bond_auction_page_data")
+    @patch(
+        target="data_visualization.views.bond_market.get_bond_ownership_page_payload"
+    )
+    @patch(target="data_visualization.views.bond_market.get_bond_auction_page_payload")
     def test_bond_market_view_invalid_mode_and_region(
         self,
-        mock_get_bond_auction_page_data: MagicMock,
-        mock_get_bond_ownership_page_data: MagicMock,
+        mock_get_bond_auction_page_payload: MagicMock,
+        mock_get_bond_ownership_page_payload: MagicMock,
     ) -> None:
         """
         GIVEN a mode and region the page does not offer
@@ -154,7 +160,7 @@ class TestBondMarketView(TestCase):
             location="US",
             reference_date="2025-12-15",
         )
-        mock_get_bond_auction_page_data.return_value = auction_page_data
+        mock_get_bond_auction_page_payload.return_value = auction_page_data
 
         response: DjangoTemplateTestResponse = self.client.get(
             path=self.base_url,
@@ -177,4 +183,4 @@ class TestBondMarketView(TestCase):
             page_data=auction_page_data,
             ownership_page_data=None,
         )
-        mock_get_bond_ownership_page_data.assert_not_called()
+        mock_get_bond_ownership_page_payload.assert_not_called()

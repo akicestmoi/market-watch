@@ -520,7 +520,11 @@
         if (!params.get("reference_date")) {
           params.set("reference_date", pageData.reference_date);
         }
-        window.location.search = params.toString();
+        if (typeof window.setLocationSearch === "function") {
+          window.setLocationSearch(params.toString());
+        } else {
+          window.location.search = params.toString();
+        }
       });
     });
 
@@ -531,7 +535,11 @@
         if (!dateInput.value) {
           return;
         }
-        form.submit();
+        if (typeof window.submitFormWithPageLoader === "function") {
+          window.submitFormWithPageLoader(form);
+        } else {
+          form.submit();
+        }
       });
     }
 
@@ -539,7 +547,11 @@
     if (lastButton && form && dateInput) {
       lastButton.addEventListener("click", () => {
         dateInput.value = defaultReferenceDate;
-        form.submit();
+        if (typeof window.submitFormWithPageLoader === "function") {
+          window.submitFormWithPageLoader(form);
+        } else {
+          form.submit();
+        }
       });
     }
   }

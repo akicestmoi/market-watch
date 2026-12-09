@@ -81,7 +81,7 @@ class AssetNames(TypedDict):
     full_name: str
 
 
-class _GetAssetNamesFilters(TypedDict, total=False):
+class GetAssetNamesFilters(TypedDict, total=False):
     """Optional filters for 'get_asset_names'."""
 
     asset_class: AssetClassChoices | None
@@ -90,7 +90,7 @@ class _GetAssetNamesFilters(TypedDict, total=False):
     source: PriceSourceChoices | None
 
 
-def get_asset_names(filters: _GetAssetNamesFilters) -> list[AssetNames]:
+def get_asset_names(filters: GetAssetNamesFilters) -> list[AssetNames]:
     """Get all assets based on unique short_name and full_name pair."""
     asset_names: list[AssetNames] = []
     # Usage of dict: keys are Django ORM lookup field names; values are filter values.

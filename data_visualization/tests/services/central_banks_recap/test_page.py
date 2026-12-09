@@ -16,7 +16,7 @@ from central_banks_overview.services.probability_inference.common import (
     ProbabilitiesByStep,
 )
 from core.models import LocationChoices
-from data_visualization.services.central_banks_recap import (
+from data_visualization.services.central_banks_recap.page import (
     CentralBankRecapFigure,
     get_formatted_probability_matrix_changes,
     get_formatted_probability_matrix_for_central_bank,
@@ -345,7 +345,7 @@ class TestCentralBankRecapServices(TestCase):
         ]
 
     @patch(
-        target="data_visualization.services.central_banks_recap.get_central_bank_next_meeting_date"
+        target="data_visualization.services.central_banks_recap.page.get_central_bank_next_meeting_date"
     )
     def test_list_central_bank_recap_figures_no_next_meeting(
         self, mock_next_meeting: MagicMock
@@ -422,7 +422,7 @@ class TestCentralBankRecapServices(TestCase):
         ]
 
     @patch(
-        target="data_visualization.services.central_banks_recap.get_central_bank_probability_matrices"
+        target="data_visualization.services.central_banks_recap.page.get_central_bank_probability_matrices"
     )
     def test_get_formatted_probability_matrix_for_central_bank_success(
         self, mock_get_matrices: MagicMock
@@ -475,7 +475,7 @@ class TestCentralBankRecapServices(TestCase):
         )
 
     @patch(
-        target="data_visualization.services.central_banks_recap.get_central_bank_probability_matrices"
+        target="data_visualization.services.central_banks_recap.page.get_central_bank_probability_matrices"
     )
     def test_get_formatted_probability_matrix_for_central_bank_not_found(
         self, mock_get_matrices: MagicMock
@@ -494,7 +494,7 @@ class TestCentralBankRecapServices(TestCase):
         assert result is None
 
     @patch(
-        target="data_visualization.services.central_banks_recap.get_central_bank_probability_matrices"
+        target="data_visualization.services.central_banks_recap.page.get_central_bank_probability_matrices"
     )
     def test_get_formatted_probability_matrix_for_central_bank_all_empty_probabilities(
         self, mock_get_matrices: MagicMock
@@ -760,7 +760,7 @@ class TestCentralBankRecapServices(TestCase):
         )
 
     @patch(
-        target="data_visualization.services.central_banks_recap.get_central_bank_probability_matrices"
+        target="data_visualization.services.central_banks_recap.page.get_central_bank_probability_matrices"
     )
     def test_get_formatted_probability_matrix_changes_with_meeting_dates_override(
         self, mock_get_matrices: MagicMock

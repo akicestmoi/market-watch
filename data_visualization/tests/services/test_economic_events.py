@@ -13,6 +13,10 @@ from bond_market_overview.models.bond_auctions import (
     BondAuctionTenorBucketChoices,
 )
 from core.models import LocationChoices
+from data_visualization.services.cache import (
+    VisualizationPageCacheName,
+    bump_visualization_page_cache,
+)
 from data_visualization.services.config import (
     ECONOMIC_EVENTS_CACHED_WEEKS,
     ECONOMIC_EVENTS_PAST_WEEKS,
@@ -30,15 +34,15 @@ from data_visualization.services.economic_events.common import (
 from data_visualization.services.economic_events.earnings import (
     get_upcoming_earnings_events,
 )
-from data_visualization.services.economic_events.events_recap import (
+from data_visualization.services.economic_events.holidays import (
+    get_upcoming_holidays_events,
+)
+from data_visualization.services.economic_events.page import (
     UpcomingWeekGroup,
     _format_day_label,
     _format_week_label,
     _get_upcoming_events,
-    group_upcoming_events_by_week,
-)
-from data_visualization.services.economic_events.holidays import (
-    get_upcoming_holidays_events,
+    get_economic_events_page_payload,
 )
 from data_visualization.services.economic_events.publications import (
     get_upcoming_events_from_publication_schedules,
@@ -107,7 +111,7 @@ def _expected_cached_weeks(
 class TestGroupUpcomingEventsByWeek(TestCase):
     """Tests for ISO-week paging of upcoming events (two weeks per page)."""
 
-    def test_group_upcoming_events_by_week(self) -> None:
+    def test_get_economic_events_page_payload(self) -> None:
         """
         GIVEN day-level upcoming events spanning the focus and next weeks
         WHEN grouping by week
@@ -150,8 +154,8 @@ class TestGroupUpcomingEventsByWeek(TestCase):
                 events=[next_week_event],
             ),
         ]
-        upcoming_week_groups: list[UpcomingWeekGroup] = group_upcoming_events_by_week(
-            upcoming_events=upcoming, today=today
+        upcoming_week_groups: list[UpcomingWeekGroup] = (
+            get_economic_events_page_payload(upcoming_events=upcoming, today=today)
         )
         assert upcoming_week_groups == _expected_cached_weeks(
             today=today,
@@ -162,7 +166,7 @@ class TestGroupUpcomingEventsByWeek(TestCase):
             },
         )
 
-    def test_group_upcoming_events_focus_week_after_friday(self) -> None:
+    def test_get_economic_events_page_payload_focus_week_after_friday(self) -> None:
         """
         GIVEN today is Saturday and only next-week events exist
         WHEN grouping by week
@@ -187,8 +191,8 @@ class TestGroupUpcomingEventsByWeek(TestCase):
                 events=[next_week_event],
             ),
         ]
-        upcoming_week_groups: list[UpcomingWeekGroup] = group_upcoming_events_by_week(
-            upcoming_events=upcoming, today=today
+        upcoming_week_groups: list[UpcomingWeekGroup] = (
+            get_economic_events_page_payload(upcoming_events=upcoming, today=today)
         )
         assert upcoming_week_groups == _expected_cached_weeks(
             today=today,
@@ -196,7 +200,7 @@ class TestGroupUpcomingEventsByWeek(TestCase):
             events_by_date={"2025-12-22": [next_week_event]},
         )
 
-    def test_group_upcoming_events_includes_empty_weekdays(self) -> None:
+    def test_get_economic_events_page_payload_includes_empty_weekdays(self) -> None:
         """
         GIVEN events on only one weekday
         WHEN grouping by week
@@ -221,8 +225,8 @@ class TestGroupUpcomingEventsByWeek(TestCase):
                 events=[wednesday_event],
             ),
         ]
-        upcoming_week_groups: list[UpcomingWeekGroup] = group_upcoming_events_by_week(
-            upcoming_events=upcoming, today=today
+        upcoming_week_groups: list[UpcomingWeekGroup] = (
+            get_economic_events_page_payload(upcoming_events=upcoming, today=today)
         )
         assert upcoming_week_groups == _expected_cached_weeks(
             today=today,
@@ -230,7 +234,9 @@ class TestGroupUpcomingEventsByWeek(TestCase):
             events_by_date={"2025-12-17": [wednesday_event]},
         )
 
-    def test_group_upcoming_events_includes_cached_forward_weeks(self) -> None:
+    def test_get_economic_events_page_payload_includes_cached_forward_weeks(
+        self,
+    ) -> None:
         """
         GIVEN an event three weeks after the focus Monday
         WHEN grouping by week
@@ -255,8 +261,8 @@ class TestGroupUpcomingEventsByWeek(TestCase):
                 events=[far_event],
             ),
         ]
-        upcoming_week_groups: list[UpcomingWeekGroup] = group_upcoming_events_by_week(
-            upcoming_events=upcoming, today=today
+        upcoming_week_groups: list[UpcomingWeekGroup] = (
+            get_economic_events_page_payload(upcoming_events=upcoming, today=today)
         )
         assert upcoming_week_groups == _expected_cached_weeks(
             today=today,
@@ -264,7 +270,9 @@ class TestGroupUpcomingEventsByWeek(TestCase):
             events_by_date={"2026-01-05": [far_event]},
         )
 
-    def test_group_upcoming_events_omits_events_beyond_forward_cache(self) -> None:
+    def test_get_economic_events_page_payload_omits_events_beyond_forward_cache(
+        self,
+    ) -> None:
         """
         GIVEN an event after the last cached forward week
         WHEN grouping by week
@@ -289,8 +297,8 @@ class TestGroupUpcomingEventsByWeek(TestCase):
                 events=[far_event],
             ),
         ]
-        upcoming_week_groups: list[UpcomingWeekGroup] = group_upcoming_events_by_week(
-            upcoming_events=upcoming, today=today
+        upcoming_week_groups: list[UpcomingWeekGroup] = (
+            get_economic_events_page_payload(upcoming_events=upcoming, today=today)
         )
         assert upcoming_week_groups == _expected_cached_weeks(
             today=today,
@@ -305,6 +313,9 @@ class TestUpcomingEvents(TestCase):
 
     def setUp(self) -> None:
         """Set up test fixtures."""
+        bump_visualization_page_cache(
+            cache_name=VisualizationPageCacheName.ECONOMIC_EVENTS_PAGE
+        )
         self.indicator: EconomicIndicatorInformationModel = (
             EconomicIndicatorInformationModel.objects.create(
                 id=1,
@@ -321,13 +332,13 @@ class TestUpcomingEvents(TestCase):
         )
 
     @patch(
-        target="data_visualization.services.economic_events.events_recap.get_upcoming_events_from_publication_schedules"
+        target="data_visualization.services.economic_events.page.get_upcoming_events_from_publication_schedules"
     )
     @patch(
-        target="data_visualization.services.economic_events.events_recap.get_upcoming_central_bank_events"
+        target="data_visualization.services.economic_events.page.get_upcoming_central_bank_events"
     )
     @patch(
-        target="data_visualization.services.economic_events.events_recap.get_upcoming_holidays_events"
+        target="data_visualization.services.economic_events.page.get_upcoming_holidays_events"
     )
     def test_get_upcoming_events_success(
         self, mock_holidays: MagicMock, mock_cb: MagicMock, mock_publications: MagicMock
@@ -520,9 +531,7 @@ class TestUpcomingEvents(TestCase):
             ]
         }
 
-    @patch(
-        target="data_visualization.services.economic_events.events_recap.get_local_today"
-    )
+    @patch(target="data_visualization.services.economic_events.page.get_local_today")
     def test_get_upcoming_events_starts_from_cached_window_monday(
         self, mock_get_local_today: MagicMock
     ) -> None:
@@ -567,7 +576,9 @@ class TestUpcomingEvents(TestCase):
             event_type=UpcomingEventType.ECONOMIC,
             period="",
         )
-        upcoming_week_groups: list[UpcomingWeekGroup] = group_upcoming_events_by_week()
+        upcoming_week_groups: list[UpcomingWeekGroup] = (
+            get_economic_events_page_payload()
+        )
         assert upcoming_week_groups == _expected_cached_weeks(
             today=date(year=2025, month=12, day=18),
             focus_week_start=date(year=2025, month=12, day=15),

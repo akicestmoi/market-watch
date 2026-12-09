@@ -6,6 +6,7 @@ from datetime import date, timedelta
 from typing import NamedTuple, Protocol, TypedDict
 
 from core.models import LocationChoices, OperationOutcomeChoices
+from core.services.cache import bump_all_versioned_redis_caches
 from core.services.calendar import get_market_watch_as_of_date
 from core.services.concurrency import get_scraper_max_workers, map_concurrently
 from core.services.orm import upsert_with_logs
@@ -193,6 +194,7 @@ def ingest_market_data(
             logging_on_fields=["price"],
             none_skip_fields=["price"],
         )
+    bump_all_versioned_redis_caches()
     return IngestionNotUpdatedResult(
         asset_not_updated=[data["asset"].short_name for data in asset_not_updated],
         asset_not_updated_holiday=[

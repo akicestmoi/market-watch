@@ -1,0 +1,137 @@
+/* Shared brand loading treatment (full-page + in-page popup). */
+
+.page-loader-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10050;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background:
+        radial-gradient(ellipse at 30% 20%, rgba(59, 130, 246, 0.28), transparent 55%),
+        radial-gradient(ellipse at 70% 80%, rgba(14, 165, 233, 0.18), transparent 50%),
+        rgba(15, 23, 42, 0.92);
+    backdrop-filter: blur(6px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease-out;
+}
+
+/* Author `display: flex` would otherwise beat the UA `[hidden]` rule. */
+.page-loader-overlay[hidden] {
+    display: none !important;
+}
+
+.page-loader-overlay.is-visible {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.page-loader-panel {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1.25rem;
+    padding: 1.5rem 2rem;
+    max-width: 90vw;
+}
+
+.page-loader-logo {
+    width: min(220px, 55vw);
+    height: auto;
+    filter: drop-shadow(0 8px 24px rgba(59, 130, 246, 0.35));
+    animation: page-loader-logo-pulse 1.6s ease-in-out infinite;
+}
+
+.page-loader-label {
+    margin: 0;
+    font-family: "Inter", sans-serif;
+    font-weight: 600;
+    font-size: 0.95rem;
+    letter-spacing: 0.04em;
+    color: #e2e8f0;
+}
+
+.page-loader-track {
+    width: min(220px, 55vw);
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.25);
+    overflow: hidden;
+}
+
+.page-loader-bar {
+    width: 40%;
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #60a5fa, #38bdf8, #3b82f6);
+    animation: page-loader-bar-slide 1.1s ease-in-out infinite;
+}
+
+@keyframes page-loader-bar-slide {
+    0% {
+        transform: translateX(-120%);
+    }
+
+    100% {
+        transform: translateX(320%);
+    }
+}
+
+@keyframes page-loader-logo-pulse {
+    0%,
+    100% {
+        transform: scale(1);
+        opacity: 1;
+    }
+
+    50% {
+        transform: scale(1.03);
+        opacity: 0.88;
+    }
+}
+
+/* In-page popup: same brand panel, dimmed page behind a compact card. */
+
+.in-page-loader-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10040;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: rgba(15, 23, 42, 0.55);
+    backdrop-filter: blur(3px);
+}
+
+.in-page-loader-overlay.is-visible {
+    display: flex;
+}
+
+.in-page-loader-modal {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1.1rem;
+    padding: 1.75rem 2.25rem;
+    min-width: min(280px, 86vw);
+    border-radius: 14px;
+    border: 1px solid rgba(96, 165, 250, 0.45);
+    background:
+        radial-gradient(ellipse at 30% 20%, rgba(59, 130, 246, 0.28), transparent 55%),
+        radial-gradient(ellipse at 70% 80%, rgba(14, 165, 233, 0.18), transparent 50%),
+        rgba(15, 23, 42, 0.96);
+    box-shadow: 0 18px 40px rgba(15, 23, 42, 0.45);
+}
+
+.in-page-loader-modal .page-loader-logo {
+    width: min(160px, 42vw);
+}
+
+.in-page-loader-modal .page-loader-track {
+    width: min(160px, 42vw);
+}
+
+.in-page-loader-modal .page-loader-label {
+    text-align: center;
+}

@@ -26,11 +26,7 @@ from bond_market_overview.services.scrapers.bond_holders.fred import (
     list_fred_z1_bond_holders,
 )
 from core.models import LocationChoices
-from core.services.cache import (
-    VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME,
-    VersionedRedisCacheName,
-    bump_versioned_redis_cache,
-)
+from core.services.cache import bump_all_versioned_redis_caches
 from core.services.calendar import get_local_today
 from core.services.locks import acquire_redis_lock
 from core.services.orm import upsert_with_logs
@@ -229,11 +225,7 @@ def ingest_bond_holders(
                     end_date=window_end,
                 )
             )
-    bump_versioned_redis_cache(
-        namespace=VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME[
-            VersionedRedisCacheName.BOND_MARKET_PAGE
-        ]
-    )
+    bump_all_versioned_redis_caches()
     return BondHolderIngestionRunResult(
         start_date=window_start.isoformat(),
         end_date=window_end.isoformat(),

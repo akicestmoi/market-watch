@@ -14,8 +14,8 @@ from central_banks_overview.models import (
     CentralBankDataModel,
     CentralBankMeetingModel,
 )
-from central_banks_overview.services.cache import bump_probability_matrix_cache
 from central_banks_overview.services.config import CENTRAL_BANKS_DATA_JSON
+from core.services.cache import bump_all_versioned_redis_caches
 from core.services.calculations.time_series import (
     ValueChangeType,
     calculate_value_change,
@@ -183,7 +183,7 @@ def ingest_central_bank_data(
                 data_name=series_info["full_name"], date=date_to_ingest
             )
         )
-    bump_probability_matrix_cache()
+    bump_all_versioned_redis_caches()
     return central_bank_data_updated
 
 

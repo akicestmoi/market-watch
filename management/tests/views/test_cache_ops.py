@@ -26,25 +26,10 @@ class TestBumpAllCachesView(APITestCase):
         """
         mock_bump_all_versioned_redis_caches.return_value = [
             VersionedRedisCacheBumpResult(
-                name=VersionedRedisCacheName.ECONOMIC_DISPLAY.value,
+                name=cache_name.value,
                 version="3",
-            ),
-            VersionedRedisCacheBumpResult(
-                name=VersionedRedisCacheName.SECTOR_ANALYSIS_PAGE.value,
-                version="3",
-            ),
-            VersionedRedisCacheBumpResult(
-                name=VersionedRedisCacheName.BOND_MARKET_PAGE.value,
-                version="3",
-            ),
-            VersionedRedisCacheBumpResult(
-                name=VersionedRedisCacheName.EARNINGS_WATCHLIST_COMPANIES.value,
-                version="3",
-            ),
-            VersionedRedisCacheBumpResult(
-                name=VersionedRedisCacheName.PROBABILITY_MATRIX.value,
-                version="3",
-            ),
+            )
+            for cache_name in VersionedRedisCacheName
         ]
 
         response: Response = self.client.post(path=self.base_url)
@@ -53,11 +38,8 @@ class TestBumpAllCachesView(APITestCase):
         assert response.json() == {
             "message": "All version-stamped caches bumped.",
             "caches": [
-                {"name": "economic_display", "version": "3"},
-                {"name": "sector_analysis_page", "version": "3"},
-                {"name": "bond_market_page", "version": "3"},
-                {"name": "earnings_watchlist_companies", "version": "3"},
-                {"name": "probability_matrix", "version": "3"},
+                {"name": cache_name.value, "version": "3"}
+                for cache_name in VersionedRedisCacheName
             ],
         }
         mock_bump_all_versioned_redis_caches.assert_called_once_with()

@@ -14,11 +14,7 @@ from django.db.models import QuerySet
 from pydantic import TypeAdapter, ValidationError
 
 from core.models import LocationChoices
-from core.services.cache import (
-    VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME,
-    VersionedRedisCacheName,
-    bump_versioned_redis_cache,
-)
+from core.services.cache import bump_all_versioned_redis_caches
 from market_overview.models.common import EquityIndexChoices
 from market_overview.models.sector_analysis import (
     IndexMemberModel,
@@ -644,11 +640,7 @@ def ingest_equity_index_subsector_daily_moves_for_date_range(
         )
         if result is not None:
             results.append(result)
-    bump_versioned_redis_cache(
-        namespace=VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME[
-            VersionedRedisCacheName.SECTOR_ANALYSIS_PAGE
-        ]
-    )
+    bump_all_versioned_redis_caches()
     return results
 
 

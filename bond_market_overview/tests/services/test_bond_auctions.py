@@ -31,10 +31,6 @@ from bond_market_overview.services.scrapers.bond_auctions.common import (
     estimate_maturity_date_from_announced_tenor_label,
 )
 from core.models import LocationChoices
-from core.services.cache import (
-    VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME,
-    VersionedRedisCacheName,
-)
 
 
 class TestBondAuctionLockKeys(TestCase):
@@ -191,7 +187,7 @@ class TestIngestBondAuctions(TestCase):
     """Test cases for bond-auction ingest upsert and YTD totals."""
 
     @patch(
-        target="bond_market_overview.services.bond_auctions.bump_versioned_redis_cache"
+        target="bond_market_overview.services.bond_auctions.bump_all_versioned_redis_caches"
     )
     @patch(
         target="bond_market_overview.services.bond_auctions.SOURCE_SCRAP_MAP",
@@ -294,10 +290,11 @@ class TestIngestBondAuctions(TestCase):
                 yield_tail_bps=None,
             )
         ]
+        # Two ingest runs each bump every version-stamped cache once.
         assert mock_bump_bond_market_page_cache.call_count == 2
 
     @patch(
-        target="bond_market_overview.services.bond_auctions.bump_versioned_redis_cache"
+        target="bond_market_overview.services.bond_auctions.bump_all_versioned_redis_caches"
     )
     @patch(
         target="bond_market_overview.services.bond_auctions.SOURCE_SCRAP_MAP",
@@ -359,7 +356,7 @@ class TestIngestBondAuctions(TestCase):
         mock_bump_bond_market_page_cache.assert_called()
 
     @patch(
-        target="bond_market_overview.services.bond_auctions.bump_versioned_redis_cache"
+        target="bond_market_overview.services.bond_auctions.bump_all_versioned_redis_caches"
     )
     @patch(
         target="bond_market_overview.services.bond_auctions.SOURCE_SCRAP_MAP",
@@ -444,11 +441,7 @@ class TestIngestBondAuctions(TestCase):
             bid_to_cover=2.25,
             yield_tail_bps=None,
         )
-        mock_bump_bond_market_page_cache.assert_called_once_with(
-            namespace=VERSIONED_REDIS_CACHE_NAMESPACE_BY_NAME[
-                VersionedRedisCacheName.BOND_MARKET_PAGE
-            ]
-        )
+        mock_bump_bond_market_page_cache.assert_called_once_with()
 
     def test_list_bond_auction_results_bid_width_bps(self) -> None:
         """
@@ -492,7 +485,7 @@ class TestIngestBondAuctionsMissingResults(TestCase):
     """Tests for recording scraped auctions that still lack published results."""
 
     @patch(
-        target="bond_market_overview.services.bond_auctions.bump_versioned_redis_cache"
+        target="bond_market_overview.services.bond_auctions.bump_all_versioned_redis_caches"
     )
     @patch(
         target="bond_market_overview.services.bond_auctions.SOURCE_SCRAP_MAP",
@@ -614,4 +607,4 @@ class TestIngestBondAuctionsMissingResults(TestCase):
                 ),
             ],
         )
-        mock_bump_bond_market_page_cache.assert_called_once()
+        mock_bump_bond_market_page_cache.assert_called_once_with()

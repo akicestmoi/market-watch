@@ -69,7 +69,11 @@ if (yieldCurveLocationSelect) {
     }
     // Clear spread_rate when location changes
     params.delete("spread_rate");
-    window.location.search = params.toString();
+    if (typeof window.setLocationSearch === "function") {
+      window.setLocationSearch(params.toString());
+    } else {
+      window.location.search = params.toString();
+    }
   });
 }
 handleDropdownChange("equityIndexSelect", "equity_index_name");
@@ -90,7 +94,11 @@ if (spreadRateSelect) {
     }
     // Update button visibility before reload
     toggleRemoveButton("spreadRemoveBtn", selected);
-    window.location.search = params.toString();
+    if (typeof window.setLocationSearch === "function") {
+      window.setLocationSearch(params.toString());
+    } else {
+      window.location.search = params.toString();
+    }
   });
 }
 
@@ -208,7 +216,11 @@ if (previousCurveDateInput) {
     params.set("previous_curve_date", previousCurveDate);
 
     // Reload the page with new parameters
-    window.location.search = params.toString();
+    if (typeof window.setLocationSearch === "function") {
+      window.setLocationSearch(params.toString());
+    } else {
+      window.location.search = params.toString();
+    }
   });
 }
 
@@ -265,7 +277,11 @@ function updateChartDuration(chartType, duration) {
   params.set(`${chartType}_chart_duration`, duration);
 
   // Reload the page with new parameters
-  window.location.search = params.toString();
+  if (typeof window.setLocationSearch === "function") {
+      window.setLocationSearch(params.toString());
+    } else {
+      window.location.search = params.toString();
+    }
 }
 
 // ==========================================
@@ -386,7 +402,11 @@ function updateRegion(region) {
   }
 
   // Reload the page with region values
-  window.location.search = params.toString();
+  if (typeof window.setLocationSearch === "function") {
+      window.setLocationSearch(params.toString());
+    } else {
+      window.location.search = params.toString();
+    }
 }
 
 /**
@@ -422,7 +442,11 @@ function initializeCustomFieldHandlers() {
         }
 
         // Reload the page with CUSTOM region and the selected value
-        window.location.search = params.toString();
+        if (typeof window.setLocationSearch === "function") {
+      window.setLocationSearch(params.toString());
+    } else {
+      window.location.search = params.toString();
+    }
       });
     }
   });
@@ -431,7 +455,12 @@ function initializeCustomFieldHandlers() {
 function submitHeaderDateForm() {
   const form =
     document.querySelector(".header-date-form") || document.querySelector("form");
-  if (form) {
+  if (!form) {
+    return;
+  }
+  if (typeof window.submitFormWithPageLoader === "function") {
+    window.submitFormWithPageLoader(form);
+  } else {
     form.submit();
   }
 }

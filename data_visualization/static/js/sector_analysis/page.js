@@ -125,14 +125,23 @@ function initializeRegionButtons() {
       const region = this.getAttribute("data-region");
       const params = new URLSearchParams(window.location.search);
       params.set("region", region);
-      window.location.search = params.toString();
+      if (typeof window.setLocationSearch === "function") {
+        window.setLocationSearch(params.toString());
+      } else {
+        window.location.search = params.toString();
+      }
     });
   });
 }
 
 function submitSectorAnalysisDateForm() {
   const form = document.getElementById("sector-analysis-date-form");
-  if (form) {
+  if (!form) {
+    return;
+  }
+  if (typeof window.submitFormWithPageLoader === "function") {
+    window.submitFormWithPageLoader(form);
+  } else {
     form.submit();
   }
 }

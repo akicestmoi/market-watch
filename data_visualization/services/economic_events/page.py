@@ -3,7 +3,14 @@
 from datetime import date, timedelta
 from typing import TypedDict
 
+from pydantic import TypeAdapter
+
 from core.services.calendar import get_local_today
+from data_visualization.services.cache import (
+    VisualizationPageCacheName,
+    get_cached_visualization_page,
+    set_cached_visualization_page,
+)
 from data_visualization.services.config import (
     ECONOMIC_EVENTS_FORWARD_WEEKS,
     ECONOMIC_EVENTS_PAST_WEEKS,
@@ -41,6 +48,11 @@ class UpcomingWeekGroup(TypedDict):
     week_label: str
     is_current_week: bool
     days: list[UpcomingEventGroup]
+
+
+_UPCOMING_WEEK_GROUPS_ADAPTER: TypeAdapter[list[UpcomingWeekGroup]] = TypeAdapter[
+    list[UpcomingWeekGroup]
+](type=list[UpcomingWeekGroup])
 
 
 def _merge_events_by_date(
@@ -199,18 +211,12 @@ def _list_cached_event_week_groups(
     return upcoming_week_groups
 
 
-def group_upcoming_events_by_week(
-    upcoming_events: list[UpcomingEventGroup] | None = None,
-    today: date | None = None,
+def _build_upcoming_week_groups(
+    *,
+    today: date,
+    upcoming_events: list[UpcomingEventGroup],
 ) -> list[UpcomingWeekGroup]:
-    """Group day-level events into a fixed cached week window for 2-week paging.
-
-    Caches the two ISO weeks before the calendar focus week and the next eight
-    weeks starting at the focus week (ten weeks total). The UI pages them two
-    at a time with arrows. Every week includes Mon–Fri day slots.
-    """
-    if today is None:
-        today = get_local_today()
+    """Group day-level events into the fixed cached week window for one calendar day."""
     focus_week_start: date = _get_focus_week_start(today=today)
     window_week_start: date = _get_cached_window_week_start(
         focus_week_start=focus_week_start
@@ -218,14 +224,6 @@ def group_upcoming_events_by_week(
     last_week_start: date = _get_cached_window_last_week_start(
         focus_week_start=focus_week_start
     )
-    window_end_date: date = get_window_end_for_upcoming_events(
-        start_date=window_week_start
-    )
-    if upcoming_events is None:
-        upcoming_events = _get_upcoming_events(
-            start_date=window_week_start, end_date=window_end_date
-        )
-
     # Usage of dict: keys are runtime YYYY-MM-DD display dates with events.
     days_by_date: dict[str, UpcomingEventGroup] = {
         day_group["date"]: day_group for day_group in upcoming_events
@@ -237,3 +235,56 @@ def group_upcoming_events_by_week(
         today=today,
         focus_week_start=focus_week_start,
     )
+
+
+def get_economic_events_page_payload(
+    upcoming_events: list[UpcomingEventGroup] | None = None,
+    today: date | None = None,
+) -> list[UpcomingWeekGroup]:
+    """Group day-level events into a fixed cached week window for 2-week paging.
+
+    Caches the two ISO weeks before the calendar focus week and the next eight
+    weeks starting at the focus week (ten weeks total). The UI pages them two
+    at a time with arrows. Every week includes Mon–Fri day slots.
+
+    When 'upcoming_events' is omitted (the HTML page path), the week grid is
+    Redis-cached by Paris calendar day. Injected event lists skip Redis.
+    """
+    if today is None:
+        today = get_local_today()
+    if upcoming_events is not None:
+        return _build_upcoming_week_groups(
+            today=today,
+            upcoming_events=upcoming_events,
+        )
+
+    fingerprint: str = today.isoformat()
+    cached_week_groups: list[UpcomingWeekGroup] | None = get_cached_visualization_page(
+        cache_name=VisualizationPageCacheName.ECONOMIC_EVENTS_PAGE,
+        fingerprint=fingerprint,
+        adapter=_UPCOMING_WEEK_GROUPS_ADAPTER,
+    )
+    if cached_week_groups is not None:
+        return cached_week_groups
+
+    focus_week_start: date = _get_focus_week_start(today=today)
+    window_week_start: date = _get_cached_window_week_start(
+        focus_week_start=focus_week_start
+    )
+    window_end_date: date = get_window_end_for_upcoming_events(
+        start_date=window_week_start
+    )
+    fetched_upcoming_events: list[UpcomingEventGroup] = _get_upcoming_events(
+        start_date=window_week_start,
+        end_date=window_end_date,
+    )
+    week_groups: list[UpcomingWeekGroup] = _build_upcoming_week_groups(
+        today=today,
+        upcoming_events=fetched_upcoming_events,
+    )
+    set_cached_visualization_page(
+        cache_name=VisualizationPageCacheName.ECONOMIC_EVENTS_PAGE,
+        fingerprint=fingerprint,
+        payload=week_groups,
+    )
+    return week_groups

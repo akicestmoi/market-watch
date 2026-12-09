@@ -4,9 +4,10 @@ from pydantic import TypeAdapter
 
 from core.models import LocationChoices
 from data_visualization.services.cache import (
-    EconomicDisplayCacheType,
-    get_cached_economic_display,
-    set_cached_economic_display,
+    EconomicDataDisplayCacheType,
+    VisualizationPageCacheName,
+    get_cached_visualization_page,
+    set_cached_visualization_page,
 )
 from data_visualization.services.config import NOMINAL_GDP_SERIES_LABEL
 from data_visualization.services.economic_recap.table_content.table_lines import (
@@ -33,6 +34,9 @@ from economic_overview.models.economic_indicators import (
 _RECAP_CACHE_ADAPTER: TypeAdapter[list[EconomicRecapCategoryGroup]] = TypeAdapter[
     list[EconomicRecapCategoryGroup]
 ](type=list[EconomicRecapCategoryGroup])
+_NOMINAL_GDP_CACHE_ADAPTER: TypeAdapter[list[EconomicRecapItem]] = TypeAdapter[
+    list[EconomicRecapItem]
+](type=list[EconomicRecapItem])
 
 
 def _build_economic_recap_data(
@@ -58,7 +62,7 @@ def _build_economic_recap_data(
         indicators=indicators,
         time_series_by_indicator_id=time_series_by_indicator_id,
     )
-    # Usage of dict: keys are location codes; values are annual GDP series rows.
+    # Usage of dict: keys are location codes; values are annual GDP series values.
     realized_annual_series_by_location: dict[str, list[EconomicDataModel]] = (
         get_realized_annual_gdp_growth_series_by_location(locations=locations)
     )
@@ -72,7 +76,7 @@ def _build_economic_recap_data(
     return list_economic_recap_category_groups(recap_lines_by_key=recap_lines_by_key)
 
 
-def get_economic_recap_data(
+def get_economic_recap_page_payload(
     locations: list[LocationChoices],
 ) -> list[EconomicRecapCategoryGroup]:
     """Get economic recap data.
@@ -85,10 +89,13 @@ def get_economic_recap_data(
     Results are Redis-cached (versioned by economic-data / indicator table state).
     """
     fingerprint: str = ",".join(sorted(location.value for location in locations))
-    cached_recap: list[EconomicRecapCategoryGroup] | None = get_cached_economic_display(
-        cache_type=EconomicDisplayCacheType.RECAP,
-        fingerprint=fingerprint,
-        adapter=_RECAP_CACHE_ADAPTER,
+    cached_recap: list[EconomicRecapCategoryGroup] | None = (
+        get_cached_visualization_page(
+            cache_name=VisualizationPageCacheName.ECONOMIC_DATA_DISPLAY,
+            fingerprint=fingerprint,
+            adapter=_RECAP_CACHE_ADAPTER,
+            cache_type=EconomicDataDisplayCacheType.RECAP,
+        )
     )
     if cached_recap is not None:
         return cached_recap
@@ -96,41 +103,19 @@ def get_economic_recap_data(
     economic_recap_data: list[EconomicRecapCategoryGroup] = _build_economic_recap_data(
         locations=locations
     )
-    set_cached_economic_display(
-        cache_type=EconomicDisplayCacheType.RECAP,
+    set_cached_visualization_page(
+        cache_name=VisualizationPageCacheName.ECONOMIC_DATA_DISPLAY,
         fingerprint=fingerprint,
         payload=economic_recap_data,
+        cache_type=EconomicDataDisplayCacheType.RECAP,
     )
     return economic_recap_data
 
 
-_NOMINAL_GDP_CACHE_ADAPTER: TypeAdapter[list[EconomicRecapItem]] = TypeAdapter[
-    list[EconomicRecapItem]
-](type=list[EconomicRecapItem])
-
-
-def get_nominal_gdp_recap_items(
+def _build_nominal_gdp_recap_items(
     locations: list[LocationChoices],
 ) -> list[EconomicRecapItem]:
-    """Return hidden Nominal GDP cells for live vsGDP (never shown as recap lines).
-
-    Cached separately from the visible recap so expand math can divide
-    nominal outstanding / flow levels by Nominal GDP without listing it.
-    Real printed levels use the visible Real GDP series instead.
-    """
-    fingerprint: str = "nominal_gdp:" + ",".join(
-        sorted(location.value for location in locations)
-    )
-    cached_nominal_gdp_items: list[EconomicRecapItem] | None = (
-        get_cached_economic_display(
-            cache_type=EconomicDisplayCacheType.RECAP,
-            fingerprint=fingerprint,
-            adapter=_NOMINAL_GDP_CACHE_ADAPTER,
-        )
-    )
-    if cached_nominal_gdp_items is not None:
-        return cached_nominal_gdp_items
-
+    """Build hidden Nominal GDP cells for the requested locations."""
     indicators: list[EconomicIndicatorInformationModel] = list(
         EconomicIndicatorInformationModel.objects.filter(
             location__in=[location.value for location in locations],
@@ -160,12 +145,45 @@ def get_nominal_gdp_recap_items(
                 indicator=indicator,
                 location=location,
                 line_name=NOMINAL_GDP_SERIES_LABEL,
-                economic_data_values=time_series_by_indicator_id.get(indicator.id, []),
+                economic_data_values=time_series_by_indicator_id.get(
+                    indicator.id,
+                    [],
+                ),
             )
         )
-    set_cached_economic_display(
-        cache_type=EconomicDisplayCacheType.RECAP,
+    return nominal_gdp_items
+
+
+def get_nominal_gdp_recap_items(
+    locations: list[LocationChoices],
+) -> list[EconomicRecapItem]:
+    """Return hidden Nominal GDP cells for live vsGDP (never shown as recap lines).
+
+    Cached separately from the visible recap so expand math can divide
+    nominal outstanding / flow levels by Nominal GDP without listing it.
+    Real printed levels use the visible Real GDP series instead.
+    """
+    fingerprint: str = "nominal_gdp:" + ",".join(
+        sorted(location.value for location in locations)
+    )
+    cached_nominal_gdp_items: list[EconomicRecapItem] | None = (
+        get_cached_visualization_page(
+            cache_name=VisualizationPageCacheName.ECONOMIC_DATA_DISPLAY,
+            fingerprint=fingerprint,
+            adapter=_NOMINAL_GDP_CACHE_ADAPTER,
+            cache_type=EconomicDataDisplayCacheType.RECAP,
+        )
+    )
+    if cached_nominal_gdp_items is not None:
+        return cached_nominal_gdp_items
+
+    nominal_gdp_items: list[EconomicRecapItem] = _build_nominal_gdp_recap_items(
+        locations=locations
+    )
+    set_cached_visualization_page(
+        cache_name=VisualizationPageCacheName.ECONOMIC_DATA_DISPLAY,
         fingerprint=fingerprint,
         payload=nominal_gdp_items,
+        cache_type=EconomicDataDisplayCacheType.RECAP,
     )
     return nominal_gdp_items

@@ -13,7 +13,6 @@ from central_banks_overview.models import (
     CentralBankMeetingModel,
     CentralBankMeetingStatusChoices,
 )
-from central_banks_overview.services.cache import bump_probability_matrix_cache
 from central_banks_overview.services.central_banks_data import (
     get_lock_key_for_cb_data_ingestion,
     ingest_central_bank_data,
@@ -31,6 +30,7 @@ from central_banks_overview.services.scrapers.ecb_meetings import (
 from central_banks_overview.services.scrapers.fomc_meetings import (
     extract_fomc_meeting_dates,
 )
+from core.services.cache import bump_all_versioned_redis_caches
 from core.services.calendar import (
     convert_to_display_timezone,
     get_market_watch_as_of_date,
@@ -223,7 +223,7 @@ def ingest_central_bank_meeting_dates(central_bank: CentralBankChoices) -> None:
     _delete_unnecessary_meetings_data(
         central_bank=central_bank, meeting_dates_to_keep=meeting_dates_to_keep
     )
-    bump_probability_matrix_cache()
+    bump_all_versioned_redis_caches()
 
 
 def ingest_all_central_bank_meeting_dates() -> None:

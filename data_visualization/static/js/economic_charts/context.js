@@ -354,7 +354,11 @@ const ECONOMIC_CHARTS_SCROLL_KEY = "economicChartsScrollY";
 function navigatePreservingScroll(params) {
   /** Keep the current scroll offset across chart filter reloads. */
   sessionStorage.setItem(ECONOMIC_CHARTS_SCROLL_KEY, String(window.scrollY));
-  window.location.search = params.toString();
+  if (typeof window.setLocationSearch === "function") {
+    window.setLocationSearch(params.toString());
+  } else {
+    window.location.search = params.toString();
+  }
 }
 
 function restorePreservedScroll() {

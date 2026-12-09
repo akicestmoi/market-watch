@@ -12,31 +12,13 @@ from data_visualization.services.config import (
     ECONOMIC_CHARTS_CROSS_REGION_LOCATIONS,
     ChartPeriodWindow,
 )
-from data_visualization.services.economic_charts.indicator_breakdown.breakdown_panels import (
-    get_composition_chart_panels,
-)
-from data_visualization.services.economic_charts.indicator_breakdown.composition_config import (
-    CompositionChartPanel,
-)
 from data_visualization.services.economic_charts.indicator_selection import (
-    EconomicChartsDropdownValues,
-    SelectedIndicatorsByCategorySubcategory,
     get_default_cross_region_indicator_selections,
     get_default_indicator_selections,
-    get_economic_charts_dropdown_values,
-    get_selected_indicators_by_category_subcategory,
 )
-from data_visualization.services.economic_charts.industry_profitability import (
-    IndustryProfitabilityPanel,
-    get_industry_profitability_panels,
-)
-from data_visualization.services.economic_charts.line_charts.charts_data import (
-    EconomicChartsData,
-    get_economic_charts_data,
-)
-from data_visualization.services.economic_charts.trade_rankings import (
-    TradeRankingChartsPanel,
-    get_trade_ranking_panels,
+from data_visualization.services.economic_charts.page import (
+    EconomicChartsPagePayload,
+    get_economic_charts_page_payload,
 )
 from economic_overview.models.economic_indicators import EconomicDataCategoryChoices
 
@@ -194,69 +176,25 @@ def _parse_economic_charts_page_state(
     )
 
 
-class _EconomicChartsPanelPayload(NamedTuple):
-    """Dropdown and chart panel payloads for the economic charts template."""
-
-    dropdown_values: EconomicChartsDropdownValues
-    economic_data: list[EconomicChartsData]
-    composition_panels: list[CompositionChartPanel]
-    industry_profitability_panels: list[IndustryProfitabilityPanel]
-    trade_ranking_panels: list[TradeRankingChartsPanel]
-
-
 def _load_economic_charts_panel_payload(
     page_state: _EconomicChartsPageState,
-) -> _EconomicChartsPanelPayload:
+) -> EconomicChartsPagePayload:
     """Load dropdown options and chart panel data for economic charts."""
     region_selection: _EconomicChartsRegionSelection = page_state.region_selection
-    dropdown_values: EconomicChartsDropdownValues = get_economic_charts_dropdown_values(
+    return get_economic_charts_page_payload(
+        region_key=region_selection.region_key,
+        location=region_selection.location,
         cross_region=region_selection.cross_region,
-        location=region_selection.location,
-    )
-    selected_indicators_by_chart: list[SelectedIndicatorsByCategorySubcategory] = (
-        get_selected_indicators_by_category_subcategory(
-            region_key=region_selection.region_key,
-            front_data=page_state.front_data,
-        )
-    )
-    economic_data: list[EconomicChartsData] = get_economic_charts_data(
-        location=region_selection.location,
-        selected_indicators_by_chart=selected_indicators_by_chart,
         period_window=page_state.period_window,
-        cross_region=region_selection.cross_region,
-        countries=page_state.selected_countries
-        if region_selection.cross_region
-        else None,
-    )
-    composition_panels: list[CompositionChartPanel] = get_composition_chart_panels(
-        location=region_selection.location,
-        period_window=page_state.period_window,
-        cross_region=region_selection.cross_region,
-    )
-    industry_profitability_panels: list[IndustryProfitabilityPanel] = (
-        get_industry_profitability_panels(
-            location=region_selection.location,
-            cross_region=region_selection.cross_region,
-            period_window=page_state.period_window,
-        )
-    )
-    trade_ranking_panels: list[TradeRankingChartsPanel] = get_trade_ranking_panels(
-        location=region_selection.location,
-        cross_region=region_selection.cross_region,
-    )
-    return _EconomicChartsPanelPayload(
-        dropdown_values=dropdown_values,
-        economic_data=economic_data,
-        composition_panels=composition_panels,
-        industry_profitability_panels=industry_profitability_panels,
-        trade_ranking_panels=trade_ranking_panels,
+        selected_countries=page_state.selected_countries,
+        front_data=page_state.front_data,
     )
 
 
 # Usage of dict: Django template context for the economic charts page.
 def _build_economic_charts_template_context(
     page_state: _EconomicChartsPageState,
-    panel_payload: _EconomicChartsPanelPayload,
+    panel_payload: EconomicChartsPagePayload,
 ) -> dict[str, object]:
     """Assemble template context for the economic charts page."""
     available_cross_countries: list[LocationChoices] = list(
@@ -269,17 +207,19 @@ def _build_economic_charts_template_context(
         "period_window_options": [
             period_window_option.value for period_window_option in ChartPeriodWindow
         ],
-        "dropdown_values": json.dumps(obj=panel_payload.dropdown_values, default=str),
-        "economic_data": json.dumps(obj=panel_payload.economic_data, default=str),
+        "dropdown_values": json.dumps(
+            obj=panel_payload["dropdown_values"], default=str
+        ),
+        "economic_data": json.dumps(obj=panel_payload["economic_data"], default=str),
         "composition_panels": json.dumps(
-            obj=panel_payload.composition_panels, default=str
+            obj=panel_payload["composition_panels"], default=str
         ),
         "industry_profitability_panels": json.dumps(
-            obj=panel_payload.industry_profitability_panels,
+            obj=panel_payload["industry_profitability_panels"],
             default=str,
         ),
         "trade_ranking_panels": json.dumps(
-            obj=panel_payload.trade_ranking_panels,
+            obj=panel_payload["trade_ranking_panels"],
             default=str,
         ),
         "categories": json.dumps(obj=EconomicDataCategoryChoices.get_labels()),
@@ -308,7 +248,7 @@ def economic_charts_view(request: HttpRequest) -> HttpResponse:
     page_state: _EconomicChartsPageState = _parse_economic_charts_page_state(
         request=request, default_values=default_values
     )
-    panel_payload: _EconomicChartsPanelPayload = _load_economic_charts_panel_payload(
+    panel_payload: EconomicChartsPagePayload = _load_economic_charts_panel_payload(
         page_state=page_state
     )
     # Usage of dict: Django template context keys for the page render payload.

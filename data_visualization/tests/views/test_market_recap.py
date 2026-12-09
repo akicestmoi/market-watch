@@ -8,6 +8,10 @@ from freezegun import freeze_time
 
 from core.models import LocationChoices
 from core.testing import DjangoTemplateTestResponse
+from data_visualization.services.cache import (
+    VisualizationPageCacheName,
+    bump_visualization_page_cache,
+)
 from data_visualization.services.config import FX_MATRIX_ORDER
 from data_visualization.services.market_recap.fx_metrics import FxCurrencyMetrics
 from data_visualization.services.market_recap.prices import (
@@ -69,6 +73,9 @@ class TestMarketRecapView(TestCase):
 
     def setUp(self) -> None:
         """Set up test fixtures."""
+        bump_visualization_page_cache(
+            cache_name=VisualizationPageCacheName.MARKET_PRICE_DISPLAY
+        )
         self.client: Client = Client()
         self.base_url: str = "/market-recap/"
         self.reference_date: date = date(year=2025, month=12, day=15)

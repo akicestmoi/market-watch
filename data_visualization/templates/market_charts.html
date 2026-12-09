@@ -164,16 +164,16 @@
         window.labelsJSON = {{ labels | safe }};
         window.defaultReferenceDate = "{{ default_reference_date }}";
     </script>
-    <script src="{% static 'js/errors.js' %}"></script>
+    <script src="{% static 'js/errors.js' %}?v=20261209a"></script>
     {% if error_messages %}
     <script>
         window.errorMessages = {{ error_messages|safe }};
     </script>
     {% endif %}
     <script src="{% static 'js/market_charts/context.js' %}?v=20261203f"></script>
-    <script src="{% static 'js/market_charts/dropdowns.js' %}?v=20261203f"></script>
+    <script src="{% static 'js/market_charts/dropdowns.js' %}?v=20261209a"></script>
     <script src="{% static 'js/market_charts/charts.js' %}?v=20261203f"></script>
-    <script src="{% static 'js/market_charts/controls.js' %}?v=20261203f"></script>
+    <script src="{% static 'js/market_charts/controls.js' %}?v=20261209a"></script>
 
 </body>
 

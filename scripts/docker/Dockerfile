@@ -29,7 +29,7 @@ RUN apt-get update \
 # Install Python dependencies as appuser (avoids a multi-GB chown of site-packages).
 USER appuser
 COPY --chown=appuser:appuser pyproject.toml uv.lock /app/
-RUN uv sync --frozen --no-dev
+RUN uv sync --frozen --all-groups
 
 # Copy project
 COPY --chown=appuser:appuser . /app/
@@ -39,6 +39,8 @@ RUN sed -i 's/\r$//' /app/scripts/docker/entrypoint.sh && \
     chmod +x /app/scripts/docker/entrypoint.sh
 
 USER root
+# So 'pyright -v /opt' with pyproject 'venv = ".venv"' resolves to the Linux image env.
+RUN ln -sfn /opt/venv /opt/.venv
 # Create wrapper script that fixes line endings at runtime (cross-platform compatibility)
 RUN echo '#!/bin/bash' > /usr/local/bin/entrypoint-wrapper.sh && \
     echo 'set -e' >> /usr/local/bin/entrypoint-wrapper.sh && \

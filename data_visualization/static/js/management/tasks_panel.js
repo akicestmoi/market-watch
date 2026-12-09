@@ -406,7 +406,11 @@ function navigateTasksRunDate(runDate) {
   const nextUrl = new URL(window.location.href);
   nextUrl.searchParams.set("tasks_run_date", runDate);
   nextUrl.searchParams.set("panel", "tasks");
-  window.location.assign(nextUrl.toString());
+  if (typeof window.assignWithPageLoader === "function") {
+    window.assignWithPageLoader(nextUrl.toString());
+  } else {
+    window.location.assign(nextUrl.toString());
+  }
 }
 
 function activateManagementPanel(panelName) {

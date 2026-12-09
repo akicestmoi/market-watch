@@ -9,13 +9,11 @@ from django.shortcuts import render
 
 from core.models import LocationChoices
 from core.services.calendar import get_market_watch_as_of_date
-from data_visualization.services.bond_markets.bond_auction import (
+from data_visualization.services.bond_market.page import (
     BondAuctionPageData,
-    get_bond_auction_page_data,
-)
-from data_visualization.services.bond_markets.bond_ownership_page import (
     BondOwnershipPageData,
-    get_bond_ownership_page_data,
+    get_bond_auction_page_payload,
+    get_bond_ownership_page_payload,
 )
 from data_visualization.services.config import BOND_AUCTION_PAGE_REGIONS
 
@@ -103,9 +101,9 @@ def _get_bond_market_page_context(
     page_data: BondAuctionPageData | None = None
     ownership_page_data: BondOwnershipPageData | None = None
     if selection.mode is _BondMarketPageMode.OWNERSHIP:
-        ownership_page_data = get_bond_ownership_page_data()
+        ownership_page_data = get_bond_ownership_page_payload()
     else:
-        page_data = get_bond_auction_page_data(
+        page_data = get_bond_auction_page_payload(
             location=selection.location,
             reference_date=selection.reference_date,
         )

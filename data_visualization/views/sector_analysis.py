@@ -9,9 +9,9 @@ from django.shortcuts import render
 from core.models import LocationChoices
 from core.services.calendar import get_market_watch_as_of_date
 from data_visualization.services.config import SECTOR_ANALYSIS_PAGE_REGIONS
-from data_visualization.services.sector_analysis import (
+from data_visualization.services.sector_analysis.page import (
     SectorAnalysisPageData,
-    get_sector_analysis_page_data,
+    get_sector_analysis_page_payload,
 )
 
 
@@ -69,7 +69,7 @@ def sector_analysis_view(request: HttpRequest) -> HttpResponse:
         region=selection.location.value,
         reference_date=selection.reference_date.isoformat(),
         default_reference_date=selection.default_reference_date.isoformat(),
-        page_data=get_sector_analysis_page_data(
+        page_data=get_sector_analysis_page_payload(
             location=selection.location,
             as_of=selection.reference_date,
         ),
