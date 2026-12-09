@@ -89,44 +89,80 @@ function createChartCard(title, canvasId) {
   return { card, canvas, heading, wrap, header };
 }
 
-function formatLineMultiselectButtonLabel(sectorNames) {
-  if (sectorNames.length === 0) {
-    return "Select sectors…";
+function formatLineMultiselectButtonLabel(seriesNames, emptyLabel, pluralNoun) {
+  if (seriesNames.length === 0) {
+    return emptyLabel;
   }
-  if (sectorNames.length === 1) {
-    return sectorNames[0];
+  if (seriesNames.length === 1) {
+    return seriesNames[0];
   }
-  return `${sectorNames.length} sectors selected`;
+  return `${seriesNames.length} ${pluralNoun} selected`;
 }
 
-function syncLineMultiselectCheckboxes(root, sectorNames) {
-  const selected = new Set(sectorNames);
+function formatSectorLineMultiselectButtonLabel(sectorNames) {
+  return formatLineMultiselectButtonLabel(
+    sectorNames,
+    "Select sectors…",
+    "sectors",
+  );
+}
+
+function formatStrategyLineMultiselectButtonLabel(strategyNames) {
+  return formatLineMultiselectButtonLabel(
+    strategyNames,
+    "Select strategies…",
+    "strategies",
+  );
+}
+
+function syncLineMultiselectCheckboxes(root, seriesNames) {
+  const selected = new Set(seriesNames);
   root.querySelectorAll(".multiselect-checkbox-item input").forEach((checkbox) => {
     checkbox.checked = selected.has(checkbox.value);
   });
 }
 
-function syncLineMultiselectUi(sectorNames) {
-  const root = document.querySelector(
-    ".sector-analysis-header-controls .multiselect-dropdown-wrapper",
-  );
+function syncLineMultiselectUi(root, seriesNames, formatLabel) {
   if (!root) {
     return;
   }
   const button = root.querySelector(".multiselect-dropdown-button");
   if (button) {
-    button.textContent = formatLineMultiselectButtonLabel(sectorNames);
+    button.textContent = formatLabel(seriesNames);
   }
-  syncLineMultiselectCheckboxes(root, sectorNames);
+  syncLineMultiselectCheckboxes(root, seriesNames);
 }
 
 function selectLineChartSector(sectorName) {
   pendingLineSectorNames = [sectorName];
   refreshHistoricalLineChart([sectorName]);
-  syncLineMultiselectUi([sectorName]);
+  syncLineMultiselectUi(
+    lineMultiselectRoot,
+    [sectorName],
+    formatSectorLineMultiselectButtonLabel,
+  );
 }
 
-function createLineSectorMultiselect(sectorNames, defaultSelectedNames) {
+function selectStrategyLineChart(strategyName) {
+  pendingLineStrategyNames = [strategyName];
+  refreshStrategyHistoricalLineChart([strategyName]);
+  syncLineMultiselectUi(
+    strategyLineMultiselectRoot,
+    [strategyName],
+    formatStrategyLineMultiselectButtonLabel,
+  );
+}
+
+function createLineSeriesMultiselect({
+  seriesNames,
+  defaultSelectedNames,
+  checkboxIdPrefix,
+  getSelectedNames,
+  setPendingNames,
+  getPendingNames,
+  onApply,
+  formatLabel,
+}) {
   // Same markup / classes as economic_charts multiselect controls.
   const wrapper = document.createElement("div");
   wrapper.className = "multiselect-dropdown-wrapper";
@@ -134,7 +170,7 @@ function createLineSectorMultiselect(sectorNames, defaultSelectedNames) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "multiselect-dropdown-button";
-  button.textContent = formatLineMultiselectButtonLabel(defaultSelectedNames);
+  button.textContent = formatLabel(defaultSelectedNames);
 
   const dropdown = document.createElement("div");
   dropdown.className = "multiselect-dropdown-content";
@@ -156,18 +192,18 @@ function createLineSectorMultiselect(sectorNames, defaultSelectedNames) {
 
   const options = document.createElement("div");
   options.className = "multiselect-checkbox-list";
-  sectorNames.forEach((sectorName, index) => {
+  seriesNames.forEach((seriesName, index) => {
     const option = document.createElement("div");
     option.className = "multiselect-checkbox-item";
-    const checkboxId = `sector-line-multiselect-${index}`;
+    const checkboxId = `${checkboxIdPrefix}-${index}`;
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
     checkbox.id = checkboxId;
-    checkbox.value = sectorName;
-    checkbox.checked = defaultSelectedNames.includes(sectorName);
+    checkbox.value = seriesName;
+    checkbox.checked = defaultSelectedNames.includes(seriesName);
     const label = document.createElement("label");
     label.htmlFor = checkboxId;
-    label.textContent = sectorName;
+    label.textContent = seriesName;
     option.appendChild(checkbox);
     option.appendChild(label);
     options.appendChild(option);
@@ -194,8 +230,8 @@ function createLineSectorMultiselect(sectorNames, defaultSelectedNames) {
   }
 
   function openDropdown() {
-    pendingLineSectorNames = [...selectedLineSectorNames];
-    syncLineMultiselectCheckboxes(wrapper, pendingLineSectorNames);
+    setPendingNames([...getSelectedNames()]);
+    syncLineMultiselectCheckboxes(wrapper, getPendingNames());
     dropdown.style.display = "block";
     button.classList.add("active");
   }
@@ -211,26 +247,28 @@ function createLineSectorMultiselect(sectorNames, defaultSelectedNames) {
 
   selectAllBtn.addEventListener("click", (event) => {
     event.stopPropagation();
-    pendingLineSectorNames = [...sectorNames];
-    syncLineMultiselectCheckboxes(wrapper, pendingLineSectorNames);
+    setPendingNames([...seriesNames]);
+    syncLineMultiselectCheckboxes(wrapper, getPendingNames());
   });
 
   unselectAllBtn.addEventListener("click", (event) => {
     event.stopPropagation();
-    pendingLineSectorNames = [];
-    syncLineMultiselectCheckboxes(wrapper, pendingLineSectorNames);
+    setPendingNames([]);
+    syncLineMultiselectCheckboxes(wrapper, getPendingNames());
   });
 
   options.addEventListener("change", () => {
-    pendingLineSectorNames = Array.from(
-      options.querySelectorAll("input:checked"),
-    ).map((checkbox) => checkbox.value);
+    setPendingNames(
+      Array.from(options.querySelectorAll("input:checked")).map(
+        (checkbox) => checkbox.value,
+      ),
+    );
   });
 
   applyBtn.addEventListener("click", (event) => {
     event.stopPropagation();
-    refreshHistoricalLineChart(pendingLineSectorNames);
-    button.textContent = formatLineMultiselectButtonLabel(selectedLineSectorNames);
+    onApply(getPendingNames());
+    button.textContent = formatLabel(getSelectedNames());
     closeDropdown();
   });
 
@@ -250,6 +288,40 @@ function createLineSectorMultiselect(sectorNames, defaultSelectedNames) {
   return wrapper;
 }
 
+function createLineSectorMultiselect(sectorNames, defaultSelectedNames) {
+  return createLineSeriesMultiselect({
+    seriesNames: sectorNames,
+    defaultSelectedNames,
+    checkboxIdPrefix: "sector-line-multiselect",
+    getSelectedNames: () => selectedLineSectorNames,
+    setPendingNames: (names) => {
+      pendingLineSectorNames = names;
+    },
+    getPendingNames: () => pendingLineSectorNames,
+    onApply: (names) => {
+      refreshHistoricalLineChart(names);
+    },
+    formatLabel: formatSectorLineMultiselectButtonLabel,
+  });
+}
+
+function createLineStrategyMultiselect(strategyNames, defaultSelectedNames) {
+  return createLineSeriesMultiselect({
+    seriesNames: strategyNames,
+    defaultSelectedNames,
+    checkboxIdPrefix: "strategy-line-multiselect",
+    getSelectedNames: () => selectedLineStrategyNames,
+    setPendingNames: (names) => {
+      pendingLineStrategyNames = names;
+    },
+    getPendingNames: () => pendingLineStrategyNames,
+    onApply: (names) => {
+      refreshStrategyHistoricalLineChart(names);
+    },
+    formatLabel: formatStrategyLineMultiselectButtonLabel,
+  });
+}
+
 function createHeaderControlsRow(...children) {
   const row = document.createElement("div");
   row.className = "sector-analysis-header-controls";
@@ -264,6 +336,7 @@ function createHeaderControlsRow(...children) {
 function createLineChartCard(title, canvasId, sectorNames, defaultSelectedNames) {
   const cardParts = createChartCard(title, canvasId);
   const multiselect = createLineSectorMultiselect(sectorNames, defaultSelectedNames);
+  lineMultiselectRoot = multiselect;
   const periodControls = createPeriodControls(
     historicalLinePeriod,
     historicalLineCustomStart,
@@ -276,6 +349,36 @@ function createLineChartCard(title, canvasId, sectorNames, defaultSelectedNames)
   cardParts.header.appendChild(
     createHeaderControlsRow(
       createLabeledControl("Sectors", multiselect),
+      periodControls.controls,
+    ),
+  );
+  return { ...cardParts, multiselect, periodControls };
+}
+
+function createStrategyLineChartCard(
+  title,
+  canvasId,
+  strategyNames,
+  defaultSelectedNames,
+) {
+  const cardParts = createChartCard(title, canvasId);
+  const multiselect = createLineStrategyMultiselect(
+    strategyNames,
+    defaultSelectedNames,
+  );
+  strategyLineMultiselectRoot = multiselect;
+  const periodControls = createPeriodControls(
+    strategyHistoricalLinePeriod,
+    strategyHistoricalLineCustomStart,
+    ({ period, customStart }) => {
+      strategyHistoricalLinePeriod = period;
+      strategyHistoricalLineCustomStart = customStart;
+      refreshStrategyHistoricalLineChart();
+    },
+  );
+  cardParts.header.appendChild(
+    createHeaderControlsRow(
+      createLabeledControl("Strategies", multiselect),
       periodControls.controls,
     ),
   );

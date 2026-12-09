@@ -77,9 +77,10 @@ from llm_analysis.services.market_analysis.context.market_technical_context impo
     build_market_technical_context,
 )
 from llm_analysis.services.market_analysis.context.sector_context import (
+    InvestmentStrategyContextEntry,
     SectorContextEntry,
     SectorTopEquityEntry,
-    _SectorCategoryChoices,
+    build_investment_strategy_context,
     build_sector_context,
 )
 from llm_analysis.services.market_analysis.context.statistics import (
@@ -103,6 +104,11 @@ from market_overview.models.market_prices import (
     SpecialComment,
 )
 from market_overview.models.sector_analysis import IndexSubsectorDailyMoveModel
+from market_overview.services.config import (
+    EquitySectorChoices,
+    EquitySubsectorChoices,
+    InvestmentStrategyChoices,
+)
 
 
 def _get_sample_fx_matrix() -> list[FxMatrixEntry]:
@@ -1393,7 +1399,7 @@ class TestEarningsContext(TestCase):
 def _create_spx_information_technology_move(
     *,
     as_of: date,
-    subsector: str,
+    subsector: EquitySubsectorChoices,
     weight: float,
     daily_return: float,
     contribution: float,
@@ -1403,7 +1409,7 @@ def _create_spx_information_technology_move(
     IndexSubsectorDailyMoveModel.objects.create(
         date=as_of,
         equity_index=EquityIndexChoices.SPX.value,
-        sector="Information Technology",
+        sector=EquitySectorChoices.INFORMATION_TECHNOLOGY,
         subsector=subsector,
         weight=weight,
         daily_return=daily_return,
@@ -1438,7 +1444,7 @@ class TestSectorContext(TestCase):
         )
         _create_spx_information_technology_move(
             as_of=as_of,
-            subsector="Semiconductors",
+            subsector=EquitySubsectorChoices.SEMICONDUCTORS,
             weight=8.0,
             daily_return=2.0,
             contribution=0.16,
@@ -1446,7 +1452,7 @@ class TestSectorContext(TestCase):
         )
         _create_spx_information_technology_move(
             as_of=as_of,
-            subsector="Software",
+            subsector=EquitySubsectorChoices.SOFTWARE,
             weight=4.0,
             daily_return=-1.0,
             contribution=-0.04,
@@ -1456,10 +1462,9 @@ class TestSectorContext(TestCase):
         result: list[SectorContextEntry] = build_sector_context(as_of=as_of)
         assert result == [
             SectorContextEntry(
-                location=LocationChoices.US.value,
-                equity_index=EquityIndexChoices.SPX.value,
-                sector="Information Technology",
-                category=_SectorCategoryChoices.SENSITIVE.value,
+                location=LocationChoices.US,
+                equity_index=EquityIndexChoices.SPX,
+                sector=EquitySectorChoices.INFORMATION_TECHNOLOGY,
                 weight=12.0,
                 daily_return=1.0,
                 contribution=0.12,
@@ -1468,37 +1473,56 @@ class TestSectorContext(TestCase):
             )
         ]
 
-    def test_build_sector_context_leaves_unmapped_sector_category_null(
+    def test_build_investment_strategy_context_rolls_subsectors_into_strategies(
         self,
     ) -> None:
         """
-        GIVEN a sector name with no cyclical/sensitive/defensive mapping
-        WHEN building sector context
-        THEN category is null and other aggregates still fill
+        GIVEN SPX software and semiconductor moves on one date
+        WHEN building investment-strategy context
+        THEN Sensitive carries the combined weight, return, and history
         """
-        as_of: date = date(year=2026, month=3, day=11)
-        IndexSubsectorDailyMoveModel.objects.create(
-            date=as_of,
-            equity_index=EquityIndexChoices.SPX.value,
-            sector="Consumer Goods",
-            subsector="Mixed Consumer",
-            weight=5.0,
-            daily_return=1.0,
-            contribution=0.05,
-            top_movers=[],
+        as_of: date = date(year=2026, month=3, day=12)
+        _create_spx_information_technology_move(
+            as_of=as_of,
+            subsector=EquitySubsectorChoices.SEMICONDUCTORS,
+            weight=8.0,
+            daily_return=2.0,
+            contribution=0.16,
+            top_equity=SectorTopEquityEntry(
+                company="Nvidia",
+                ticker="NVDA",
+                weight=5.0,
+                daily_return=3.0,
+                contribution=0.15,
+            ),
+        )
+        _create_spx_information_technology_move(
+            as_of=as_of,
+            subsector=EquitySubsectorChoices.SOFTWARE,
+            weight=4.0,
+            daily_return=-1.0,
+            contribution=-0.04,
+            top_equity=SectorTopEquityEntry(
+                company="Microsoft",
+                ticker="MSFT",
+                weight=4.0,
+                daily_return=-1.0,
+                contribution=-0.04,
+            ),
         )
 
-        result: list[SectorContextEntry] = build_sector_context(as_of=as_of)
+        result: list[InvestmentStrategyContextEntry] = (
+            build_investment_strategy_context(as_of=as_of)
+        )
         assert result == [
-            SectorContextEntry(
-                location=LocationChoices.US.value,
-                equity_index=EquityIndexChoices.SPX.value,
-                sector="Consumer Goods",
-                category=None,
-                weight=5.0,
+            InvestmentStrategyContextEntry(
+                location=LocationChoices.US,
+                equity_index=EquityIndexChoices.SPX,
+                strategy=InvestmentStrategyChoices.SENSITIVE,
+                weight=12.0,
                 daily_return=1.0,
-                contribution=0.05,
-                top_equities=[],
+                contribution=0.12,
+                daily_returns=[1.0],
                 materiality=None,
             )
         ]

@@ -10,23 +10,33 @@ function getReturnColor(dailyReturn) {
   return "rgba(148, 163, 184, 0.7)";
 }
 
-function listSectorNames(historyPoints) {
+function getHistoryReturnsByName(historyPoint) {
+  return (
+    historyPoint.returns_by_sector || historyPoint.returns_by_strategy || {}
+  );
+}
+
+function listSeriesNames(historyPoints) {
   const names = new Set();
   historyPoints.forEach((historyPoint) => {
-    Object.keys(historyPoint.returns_by_sector || {}).forEach((name) => {
+    Object.keys(getHistoryReturnsByName(historyPoint)).forEach((name) => {
       names.add(name);
     });
   });
   return Array.from(names).sort();
 }
 
-function buildIndexedReturnValues(historyPoints, sectorName, startDate) {
+function listSectorNames(historyPoints) {
+  return listSeriesNames(historyPoints);
+}
+
+function buildIndexedReturnValues(historyPoints, seriesName, startDate) {
   // Base 100 at the window start, then compound each later daily percent return.
   const values = startDate ? [100] : [];
   let indexLevel = 100;
   let hasBasePoint = Boolean(startDate);
   historyPoints.forEach((historyPoint) => {
-    const dailyReturn = historyPoint.returns_by_sector[sectorName];
+    const dailyReturn = getHistoryReturnsByName(historyPoint)[seriesName];
     if (dailyReturn === undefined || dailyReturn === null) {
       values.push(null);
       return;
@@ -53,11 +63,11 @@ function listSubsectorSlicesForSector(subsectorDay, sectorName) {
   return subsectorDay.filter((slice) => slice.sector === sectorName);
 }
 
-function getSubsectorWithBiggestContribution(subsectorSlices) {
-  if (!subsectorSlices.length) {
+function getSliceWithBiggestContribution(slices) {
+  if (!slices.length) {
     return null;
   }
-  return subsectorSlices.reduce((best, slice) => {
+  return slices.reduce((best, slice) => {
     if (!best) {
       return slice;
     }
@@ -74,10 +84,18 @@ function getSubsectorWithBiggestContribution(subsectorSlices) {
   }, null);
 }
 
+function getSubsectorWithBiggestContribution(subsectorSlices) {
+  return getSliceWithBiggestContribution(subsectorSlices);
+}
+
+function getSectorWithBiggestContribution(sectorSlices) {
+  return getSliceWithBiggestContribution(sectorSlices);
+}
+
 function getSubsectorPieTitle(sectorName) {
   return sectorName
-    ? `Subsector Day Move — ${sectorName}`
-    : "Subsector Day Move";
+    ? `Subsector Daily Move — ${sectorName}`
+    : "Subsector Daily Move";
 }
 
 function getTopMoversTitle(subsectorName) {
@@ -119,31 +137,29 @@ function buildIndexedLineDatasets(historyPoints, sectorNames, startDate, palette
   }));
 }
 
-function updateSelectedSectorHighlight(sectorName) {
-  if (!sectorPieChart) {
+function updatePieHighlight(chart, highlightName) {
+  if (!chart) {
     return;
   }
-  const slices = sectorPieChart._sectorAnalysisSlices;
-  sectorPieChart.data.datasets[0].borderWidth = getSectorPieBorderWidths(
+  const slices = chart._sectorAnalysisSlices;
+  chart.data.datasets[0].borderWidth = getSectorPieBorderWidths(
     slices,
-    sectorName,
+    highlightName,
   );
-  sectorPieChart.data.datasets[0].borderColor = getSectorPieBorderColors(slices);
-  sectorPieChart.update();
+  chart.data.datasets[0].borderColor = getSectorPieBorderColors(slices);
+  chart.update();
+}
+
+function updateSelectedSectorHighlight(sectorName) {
+  updatePieHighlight(sectorPieChart, sectorName);
 }
 
 function updateSelectedSubsectorHighlight(subsectorName) {
-  if (!subsectorPieChart) {
-    return;
-  }
-  const slices = subsectorPieChart._sectorAnalysisSlices;
-  subsectorPieChart.data.datasets[0].borderWidth = getSectorPieBorderWidths(
-    slices,
-    subsectorName,
-  );
-  subsectorPieChart.data.datasets[0].borderColor =
-    getSectorPieBorderColors(slices);
-  subsectorPieChart.update();
+  updatePieHighlight(subsectorPieChart, subsectorName);
+}
+
+function updateSelectedStrategyHighlight(strategyName) {
+  updatePieHighlight(strategyPieChart, strategyName);
 }
 
 function parseIsoDate(isoDate) {
@@ -251,14 +267,14 @@ function findPeriodStartDate(asOfIso, period, historyDates, customStartIso) {
   return null;
 }
 
-function compoundSectorPeriodReturn(historyPoints, sectorName, startDate, endDate) {
+function compoundSeriesPeriodReturn(historyPoints, seriesName, startDate, endDate) {
   let growth = 1;
   let sawReturn = false;
   historyPoints.forEach((historyPoint) => {
     if (historyPoint.date <= startDate || historyPoint.date > endDate) {
       return;
     }
-    const dailyReturn = historyPoint.returns_by_sector[sectorName];
+    const dailyReturn = getHistoryReturnsByName(historyPoint)[seriesName];
     if (dailyReturn === undefined || dailyReturn === null) {
       return;
     }
@@ -284,13 +300,13 @@ function listSectorPeriodReturns(historyPoints, asOfIso, period, customStartIso)
     if (historyPoint.date <= startDate || historyPoint.date > asOfIso) {
       return;
     }
-    Object.keys(historyPoint.returns_by_sector || {}).forEach((name) => {
+    Object.keys(getHistoryReturnsByName(historyPoint)).forEach((name) => {
       sectorNames.add(name);
     });
   });
   const periodReturns = [];
   sectorNames.forEach((sectorName) => {
-    const periodReturn = compoundSectorPeriodReturn(
+    const periodReturn = compoundSeriesPeriodReturn(
       historyPoints,
       sectorName,
       startDate,
@@ -299,12 +315,12 @@ function listSectorPeriodReturns(historyPoints, asOfIso, period, customStartIso)
     if (periodReturn === null) {
       return;
     }
-    const daySlice = sectorDayByName[sectorName] || {};
+    const DailyMoveSlice = sectorDayByName[sectorName] || {};
     periodReturns.push({
       name: sectorName,
       period_return: periodReturn,
-      weight: daySlice.weight,
-      contribution: daySlice.contribution,
+      weight: DailyMoveSlice.weight,
+      contribution: DailyMoveSlice.contribution,
       start_date: startDate,
       end_date: asOfIso,
     });

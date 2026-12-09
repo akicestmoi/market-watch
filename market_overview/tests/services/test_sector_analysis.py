@@ -1,24 +1,33 @@
-"""Tests for sector-analysis index-member aggregation and ingestion."""
+"""Tests for sector-analysis members, ingestion, and strategy classification."""
 
 from datetime import date
 from unittest.mock import MagicMock, Mock, mock_open, patch
 
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 
 from market_overview.models.common import EquityIndexChoices
 from market_overview.models.sector_analysis import (
     IndexMemberModel,
     IndexSubsectorDailyMoveModel,
 )
+from market_overview.services.config import (
+    EquitySectorChoices,
+    EquitySubsectorChoices,
+    InvestmentStrategyChoices,
+)
 from market_overview.services.sector_analysis import (
     IndexMember,
+    IndexMembersCleanupResult,
     SectorAnalysisIngestionResult,
+    SubsectorDailyMove,
     SubsectorTopMover,
     _aggregate_subsector_day_moves,
     _get_ordered_index_member_index,
+    _get_subsector_daily_move,
     _SingleNameDayInput,
     _SubsectorDayAggregate,
     cleanup_exited_index_members,
+    get_investment_strategy_for_equity_activity,
     ingest_equity_index_subsector_daily_moves,
     ingest_equity_index_subsector_daily_moves_for_date_range,
     list_active_index_members,
@@ -40,24 +49,24 @@ class TestAggregateSubsectorDayMoves(TestCase):
             _SingleNameDayInput(
                 company="Soft A",
                 ticker="SA",
-                sector="Technology",
-                subsector="Software",
+                sector=EquitySectorChoices.TECHNOLOGY,
+                subsector=EquitySubsectorChoices.SOFTWARE,
                 weight=10.0,
                 daily_return=2.0,
             ),
             _SingleNameDayInput(
                 company="Soft B",
                 ticker="SB",
-                sector="Technology",
-                subsector="Software",
+                sector=EquitySectorChoices.TECHNOLOGY,
+                subsector=EquitySubsectorChoices.SOFTWARE,
                 weight=30.0,
                 daily_return=-1.0,
             ),
             _SingleNameDayInput(
                 company="Bank A",
                 ticker="BA",
-                sector="Financials",
-                subsector="Banks",
+                sector=EquitySectorChoices.FINANCIALS,
+                subsector=EquitySubsectorChoices.BANKING,
                 weight=20.0,
                 daily_return=1.5,
             ),
@@ -88,8 +97,8 @@ class TestAggregateSubsectorDayMoves(TestCase):
             for item in result
         ] == [
             _SubsectorDayAggregate(
-                sector="Financials",
-                subsector="Banks",
+                sector=EquitySectorChoices.FINANCIALS,
+                subsector=EquitySubsectorChoices.BANKING,
                 weight=20.0,
                 daily_return=1.5,
                 contribution=0.3,
@@ -104,8 +113,8 @@ class TestAggregateSubsectorDayMoves(TestCase):
                 ],
             ),
             _SubsectorDayAggregate(
-                sector="Technology",
-                subsector="Software",
+                sector=EquitySectorChoices.TECHNOLOGY,
+                subsector=EquitySubsectorChoices.SOFTWARE,
                 weight=40.0,
                 daily_return=-0.25,
                 contribution=-0.1,
@@ -155,22 +164,22 @@ class TestIngestEquityIndexSubsectorDailyMoves(TestCase):
             IndexMember(
                 company="Apple",
                 ticker="AAPL",
-                sector="Information Technology",
-                subsector="Technology Hardware",
+                sector=EquitySectorChoices.INFORMATION_TECHNOLOGY,
+                subsector=EquitySubsectorChoices.TECHNOLOGY_HARDWARE_STORAGE_AND_PERIPHERALS,
                 equity_index=EquityIndexChoices.SPX,
             ),
             IndexMember(
                 company="Missing Weight Co",
                 ticker="MISS",
-                sector="Financials",
-                subsector="Banks",
+                sector=EquitySectorChoices.FINANCIALS,
+                subsector=EquitySubsectorChoices.BANKING,
                 equity_index=EquityIndexChoices.SPX,
             ),
             IndexMember(
                 company="Missing Return Co",
                 ticker="NR",
-                sector="Energy",
-                subsector="Oil",
+                sector=EquitySectorChoices.ENERGY,
+                subsector=EquitySubsectorChoices.INTEGRATED_OIL_AND_GAS,
                 equity_index=EquityIndexChoices.SPX,
             ),
         ]
@@ -197,27 +206,18 @@ class TestIngestEquityIndexSubsectorDailyMoves(TestCase):
             IndexSubsectorDailyMoveModel.objects.all()
         )
         assert [
-            (
-                row.equity_index,
-                row.date.isoformat(),
-                row.sector,
-                row.subsector,
-                row.weight,
-                row.daily_return,
-                row.contribution,
-                row.top_movers,
-            )
-            for row in stored
+            _get_subsector_daily_move(subsector_move=subsector_move)
+            for subsector_move in stored
         ] == [
-            (
-                "SPX",
-                "2026-11-18",
-                "Information Technology",
-                "Technology Hardware",
-                8.0,
-                1.25,
-                0.1,
-                [
+            SubsectorDailyMove(
+                date="2026-11-18",
+                equity_index=EquityIndexChoices.SPX,
+                sector=EquitySectorChoices.INFORMATION_TECHNOLOGY,
+                subsector=EquitySubsectorChoices.TECHNOLOGY_HARDWARE_STORAGE_AND_PERIPHERALS,
+                weight=8.0,
+                daily_return=1.25,
+                contribution=0.1,
+                top_movers=[
                     SubsectorTopMover(
                         company="Apple",
                         ticker="AAPL",
@@ -252,8 +252,8 @@ class TestIngestEquityIndexSubsectorDailyMoves(TestCase):
             IndexMember(
                 company="Apple",
                 ticker="AAPL",
-                sector="Information Technology",
-                subsector="Technology Hardware",
+                sector=EquitySectorChoices.INFORMATION_TECHNOLOGY,
+                subsector=EquitySubsectorChoices.TECHNOLOGY_HARDWARE_STORAGE_AND_PERIPHERALS,
                 equity_index=EquityIndexChoices.SPX,
             ),
         ]
@@ -306,14 +306,14 @@ class TestIndexMembers(TestCase):
         """
         GIVEN a valid index_members.json payload with entry/exit dates
         WHEN seed_index_members_from_json runs
-        THEN index-member rows are upserted including dates and the count is returned
+        THEN index members are upserted including dates and the count is returned
         """
         mock_json_load.return_value = [
             {
                 "company": "Apple",
                 "ticker": "AAPL",
                 "sector": "Information Technology",
-                "subsector": "Technology Hardware",
+                "subsector": "Technology Hardware, Storage & Peripherals",
                 "equity_index": "SPX",
             },
             {
@@ -361,7 +361,7 @@ class TestIndexMembers(TestCase):
                 "company": "Apple",
                 "ticker": "AAPL",
                 "sector": "Information Technology",
-                "subsector": "Technology Hardware",
+                "subsector": "Technology Hardware, Storage & Peripherals",
                 "equity_index": EquityIndexChoices.SPX,
                 "entry_date": None,
                 "exit_date": None,
@@ -379,22 +379,22 @@ class TestIndexMembers(TestCase):
 
     def test_list_index_members_from_database(self) -> None:
         """
-        GIVEN index-member rows stored in Postgres
+        GIVEN index members stored in Postgres
         WHEN list_index_members is filtered to SPX
         THEN only that equity index is returned
         """
         IndexMemberModel.objects.create(
             company="Apple",
             ticker="AAPL",
-            sector="Information Technology",
-            subsector="Technology Hardware",
+            sector=EquitySectorChoices.INFORMATION_TECHNOLOGY,
+            subsector=EquitySubsectorChoices.TECHNOLOGY_HARDWARE_STORAGE_AND_PERIPHERALS,
             equity_index=EquityIndexChoices.SPX,
         )
         IndexMemberModel.objects.create(
             company="Accor SA",
             ticker="AC.PA",
-            sector="Consumer Discretionary",
-            subsector="Hotels",
+            sector=EquitySectorChoices.CONSUMER_DISCRETIONARY,
+            subsector=EquitySubsectorChoices.HOTELS,
             equity_index=EquityIndexChoices.CAC40,
         )
 
@@ -406,8 +406,8 @@ class TestIndexMembers(TestCase):
             IndexMember(
                 company="Apple",
                 ticker="AAPL",
-                sector="Information Technology",
-                subsector="Technology Hardware",
+                sector=EquitySectorChoices.INFORMATION_TECHNOLOGY,
+                subsector=EquitySubsectorChoices.TECHNOLOGY_HARDWARE_STORAGE_AND_PERIPHERALS,
                 equity_index=EquityIndexChoices.SPX,
                 entry_date=None,
                 exit_date=None,
@@ -426,8 +426,8 @@ class TestIndexMembers(TestCase):
             IndexMember(
                 company="AES Corporation",
                 ticker="AES",
-                sector="Utilities",
-                subsector="Independent Power Producers & Energy Traders",
+                sector=EquitySectorChoices.UTILITIES,
+                subsector=EquitySubsectorChoices.INDEPENDENT_POWER_PRODUCERS_AND_ENERGY_TRADERS,
                 equity_index=EquityIndexChoices.SPX,
                 entry_date=None,
                 exit_date=date(year=2026, month=12, day=2),
@@ -435,13 +435,14 @@ class TestIndexMembers(TestCase):
             IndexMember(
                 company="SharkNinja",
                 ticker="SN",
-                sector="Consumer Discretionary",
-                subsector="Household Appliances",
+                sector=EquitySectorChoices.CONSUMER_DISCRETIONARY,
+                subsector=EquitySubsectorChoices.HOUSEHOLD_APPLIANCES,
                 equity_index=EquityIndexChoices.SPX,
                 entry_date=date(year=2026, month=12, day=2),
                 exit_date=None,
             ),
         ]
+        # AES is still active the day before its exit; SN has not entered yet.
         assert list_active_index_members(
             index_members=index_members,
             as_of=date(year=2026, month=12, day=1),
@@ -451,6 +452,7 @@ class TestIndexMembers(TestCase):
             index_members=index_members,
             as_of=date(year=2026, month=12, day=2),
         ) == [index_members[1]]
+        # After the swap day, only the entrant remains active.
         assert list_active_index_members(
             index_members=index_members,
             as_of=date(year=2026, month=12, day=3),
@@ -466,8 +468,8 @@ class TestIndexMembers(TestCase):
             IndexMember(
                 company="SharkNinja",
                 ticker="SN",
-                sector="Consumer Discretionary",
-                subsector="Household Appliances",
+                sector=EquitySectorChoices.CONSUMER_DISCRETIONARY,
+                subsector=EquitySubsectorChoices.HOUSEHOLD_APPLIANCES,
                 equity_index=EquityIndexChoices.SPX,
                 entry_date=date(year=2026, month=12, day=2),
                 exit_date=None,
@@ -497,55 +499,76 @@ class TestIndexMembers(TestCase):
         IndexMemberModel.objects.create(
             company="AES Corporation",
             ticker="AES",
-            sector="Utilities",
-            subsector="Independent Power Producers & Energy Traders",
+            sector=EquitySectorChoices.UTILITIES,
+            subsector=EquitySubsectorChoices.INDEPENDENT_POWER_PRODUCERS_AND_ENERGY_TRADERS,
             equity_index=EquityIndexChoices.SPX,
             exit_date=date(year=2026, month=11, day=1),
         )
         IndexMemberModel.objects.create(
             company="SharkNinja",
             ticker="SN",
-            sector="Consumer Discretionary",
-            subsector="Household Appliances",
+            sector=EquitySectorChoices.CONSUMER_DISCRETIONARY,
+            subsector=EquitySubsectorChoices.HOUSEHOLD_APPLIANCES,
             equity_index=EquityIndexChoices.SPX,
             entry_date=date(year=2026, month=11, day=1),
         )
         IndexMemberModel.objects.create(
             company="Apple",
             ticker="AAPL",
-            sector="Information Technology",
-            subsector="Technology Hardware",
+            sector=EquitySectorChoices.INFORMATION_TECHNOLOGY,
+            subsector=EquitySubsectorChoices.TECHNOLOGY_HARDWARE_STORAGE_AND_PERIPHERALS,
             equity_index=EquityIndexChoices.SPX,
         )
 
-        cleanup_result = cleanup_exited_index_members(
+        cleanup_result: IndexMembersCleanupResult = cleanup_exited_index_members(
             as_of=date(year=2026, month=12, day=15)
         )
 
-        assert cleanup_result["deleted_tickers"] == ["AES"]
-        assert cleanup_result["regenerated_members"] == 2
+        assert cleanup_result == IndexMembersCleanupResult(
+            deleted_tickers=["AES"],
+            regenerated_members=2,
+        )
         assert IndexMemberModel.objects.filter(ticker="AES").exists() is False
         assert IndexMemberModel.objects.filter(ticker="SN").exists() is True
         regenerated_members: list[IndexMember] = mock_write_json.call_args.kwargs[
             "index_members"
         ]
-        assert [entry["ticker"] for entry in regenerated_members] == ["SN", "AAPL"]
+        assert regenerated_members == [
+            IndexMember(
+                company="SharkNinja",
+                ticker="SN",
+                sector=EquitySectorChoices.CONSUMER_DISCRETIONARY,
+                subsector=EquitySubsectorChoices.HOUSEHOLD_APPLIANCES,
+                equity_index=EquityIndexChoices.SPX,
+                entry_date=date(year=2026, month=11, day=1),
+                exit_date=None,
+            ),
+            IndexMember(
+                company="Apple",
+                ticker="AAPL",
+                sector=EquitySectorChoices.INFORMATION_TECHNOLOGY,
+                subsector=EquitySubsectorChoices.TECHNOLOGY_HARDWARE_STORAGE_AND_PERIPHERALS,
+                equity_index=EquityIndexChoices.SPX,
+                entry_date=None,
+                exit_date=None,
+            ),
+        ]
 
     @patch(target=("market_overview.services.sector_analysis.write_index_members_json"))
-    def test_cleanup_exited_index_members_write_failure_keeps_rows(
+    def test_cleanup_exited_index_members_write_failure_keeps_index_members(
         self,
         mock_write_json: MagicMock,
     ) -> None:
         """
         GIVEN cleanup would delete an exited name
         WHEN JSON rewrite fails before the delete
-        THEN the Postgres row is left intact
+        THEN the Postgres index member is left intact
         """
         IndexMemberModel.objects.create(
             company="AES Corporation",
             ticker="AES",
-            sector="Utilities",
-            subsector="Independent Power Producers & Energy Traders",
+            sector=EquitySectorChoices.UTILITIES,
+            subsector=EquitySubsectorChoices.INDEPENDENT_POWER_PRODUCERS_AND_ENERGY_TRADERS,
             equity_index=EquityIndexChoices.SPX,
             exit_date=date(year=2026, month=11, day=1),
         )
@@ -569,16 +592,16 @@ class TestIndexMembers(TestCase):
         IndexMemberModel.objects.create(
             company="AES Corporation",
             ticker="AES",
-            sector="Utilities",
-            subsector="Independent Power Producers & Energy Traders",
+            sector=EquitySectorChoices.UTILITIES,
+            subsector=EquitySubsectorChoices.INDEPENDENT_POWER_PRODUCERS_AND_ENERGY_TRADERS,
             equity_index=EquityIndexChoices.SPX,
             exit_date=date(year=2026, month=11, day=1),
         )
         IndexMemberModel.objects.create(
             company="AES Corporation",
             ticker="AES",
-            sector="Utilities",
-            subsector="Independent Power Producers & Energy Traders",
+            sector=EquitySectorChoices.UTILITIES,
+            subsector=EquitySubsectorChoices.INDEPENDENT_POWER_PRODUCERS_AND_ENERGY_TRADERS,
             equity_index=EquityIndexChoices.CAC40,
         )
 
@@ -614,3 +637,138 @@ class TestIndexMembers(TestCase):
         with self.assertRaises(expected_exception=ValueError) as raised:
             list_index_members()
         assert "generate-base-index-members" in str(raised.exception)
+
+
+class TestGetInvestmentStrategyForEquityActivity(SimpleTestCase):
+    """Test cases for 'get_investment_strategy_for_equity_activity'."""
+
+    def test_get_investment_strategy_prefers_subsector(self) -> None:
+        """
+        GIVEN a Communication Services telecom subsector
+        WHEN classifying the activity
+        THEN Defensive comes from the subsector, not sector Other
+        """
+        result: InvestmentStrategyChoices = get_investment_strategy_for_equity_activity(
+            sector=EquitySectorChoices.COMMUNICATION_SERVICES,
+            subsector=EquitySubsectorChoices.WIRELESS_TELECOMMUNICATION_SERVICES,
+            equity_index=EquityIndexChoices.SPX,
+        )
+
+        assert result is InvestmentStrategyChoices.DEFENSIVE
+
+    def test_get_investment_strategy_falls_back_to_sector(self) -> None:
+        """
+        GIVEN an unmapped Consumer Staples subsector
+        WHEN classifying the activity
+        THEN the sector fallback returns Defensive
+        """
+        result: InvestmentStrategyChoices = get_investment_strategy_for_equity_activity(
+            sector=EquitySectorChoices.CONSUMER_STAPLES,
+            subsector=EquitySubsectorChoices.INFORMATION_AND_COMMUNICATIONS,
+            equity_index=EquityIndexChoices.SPX,
+        )
+
+        assert result is InvestmentStrategyChoices.DEFENSIVE
+
+    def test_get_investment_strategy_nikkei_materials_fallback_is_other(
+        self,
+    ) -> None:
+        """
+        GIVEN an unmapped Nikkei Materials subsector
+        WHEN classifying the activity
+        THEN Other is returned because Materials is heterogeneous on Nikkei
+        """
+        result: InvestmentStrategyChoices = get_investment_strategy_for_equity_activity(
+            sector=EquitySectorChoices.MATERIALS,
+            subsector=EquitySubsectorChoices.INFORMATION_AND_COMMUNICATIONS,
+            equity_index=EquityIndexChoices.NIKKEI225,
+        )
+
+        assert result is InvestmentStrategyChoices.OTHER
+
+    def test_get_investment_strategy_nikkei_materials_subsector_still_classifies_from_map(
+        self,
+    ) -> None:
+        """
+        GIVEN Nikkei Materials Petroleum
+        WHEN classifying the activity
+        THEN Sensitive comes from the subsector before the Nikkei sector exception
+        """
+        result: InvestmentStrategyChoices = get_investment_strategy_for_equity_activity(
+            sector=EquitySectorChoices.MATERIALS,
+            subsector=EquitySubsectorChoices.PETROLEUM,
+            equity_index=EquityIndexChoices.NIKKEI225,
+        )
+
+        assert result is InvestmentStrategyChoices.SENSITIVE
+
+    def test_get_investment_strategy_spx_materials_fallback_is_cyclical(
+        self,
+    ) -> None:
+        """
+        GIVEN an unmapped SPX Materials subsector
+        WHEN classifying the activity
+        THEN Cyclical comes from the sector fallback
+        """
+        result: InvestmentStrategyChoices = get_investment_strategy_for_equity_activity(
+            sector=EquitySectorChoices.MATERIALS,
+            subsector=EquitySubsectorChoices.INFORMATION_AND_COMMUNICATIONS,
+            equity_index=EquityIndexChoices.SPX,
+        )
+
+        assert result is InvestmentStrategyChoices.CYCLICAL
+
+    def test_get_investment_strategy_final_other(self) -> None:
+        """
+        GIVEN Consumer Goods with an unmapped subsector
+        WHEN classifying the activity
+        THEN Other is returned from the sector fallback
+        """
+        result: InvestmentStrategyChoices = get_investment_strategy_for_equity_activity(
+            sector=EquitySectorChoices.CONSUMER_GOODS,
+            subsector=EquitySubsectorChoices.INFORMATION_AND_COMMUNICATIONS,
+            equity_index=EquityIndexChoices.NIKKEI225,
+        )
+
+        assert result is InvestmentStrategyChoices.OTHER
+
+    def test_get_investment_strategy_nikkei_electric_power_is_defensive(
+        self,
+    ) -> None:
+        """
+        GIVEN Nikkei Electric Power under Transportation and Utilities
+        WHEN classifying the activity
+        THEN Defensive comes from the subsector despite the sector Other map
+        """
+        result: InvestmentStrategyChoices = get_investment_strategy_for_equity_activity(
+            sector=EquitySectorChoices.TRANSPORTATION_AND_UTILITIES,
+            subsector=EquitySubsectorChoices.ELECTRIC_POWER,
+            equity_index=EquityIndexChoices.NIKKEI225,
+        )
+
+        assert result is InvestmentStrategyChoices.DEFENSIVE
+
+    def test_get_investment_strategy_nikkei_technology_fallback_is_other(
+        self,
+    ) -> None:
+        """
+        GIVEN an unmapped Nikkei Technology subsector
+        WHEN classifying the activity
+        THEN Other is returned because Technology is heterogeneous on Nikkei
+        """
+        result: InvestmentStrategyChoices = get_investment_strategy_for_equity_activity(
+            sector=EquitySectorChoices.TECHNOLOGY,
+            subsector=EquitySubsectorChoices.INFORMATION_AND_COMMUNICATIONS,
+            equity_index=EquityIndexChoices.NIKKEI225,
+        )
+
+        assert result is InvestmentStrategyChoices.OTHER
+
+    def test_get_investment_strategy_rejects_unknown_sector_label(self) -> None:
+        """
+        GIVEN a sector string that is not an EquitySectorChoices member
+        WHEN converting to the sector enum
+        THEN ValueError is raised
+        """
+        with self.assertRaises(expected_exception=ValueError):
+            EquitySectorChoices("Not A Real Sector")

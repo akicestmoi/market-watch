@@ -1,4 +1,4 @@
-"""Load the index members and ingest daily subsector weight / return moves."""
+"""Index members, subsector moves, and investment-strategy classification."""
 
 import json
 import logging
@@ -20,7 +20,16 @@ from market_overview.models.sector_analysis import (
     IndexMemberModel,
     IndexSubsectorDailyMoveModel,
 )
-from market_overview.services.config import EQUITY_INDEX_BY_LOCATION, INDEX_MEMBERS_JSON
+from market_overview.services.config import (
+    EQUITY_INDEX_BY_LOCATION,
+    INDEX_MEMBERS_JSON,
+    INVESTMENT_STRATEGY_BY_SECTOR,
+    INVESTMENT_STRATEGY_BY_SUBSECTOR,
+    NIKKEI_SECTORS_FORCED_TO_OTHER_ON_SECTOR_FALLBACK,
+    EquitySectorChoices,
+    EquitySubsectorChoices,
+    InvestmentStrategyChoices,
+)
 from market_overview.services.scrapers.sector_weights.cac import (
     get_cac_weights_from_whichindex,
 )
@@ -53,28 +62,14 @@ WEIGHT_SCRAP_MAP: dict[EquityIndexChoices, _WeightScraper] = {
     EquityIndexChoices.NIKKEI225: get_nikkei_weights_from_official_csv,
 }
 
-_TOP_MOVER_COUNT: int = 3
-
-
-def get_lock_key_for_sector_analysis_ingestion(
-    start_date: date,
-    end_date: date | None = None,
-) -> str:
-    """Return the Redis lock key for sector-analysis ingestion over a date window."""
-    window_end: date = end_date or start_date
-    return (
-        "lock:sector_analysis_ingestion:"
-        f"{start_date.isoformat()}:{window_end.isoformat()}"
-    )
-
 
 class IndexMember(TypedDict):
     """One equity-index constituent used by sector analysis."""
 
     company: str
     ticker: str
-    sector: str
-    subsector: str
+    sector: EquitySectorChoices
+    subsector: EquitySubsectorChoices
     equity_index: EquityIndexChoices
     entry_date: NotRequired[date | None]
     exit_date: NotRequired[date | None]
@@ -94,17 +89,17 @@ _INDEX_MEMBERS_JSON_ADAPTER: TypeAdapter[list[IndexMember]] = TypeAdapter[
 
 def _get_index_member_from_model(
     *,
-    index_member_row: IndexMemberModel,
+    stored_index_member: IndexMemberModel,
 ) -> IndexMember:
-    """Build one TypedDict index member from a Postgres row."""
+    """Build one TypedDict index member from a stored index member."""
     return IndexMember(
-        company=index_member_row.company,
-        ticker=index_member_row.ticker,
-        sector=index_member_row.sector,
-        subsector=index_member_row.subsector,
-        equity_index=EquityIndexChoices(value=index_member_row.equity_index),
-        entry_date=index_member_row.entry_date,
-        exit_date=index_member_row.exit_date,
+        company=stored_index_member.company,
+        ticker=stored_index_member.ticker,
+        sector=EquitySectorChoices(value=stored_index_member.sector),
+        subsector=EquitySubsectorChoices(value=stored_index_member.subsector),
+        equity_index=EquityIndexChoices(value=stored_index_member.equity_index),
+        entry_date=stored_index_member.entry_date,
+        exit_date=stored_index_member.exit_date,
     )
 
 
@@ -162,13 +157,25 @@ def seed_index_members_from_json() -> int:
             ticker=index_member["ticker"],
             defaults={
                 "company": index_member["company"],
-                "sector": index_member["sector"],
-                "subsector": index_member["subsector"],
+                "sector": index_member["sector"].value,
+                "subsector": index_member["subsector"].value,
                 "entry_date": index_member.get("entry_date"),
                 "exit_date": index_member.get("exit_date"),
             },
         )
     return len(index_members)
+
+
+class _IndexMemberJsonEntry(TypedDict):
+    """One index-member object as written to 'index_members.json'."""
+
+    company: str
+    ticker: str
+    sector: str
+    subsector: str
+    equity_index: str
+    entry_date: str | None
+    exit_date: str | None
 
 
 def write_index_members_json(
@@ -180,20 +187,20 @@ def write_index_members_json(
     Writes via a same-directory temp file and 'os.replace' so a failed write
     does not leave a truncated JSON file.
     """
-    payload: list[dict[str, str | None]] = []
+    payload: list[_IndexMemberJsonEntry] = []
     for index_member in index_members:
         entry_date: date | None = index_member.get("entry_date")
         exit_date: date | None = index_member.get("exit_date")
         payload.append(
-            {
-                "company": index_member["company"],
-                "ticker": index_member["ticker"],
-                "sector": index_member["sector"],
-                "subsector": index_member["subsector"],
-                "equity_index": index_member["equity_index"].value,
-                "entry_date": (None if entry_date is None else entry_date.isoformat()),
-                "exit_date": None if exit_date is None else exit_date.isoformat(),
-            }
+            _IndexMemberJsonEntry(
+                company=index_member["company"],
+                ticker=index_member["ticker"],
+                sector=index_member["sector"].value,
+                subsector=index_member["subsector"].value,
+                equity_index=index_member["equity_index"].value,
+                entry_date=(None if entry_date is None else entry_date.isoformat()),
+                exit_date=None if exit_date is None else exit_date.isoformat(),
+            )
         )
     json_path: Path = Path(INDEX_MEMBERS_JSON)
     with tempfile.NamedTemporaryFile(
@@ -273,12 +280,12 @@ def cleanup_exited_index_members(*, as_of: date) -> IndexMembersCleanupResult:
 
     Pairs each deleted exit with an unused entrant on the same equity index and
     exit/entry calendar day, swaps their places in the regenerated JSON order,
-    then deletes the exited Postgres rows.
+    then deletes the exited index members.
     """
     cutoff_date: date = as_of - relativedelta(months=1)
     ordered_entries: list[IndexMember] = [
-        _get_index_member_from_model(index_member_row=index_member_row)
-        for index_member_row in IndexMemberModel.objects.order_by("id")
+        _get_index_member_from_model(stored_index_member=stored_index_member)
+        for stored_index_member in IndexMemberModel.objects.order_by("id")
     ]
     exited_entries: list[IndexMember] = []
     for index_member in ordered_entries:
@@ -306,7 +313,7 @@ def cleanup_exited_index_members(*, as_of: date) -> IndexMembersCleanupResult:
         )
         not in deleted_member_keys
     ]
-    # Write JSON before deleting rows so a failed rewrite leaves Postgres intact.
+    # Write JSON before deleting members so a failed rewrite leaves Postgres intact.
     write_index_members_json(index_members=remaining_entries)
     IndexMemberModel.objects.filter(
         exit_date__isnull=False,
@@ -321,7 +328,7 @@ def cleanup_exited_index_members(*, as_of: date) -> IndexMembersCleanupResult:
 def list_index_members(
     equity_index: EquityIndexChoices | None = None,
 ) -> list[IndexMember]:
-    """Load index members entries from Postgres, optionally one equity index."""
+    """Load index members from Postgres, optionally filtered by equity index."""
     index_members_query: QuerySet[IndexMemberModel] = (
         IndexMemberModel.objects.all().order_by(
             "equity_index", "sector", "subsector", "company"
@@ -330,8 +337,8 @@ def list_index_members(
     if equity_index is not None:
         index_members_query = index_members_query.filter(equity_index=equity_index)
     index_members: list[IndexMember] = [
-        _get_index_member_from_model(index_member_row=index_member_row)
-        for index_member_row in index_members_query
+        _get_index_member_from_model(stored_index_member=stored_index_member)
+        for stored_index_member in index_members_query
     ]
     if not index_members:
         raise ValueError(
@@ -339,6 +346,38 @@ def list_index_members(
             "POST /markets/sector-analysis/generate-base-index-members first."
         )
     return index_members
+
+
+def get_investment_strategy_for_equity_activity(
+    *,
+    sector: EquitySectorChoices,
+    subsector: EquitySubsectorChoices,
+    equity_index: EquityIndexChoices,
+) -> InvestmentStrategyChoices:
+    """
+    Classify one equity activity into Cyclical / Sensitive / Defensive / Other.
+
+    Prefer the subsector map. When the subsector is unmapped, fall back to the
+    sector map. Nikkei Materials and Technology stay Other on that fallback.
+    Both 'sector' and 'subsector' are required.
+    """
+    subsector_strategy: InvestmentStrategyChoices | None = (
+        INVESTMENT_STRATEGY_BY_SUBSECTOR.get(subsector)
+    )
+    if (
+        subsector_strategy is not None
+        and subsector_strategy is not InvestmentStrategyChoices.OTHER
+    ):
+        return subsector_strategy
+    if (
+        equity_index is EquityIndexChoices.NIKKEI225
+        and sector in NIKKEI_SECTORS_FORCED_TO_OTHER_ON_SECTOR_FALLBACK
+    ):
+        return InvestmentStrategyChoices.OTHER
+    return INVESTMENT_STRATEGY_BY_SECTOR.get(
+        sector,
+        InvestmentStrategyChoices.OTHER,
+    )
 
 
 class SubsectorTopMover(TypedDict):
@@ -361,8 +400,8 @@ class _SingleNameDayInput(NamedTuple):
 
     company: str
     ticker: str
-    sector: str
-    subsector: str
+    sector: EquitySectorChoices
+    subsector: EquitySubsectorChoices
     weight: float
     daily_return: float
 
@@ -378,12 +417,15 @@ class _SingleNameDayJoinResult(NamedTuple):
 class _SubsectorDayAggregate(NamedTuple):
     """Aggregated weight, return, contribution, and top names for one subsector."""
 
-    sector: str
-    subsector: str
+    sector: EquitySectorChoices
+    subsector: EquitySubsectorChoices
     weight: float
     daily_return: float
     contribution: float
     top_movers: list[SubsectorTopMover]
+
+
+_TOP_MOVER_COUNT: int = 3
 
 
 class SectorAnalysisIngestionResult(TypedDict):
@@ -468,19 +510,22 @@ def _aggregate_subsector_day_moves(
     """
     # Usage of dict: keys are (sector, subsector); values are name inputs in that
     # bucket.
-    # Usage of tuple: each key is the sector name and subsector name for that bucket.
-    inputs_by_bucket: dict[tuple[str, str], list[_SingleNameDayInput]] = defaultdict(
-        list,
-    )
+    # Usage of tuple: each key is the sector and subsector for that bucket.
+    inputs_by_bucket: dict[
+        tuple[EquitySectorChoices, EquitySubsectorChoices], list[_SingleNameDayInput]
+    ] = defaultdict(list)
     for day_input in day_inputs:
         inputs_by_bucket[(day_input.sector, day_input.subsector)].append(day_input)
 
     aggregates: list[_SubsectorDayAggregate] = []
-    for (sector, subsector), bucket_inputs in sorted(inputs_by_bucket.items()):
+    for (sector, subsector), bucket_inputs in sorted(
+        inputs_by_bucket.items(),
+        key=lambda item: (item[0][0].value, item[0][1].value),
+    ):
         weight: float = sum(day_input.weight for day_input in bucket_inputs)
         if weight == 0:
             raise ValueError(
-                f"Subsector {sector!r}/{subsector!r} has zero total weight."
+                f"Subsector {sector.value!r}/{subsector.value!r} has zero total weight."
             )
         weighted_return_sum: float = sum(
             day_input.weight * day_input.daily_return for day_input in bucket_inputs
@@ -513,8 +558,8 @@ def _save_subsector_day_aggregates(
         IndexSubsectorDailyMoveModel(
             date=target_date,
             equity_index=equity_index.value,
-            sector=aggregate.sector,
-            subsector=aggregate.subsector,
+            sector=aggregate.sector.value,
+            subsector=aggregate.subsector.value,
             weight=aggregate.weight,
             daily_return=aggregate.daily_return,
             contribution=aggregate.contribution,
@@ -565,6 +610,18 @@ def _ingest_equity_index_subsector_daily_moves_from_inputs(
         subsectors_upserted=subsectors_saved,
         names_missing_weight=join_result.names_missing_weight,
         names_missing_return=join_result.names_missing_return,
+    )
+
+
+def get_lock_key_for_sector_analysis_ingestion(
+    start_date: date,
+    end_date: date | None = None,
+) -> str:
+    """Return the Redis lock key for sector-analysis ingestion over a date window."""
+    window_end: date = end_date or start_date
+    return (
+        "lock:sector_analysis_ingestion:"
+        f"{start_date.isoformat()}:{window_end.isoformat()}"
     )
 
 
@@ -677,29 +734,13 @@ def ingest_all_equity_index_subsector_daily_moves_for_date_range(
     return results
 
 
-def get_latest_sector_analysis_date(
-    location: LocationChoices,
-) -> date | None:
-    """Return the latest stored subsector move date for this location's equity index."""
-    equity_index: EquityIndexChoices | None = EQUITY_INDEX_BY_LOCATION.get(location)
-    if equity_index is None:
-        raise ValueError(f"No equity index mapped for location {location.value}.")
-    latest_move_date: date | None = (
-        IndexSubsectorDailyMoveModel.objects.filter(equity_index=equity_index.value)
-        .order_by("-date")
-        .values_list("date", flat=True)
-        .first()
-    )
-    return latest_move_date
-
-
 class SubsectorDailyMove(TypedDict):
     """One stored subsector day move returned by the lookup helpers."""
 
     date: str
     equity_index: EquityIndexChoices
-    sector: str
-    subsector: str
+    sector: EquitySectorChoices
+    subsector: EquitySubsectorChoices
     weight: float
     daily_return: float
     contribution: float
@@ -719,9 +760,7 @@ def _list_validated_subsector_top_movers(
     subsector_move: IndexSubsectorDailyMoveModel,
 ) -> list[SubsectorTopMover]:
     """Validate the stored 'top_movers' JSON on one subsector move."""
-    # Usage of dict: JSON rows before TypeAdapter validation.
-    raw_top_movers: list[dict[str, object]] | None = subsector_move.top_movers
-    if raw_top_movers is None:
+    if subsector_move.top_movers is None:
         raise ValueError(
             "Stored top movers are missing for "
             f"{subsector_move.equity_index} "
@@ -729,7 +768,7 @@ def _list_validated_subsector_top_movers(
             f"on {subsector_move.date.isoformat()}."
         )
     validated_top_movers: list[SubsectorTopMover] = (
-        _SUBSECTOR_TOP_MOVERS_ADAPTER.validate_python(raw_top_movers)
+        _SUBSECTOR_TOP_MOVERS_ADAPTER.validate_python(subsector_move.top_movers)
     )
     return [
         SubsectorTopMover(
@@ -750,8 +789,8 @@ def _get_subsector_daily_move(
     return SubsectorDailyMove(
         date=subsector_move.date.isoformat(),
         equity_index=EquityIndexChoices(value=subsector_move.equity_index),
-        sector=subsector_move.sector,
-        subsector=subsector_move.subsector,
+        sector=EquitySectorChoices(value=subsector_move.sector),
+        subsector=EquitySubsectorChoices(value=subsector_move.subsector),
         weight=subsector_move.weight,
         daily_return=subsector_move.daily_return,
         contribution=subsector_move.contribution,
@@ -822,3 +861,19 @@ def list_subsector_daily_moves_for_location_on_date(
             target_date=target_date,
         ),
     )
+
+
+def get_latest_sector_analysis_date(
+    location: LocationChoices,
+) -> date | None:
+    """Return the latest stored subsector move date for this location's equity index."""
+    equity_index: EquityIndexChoices | None = EQUITY_INDEX_BY_LOCATION.get(location)
+    if equity_index is None:
+        raise ValueError(f"No equity index mapped for location {location.value}.")
+    latest_move_date: date | None = (
+        IndexSubsectorDailyMoveModel.objects.filter(equity_index=equity_index.value)
+        .order_by("-date")
+        .values_list("date", flat=True)
+        .first()
+    )
+    return latest_move_date

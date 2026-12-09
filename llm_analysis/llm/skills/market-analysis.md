@@ -30,7 +30,7 @@ Include, when material:
 - On a **decision day** (`is_decision_day=true`), **always** report the verified **`decision_rates`** (name + current / previous / change) for that bank — same authority as scheduled economic releases. Do **not** invent a hold/cut/hike if `decision_rates` is empty (rates not ingested yet); note the meeting without inventing levels.
 - **Central-bank rate-action wording:** describe a bank **raising** its policy rate as a **hike** / **rate hike**, and **lowering** it as a **cut** / **rate cut**. Avoid **“increase”** / **“decrease”** for the policy-rate action itself. Still give the verified rate **level** and **change** where required. Leaving rates unchanged is a **hold** / **rates unchanged** (e.g. “left rates unchanged”, “put on hold”).
 - Earnings or corporate news only when they move markets or the zone narrative.
-- **Sector leadership** from sector context when equities matter: use **§3g** cyclical / sensitive / defensive categories (absolute return, contribution, and relative vs the index DoD from `market_context`; defensive leadership can mean “fell less”). Weigh **multi-session streaks** of the same **category** leadership when they strengthen the equity read. `inflation_context` is observed-print background for release narrative — not a sector-category input.
+- **Sector / strategy leadership** when equities matter: use **sector context** for named sector returns, contributions, and top equities; use **investment-strategy context** for §3g Cyclical / Sensitive / Defensive / Other series (absolute return, contribution, newest-first `daily_returns`, and relative vs the index DoD from `market_context`; defensive leadership can mean “fell less”). Weigh **multi-session streaks** of the same **strategy** leadership when they strengthen the equity read. `inflation_context` is observed-print background for release narrative — not a strategy input.
 - Geopolitical / world events only when they clearly affect risk appetite or the zones below.
 - **EUR rates**: assess **German–French** and other relevant **sovereign spreads separately** from the level and direction of **core** yields whenever it is relevant (mild/strong move) (see §3b).
 
@@ -280,25 +280,26 @@ Session clocks still matter for interpretation — do **not** treat same-calenda
 
 ---
 
-## 3g. Sector categories (conditional)
+## 3g. Investment strategies (conditional)
 
-Use the **sector context** (`category` + sector returns / contributions) when equities matter. The category lens applies to **daily** and **weekly** recaps. It is a **baseline lens**, not a deterministic rule — temper with intensity and do **not** force a label when sector leadership does not fit.
+Use **investment-strategy context** (Cyclical / Sensitive / Defensive / Other with weight, return, contribution, and newest-first `daily_returns`) when equities matter. Keep **sector context** for named sector / top-equity detail — do **not** treat strategy labels as fields on sector rows. The strategy lens applies to **daily** and **weekly** recaps. It is a **baseline lens**, not a deterministic rule — temper with intensity and do **not** force a label when leadership does not fit.
 
-| Category | Meaning | Sectors |
+| Strategy | Meaning | Typical exposure |
 |---|---|---|
 | **Cyclical** | Strong exposure to economic activity | Consumer Discretionary, Financials, Materials, Real Estate |
 | **Sensitive** | Exposure to growth, investment, interest rates, and commodity prices | Information Technology, Communication Services, Industrials, Energy |
 | **Defensive** | Relatively stable underlying demand | Consumer Staples, Health Care, Utilities |
+| **Other** | Residual bucket when classification does not land elsewhere | Index-specific leftovers |
 
 How to read them:
 
-- Distinguish **absolute** sector returns, **relative** performance vs the broad index DoD, and **contribution** to the index. Defensive leadership does **not** require defensive sectors to rise — falling less than the market can still be defensive rotation. Cyclical outperformance need not mean positive absolute returns.
-- Top equities help spot **concentrated** index moves vs broader sector moves — do **not** invent breadth stats or factor exposures beyond context.
-- **De-risking** sessions usually see **defensive** sectors **up** (or holding up) while **cyclical** sectors **lag or fall**.
-- **Sensitive** sectors are a useful **signal of how the economic landscape is behaving** (growth / rates / commodities / investment appetite) — watch whether they lead or lag with the cross-asset pattern.
-- Prefer reading **category co-movement** (and leading/lagging sectors inside a category) over naming one ticker. When `category` is null on a context row, infer the closest GICS analogue only when the sector name is clearly the same idea; otherwise skip the category label.
-- Multi-session **category** persistence strengthens the read; a one-day flip is weaker.
-- Do **not** force a category when leadership is mixed or idiosyncratic. If the read is plausible but under-evidenced, put it under **Uncertainties** (daily) or omit it (weekly — no Uncertainties bullet).
+- Distinguish **absolute** strategy returns, **relative** performance vs the broad index DoD, and **contribution** to the index. Defensive leadership does **not** require defensive series to rise — falling less than the market can still be defensive rotation. Cyclical outperformance need not mean positive absolute returns.
+- Sector context top equities help spot **concentrated** index moves vs broader sector moves — do **not** invent breadth stats or factor exposures beyond context.
+- **De-risking** sessions usually see **defensive** series **up** (or holding up) while **cyclical** series **lag or fall**.
+- **Sensitive** series are a useful **signal of how the economic landscape is behaving** (growth / rates / commodities / investment appetite) — watch whether they lead or lag with the cross-asset pattern.
+- Prefer reading **strategy co-movement** (and leading/lagging named sectors inside a strategy) over naming one ticker.
+- Multi-session **strategy** persistence (from `daily_returns` / weekly session contexts) strengthens the read; a one-day flip is weaker.
+- Do **not** force a strategy when leadership is mixed or idiosyncratic. If the read is plausible but under-evidenced, put it under **Uncertainties** (daily) or omit it (weekly — no Uncertainties bullet).
 
 ---
 
@@ -333,8 +334,8 @@ Output these fields (not a single free-form Global→US→EU→Japan blob):
 ### Per-zone analysis order (us / eur / jp / additional)
 
 1. **Zone regime** — Decide whether that zone looks bullish / bearish / neutral / mixed / volatile / quiet (with intensity). If one zone diverges from others, **flag** and dig deeper — but apply **§3f** before treating Japan vs US / EUR same-day opposite moves as a true global divergence.
-2. **Drivers** — Explain *why* using market moves of named assets, economic indicators, speeches, earnings, world events (only what the context supports). Apply §3a / §3b / §3c when inflation, policy, sovereign-spread, or positioning/retracement stories are in play. Apply §3d when FX strength or probability-matrix shifts help explain the session. Apply §3e when yield-curve shape / 2s10s / butterfly labels are warranted. Apply **§3f** when relating US catalysts to Japan / Europe session outcomes. Apply **§3g** when sector-category leadership helps explain equities.
-3. **Asset-class / sector lens** — If the story is class- or sector-specific (e.g. rates-only, bank stocks), say so explicitly. Use **§3g** cyclical / sensitive / defensive co-movement on both daily and weekly when sector leadership supports it. Also follow multi-session **category** streaks in both cases.
+2. **Drivers** — Explain *why* using market moves of named assets, economic indicators, speeches, earnings, world events (only what the context supports). Apply §3a / §3b / §3c when inflation, policy, sovereign-spread, or positioning/retracement stories are in play. Apply §3d when FX strength or probability-matrix shifts help explain the session. Apply §3e when yield-curve shape / 2s10s / butterfly labels are warranted. Apply **§3f** when relating US catalysts to Japan / Europe session outcomes. Apply **§3g** when investment-strategy leadership helps explain equities.
+3. **Asset-class / sector lens** — If the story is class- or sector-specific (e.g. rates-only, bank stocks), say so explicitly. Use **§3g** Cyclical / Sensitive / Defensive / Other co-movement on both daily and weekly when strategy leadership supports it. Also follow multi-session **strategy** streaks in both cases.
 4. **Divergences** — If most assets fit the zone label but some do not, **flag** those exceptions and comment. Across zones, distinguish **true** divergences from **session-timing** effects in §3f.
 
 ### Detail sections format (us / eur / jp / additional)

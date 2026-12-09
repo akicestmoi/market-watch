@@ -21,20 +21,29 @@ function renderPage(pageData) {
   performersHistoryChart = null;
   performersBarChart = null;
   lineChart = null;
+  strategyLineChart = null;
   sectorPieChart = null;
   subsectorPieChart = null;
+  strategyPieChart = null;
   topMoversChart = null;
   subsectorPieTitle = null;
   topMoversTitle = null;
   performersBarCanvas = null;
   performersHistoryCanvas = null;
   historicalLineCanvas = null;
+  strategyHistoricalLineCanvas = null;
+  lineMultiselectRoot = null;
+  strategyLineMultiselectRoot = null;
   selectedSectorName = pageData.selected_sector;
   selectedSubsectorName = pageData.selected_subsector;
+  selectedStrategyName = pageData.selected_strategy;
   lineHistoryPoints = pageData.sector_history || [];
+  strategyLineHistoryPoints = pageData.strategy_history || [];
   pageAsOfDate = pageData.as_of;
+  fullSectorDay = pageData.sector_day || [];
+  pageSubsectorDay = pageData.subsector_day || [];
   sectorDayByName = Object.fromEntries(
-    (pageData.sector_day || []).map((slice) => [slice.name, slice]),
+    fullSectorDay.map((slice) => [slice.name, slice]),
   );
   performersHistoryMode = "best";
   performersBarPeriod = PERFORMERS_PERIOD_YTD;
@@ -43,12 +52,20 @@ function renderPage(pageData) {
   performersHistoryCustomStart = null;
   historicalLinePeriod = PERFORMERS_PERIOD_YTD;
   historicalLineCustomStart = null;
+  strategyHistoricalLinePeriod = PERFORMERS_PERIOD_YTD;
+  strategyHistoricalLineCustomStart = null;
   const availableSectorNames = listSectorNames(lineHistoryPoints);
+  const availableStrategyNames = listSeriesNames(strategyLineHistoryPoints);
   selectedLineSectorNames =
     selectedSectorName && availableSectorNames.includes(selectedSectorName)
       ? [selectedSectorName]
       : availableSectorNames.slice(0, 1);
   pendingLineSectorNames = [...selectedLineSectorNames];
+  selectedLineStrategyNames =
+    selectedStrategyName && availableStrategyNames.includes(selectedStrategyName)
+      ? [selectedStrategyName]
+      : [...availableStrategyNames];
+  pendingLineStrategyNames = [...selectedLineStrategyNames];
 
   if (!pageData.sector_day || pageData.sector_day.length === 0) {
     renderEmptyPage(root, pageData);
@@ -57,7 +74,7 @@ function renderPage(pageData) {
 
   const cards = document.createElement("div");
   cards.className = "sector-analysis-cards";
-  const sectorPie = createChartCard("Sector Day Move", "sector-pie");
+  const sectorPie = createChartCard("Sector Daily Move", "sector-pie");
   const subsectorPie = createChartCard(
     getSubsectorPieTitle(selectedSectorName),
     "subsector-pie",
@@ -74,49 +91,68 @@ function renderPage(pageData) {
     availableSectorNames,
     selectedLineSectorNames,
   );
+  const strategyPie = createChartCard(
+    "Sector Strategy Daily Move",
+    "strategy-pie",
+  );
+  const strategyLine = createStrategyLineChartCard(
+    "Historical Sector Strategy Performance",
+    "strategy-line",
+    availableStrategyNames,
+    selectedLineStrategyNames,
+  );
   subsectorPieTitle = subsectorPie.heading;
   topMoversTitle = topMovers.heading;
   performersBarCanvas = performersBar.canvas;
   performersHistoryCanvas = performersHistory.canvas;
   historicalLineCanvas = line.canvas;
+  strategyHistoricalLineCanvas = strategyLine.canvas;
 
   // Row 1: sector | subsector
   // Row 2: top equities | historical sector performance
-  // Row 3: best/worst bars | best/worst index
+  // Row 3: strategy day | historical strategy performance
+  // Row 4: best/worst bars | best/worst index
   cards.appendChild(sectorPie.card);
   cards.appendChild(subsectorPie.card);
   cards.appendChild(topMovers.card);
   cards.appendChild(line.card);
+  cards.appendChild(strategyPie.card);
+  cards.appendChild(strategyLine.card);
   cards.appendChild(performersBar.card);
   cards.appendChild(performersHistory.card);
   root.appendChild(createEarningsCard(pageData));
   root.appendChild(cards);
 
-  const initialSubsectorSlices = listSubsectorSlicesForSector(
-    pageData.subsector_day,
-    selectedSectorName,
-  );
   sectorPieChart = renderWeightReturnPie(
     sectorPie.canvas,
-    pageData.sector_day,
+    fullSectorDay,
     (sectorName) => {
-      updateSubsectorPie(pageData.subsector_day, sectorName, topMovers.canvas);
+      updateSubsectorPie(pageSubsectorDay, sectorName, topMovers.canvas);
       selectLineChartSector(sectorName);
     },
     selectedSectorName,
   );
   subsectorPieChart = renderWeightReturnPie(
     subsectorPie.canvas,
-    initialSubsectorSlices,
+    listSubsectorSlicesForSector(pageSubsectorDay, selectedSectorName),
     (subsectorName) => {
-      updateTopMoversCard(pageData.subsector_day, subsectorName, topMovers.canvas);
+      updateTopMoversCard(pageSubsectorDay, subsectorName, topMovers.canvas);
     },
     selectedSubsectorName,
   );
-  updateTopMoversCard(pageData.subsector_day, selectedSubsectorName, topMovers.canvas);
+  strategyPieChart = renderWeightReturnPie(
+    strategyPie.canvas,
+    pageData.strategy_day || [],
+    (strategyName) => {
+      focusStrategyCharts(strategyName);
+    },
+    selectedStrategyName,
+  );
+  updateTopMoversCard(pageSubsectorDay, selectedSubsectorName, topMovers.canvas);
   refreshPerformersBarChart();
   refreshPerformersHistoryChart();
   refreshHistoricalLineChart();
+  refreshStrategyHistoricalLineChart();
 }
 
 function initializeRegionButtons() {

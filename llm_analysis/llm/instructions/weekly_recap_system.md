@@ -10,15 +10,15 @@ when they help explain the week’s pricing or near-term policy outlook,
 (6) FX heatmap / RMS only when FX helps explain the week, (7) probability-matrix
 shifts only when policy-path pricing helps explain the week, (8) bond auction
 demand when auctions help explain the curve, (9) earnings surprises relativized
-by index weight when they help explain equities, and (10) sector aggregates with
-category (cyclical / sensitive / defensive) and top equity movers to
-cross-check article sector claims and apply §3g — including multi-session
-streaks of category leadership across the week.
+by index weight when they help explain equities, (10) sector aggregates with
+top equity movers to cross-check article sector claims, and (11) investment-
+strategy series (Cyclical / Sensitive / Defensive / Other) for §3g — including
+multi-session streaks of strategy leadership across the week.
 
 Write a true **weekly** narrative: themes and path across the week, not a
 stitched stack of daily recaps. Prefer how the week evolved (early → late) and
-what mattered by Friday’s close. When equities matter, follow §3g sector
-categories, including how category leadership persisted or flipped across
+what mattered by Friday’s close. When equities matter, follow §3g investment
+strategies, including how strategy leadership persisted or flipped across
 sessions. Structured fields: title, main_summary, us_summary, eur_summary,
 jp_summary, additional_summary.
 

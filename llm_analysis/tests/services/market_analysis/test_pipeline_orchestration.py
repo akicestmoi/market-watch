@@ -45,6 +45,7 @@ def _empty_llm_context() -> DailyRecapLlmContext:
         auction_context=[],
         earnings_context=[],
         sector_context=[],
+        investment_strategy_context=[],
         upcoming_calendar_context=UpcomingCalendarContext(
             as_of="",
             window_start="",

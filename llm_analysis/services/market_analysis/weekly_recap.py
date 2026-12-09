@@ -57,7 +57,9 @@ from llm_analysis.services.market_analysis.context.market_technical_context impo
     build_market_technical_context,
 )
 from llm_analysis.services.market_analysis.context.sector_context import (
+    InvestmentStrategyContextEntry,
     SectorContextEntry,
+    build_investment_strategy_context,
     build_sector_context,
 )
 from llm_analysis.services.market_analysis.context.yield_curve_context import (
@@ -109,6 +111,7 @@ class _WeeklySessionDayContext(TypedDict):
     auction_context: list[AuctionContextEntry]
     earnings_context: list[EarningsContextEntry]
     sector_context: list[SectorContextEntry]
+    investment_strategy_context: list[InvestmentStrategyContextEntry]
     yield_curve_context: list[YieldCurveContextEntry]
 
 
@@ -211,6 +214,9 @@ def _gather_weekly_session_day_context(
         auction_context=build_auction_context(as_of=session_date),
         earnings_context=build_earnings_context(as_of=session_date),
         sector_context=build_sector_context(as_of=session_date),
+        investment_strategy_context=build_investment_strategy_context(
+            as_of=session_date
+        ),
         yield_curve_context=build_yield_curve_context(as_of=session_date),
     )
 

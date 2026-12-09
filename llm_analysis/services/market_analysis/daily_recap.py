@@ -63,7 +63,9 @@ from llm_analysis.services.market_analysis.context.previous_recap_context import
     list_previous_recap_context,
 )
 from llm_analysis.services.market_analysis.context.sector_context import (
+    InvestmentStrategyContextEntry,
     SectorContextEntry,
+    build_investment_strategy_context,
     build_sector_context,
 )
 from llm_analysis.services.market_analysis.context.upcoming_calendar_context import (
@@ -142,6 +144,7 @@ class DailyRecapLlmContext(TypedDict):
     auction_context: list[AuctionContextEntry]
     earnings_context: list[EarningsContextEntry]
     sector_context: list[SectorContextEntry]
+    investment_strategy_context: list[InvestmentStrategyContextEntry]
     upcoming_calendar_context: UpcomingCalendarContext
     market_technical_context: list[MarketTechnicalContextEntry]
     yield_curve_context: list[YieldCurveContextEntry]
@@ -158,8 +161,9 @@ def _log_daily_recap_llm_context(
         "(market_entries=%s, economic_entries=%s, inflation_context_entries=%s, "
         "central_bank_entries=%s, fx_heatmap_currencies=%s, "
         "probability_matrix_banks=%s, auction_entries=%s, earnings_entries=%s, "
-        "sector_entries=%s, upcoming_events=%s, market_technical_entries=%s, "
-        "yield_curve_entries=%s, previous_recap_entries=%s)",
+        "sector_entries=%s, investment_strategy_entries=%s, upcoming_events=%s, "
+        "market_technical_entries=%s, yield_curve_entries=%s, "
+        "previous_recap_entries=%s)",
         reporting_date.isoformat(),
         len(llm_context["market_context"]),
         len(llm_context["economic_context"]),
@@ -170,6 +174,7 @@ def _log_daily_recap_llm_context(
         len(llm_context["auction_context"]),
         len(llm_context["earnings_context"]),
         len(llm_context["sector_context"]),
+        len(llm_context["investment_strategy_context"]),
         len(llm_context["upcoming_calendar_context"]["events"]),
         len(llm_context["market_technical_context"]),
         len(llm_context["yield_curve_context"]),
@@ -191,6 +196,9 @@ def gather_daily_recap_llm_context(reporting_date: date) -> DailyRecapLlmContext
         auction_context=build_auction_context(as_of=reporting_date),
         earnings_context=build_earnings_context(as_of=reporting_date),
         sector_context=build_sector_context(as_of=reporting_date),
+        investment_strategy_context=build_investment_strategy_context(
+            as_of=reporting_date
+        ),
         upcoming_calendar_context=build_upcoming_calendar_context(as_of=reporting_date),
         market_technical_context=build_market_technical_context(as_of=reporting_date),
         yield_curve_context=build_yield_curve_context(as_of=reporting_date),
@@ -329,11 +337,16 @@ def _format_daily_recap_session_prompt_sections(
         "moves):\n"
         f"{json.dumps(obj=llm_context['earnings_context'], ensure_ascii=False)}\n\n"
         "Sector analysis on the reporting date (authoritative — sector, "
-        "category cyclical/sensitive/defensive when known, weight, "
-        "daily_return, contribution, top_equities, and materiality for the prompt when "
-        "statistically/absolutely notable; use for §3g category reads and to "
-        "cross-check article sector claims):\n"
-        f"{json.dumps(obj=llm_context['sector_context'], ensure_ascii=False)}"
+        "weight, daily_return, contribution, top_equities, and materiality when "
+        "statistically/absolutely notable; use to cross-check article sector "
+        "claims):\n"
+        f"{json.dumps(obj=llm_context['sector_context'], ensure_ascii=False)}\n\n"
+        "Investment-strategy day moves on the reporting date (authoritative — "
+        "Cyclical / Sensitive / Defensive / Other series with weight, "
+        "daily_return, contribution, newest-first daily_returns, and materiality "
+        "when notable; use for §3g strategy reads separately from sector "
+        "names):\n"
+        f"{json.dumps(obj=llm_context['investment_strategy_context'], ensure_ascii=False)}"
     )
 
 

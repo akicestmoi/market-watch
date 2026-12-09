@@ -9,6 +9,10 @@ from rest_framework.test import APITestCase
 from core.models import LocationChoices
 from market_overview.models.common import EquityIndexChoices
 from market_overview.models.sector_analysis import IndexSubsectorDailyMoveModel
+from market_overview.services.config import (
+    EquitySectorChoices,
+    EquitySubsectorChoices,
+)
 from market_overview.services.sector_analysis import (
     SubsectorDailyMove,
     SubsectorDailyMovesForLocation,
@@ -53,37 +57,37 @@ class TestGetSectorAnalysisView(APITestCase):
                 IndexSubsectorDailyMoveModel(
                     date=date(year=2026, month=11, day=19),
                     equity_index=EquityIndexChoices.SPX.value,
-                    sector="Technology",
-                    subsector="Software",
+                    sector=EquitySectorChoices.TECHNOLOGY,
+                    subsector=EquitySubsectorChoices.SOFTWARE,
                     weight=40.0,
                     daily_return=1.5,
                     contribution=0.6,
                     top_movers=[
-                        {
-                            "company": "Soft Co",
-                            "ticker": "SOFT",
-                            "weight": 40.0,
-                            "daily_return": 1.5,
-                            "contribution": 0.6,
-                        }
+                        SubsectorTopMover(
+                            company="Soft Co",
+                            ticker="SOFT",
+                            weight=40.0,
+                            daily_return=1.5,
+                            contribution=0.6,
+                        )
                     ],
                 ),
                 IndexSubsectorDailyMoveModel(
                     date=date(year=2026, month=11, day=19),
                     equity_index=EquityIndexChoices.SPX.value,
-                    sector="Energy",
-                    subsector="Oil",
+                    sector=EquitySectorChoices.ENERGY,
+                    subsector=EquitySubsectorChoices.INTEGRATED_OIL_AND_GAS,
                     weight=10.0,
                     daily_return=-3.0,
                     contribution=-0.3,
                     top_movers=[
-                        {
-                            "company": "Oil Co",
-                            "ticker": "OIL",
-                            "weight": 10.0,
-                            "daily_return": -3.0,
-                            "contribution": -0.3,
-                        }
+                        SubsectorTopMover(
+                            company="Oil Co",
+                            ticker="OIL",
+                            weight=10.0,
+                            daily_return=-3.0,
+                            contribution=-0.3,
+                        )
                     ],
                 ),
             ],
@@ -103,8 +107,8 @@ class TestGetSectorAnalysisView(APITestCase):
                 SubsectorDailyMove(
                     date="2026-11-19",
                     equity_index=EquityIndexChoices.SPX,
-                    sector="Energy",
-                    subsector="Oil",
+                    sector=EquitySectorChoices.ENERGY,
+                    subsector=EquitySubsectorChoices.INTEGRATED_OIL_AND_GAS,
                     weight=10.0,
                     daily_return=-3.0,
                     contribution=-0.3,
@@ -121,8 +125,8 @@ class TestGetSectorAnalysisView(APITestCase):
                 SubsectorDailyMove(
                     date="2026-11-19",
                     equity_index=EquityIndexChoices.SPX,
-                    sector="Technology",
-                    subsector="Software",
+                    sector=EquitySectorChoices.TECHNOLOGY,
+                    subsector=EquitySubsectorChoices.SOFTWARE,
                     weight=40.0,
                     daily_return=1.5,
                     contribution=0.6,

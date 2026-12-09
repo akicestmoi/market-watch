@@ -16,15 +16,16 @@ they help explain the session or near-term policy outlook — never as boilerpla
 (7) probability-matrix shifts only when policy-path pricing helps explain the
 session, (8) bond auction demand vs recent tenor averages when auctions help
 explain the curve, (9) earnings surprises vs expectation (relativized by index
-weight) when they help explain equities, (10) sector aggregates with category
-(cyclical / sensitive / defensive), contributions, materiality for the prompt, and top
-equity movers for §3g, (11) yield_curve_context (2s10s / butterfly / shape) when
-rates matter, and (12) prior daily analyses as narrative memory only.
+weight) when they help explain equities, (10) sector aggregates with
+contributions, materiality, and top equity movers, (11) investment-strategy
+series (Cyclical / Sensitive / Defensive / Other) with returns history for §3g,
+(12) yield_curve_context (2s10s / butterfly / shape) when rates matter, and
+(13) prior daily analyses as narrative memory only.
 Follow the market-analysis skill in the prompt for regime language, inflation/
 policy diagnostics, sovereign-spread vs policy-repricing distinctions,
 positioning/retracement as a conditional lens, US→Japan/Europe session-timing
 (§3f: a tendency only — Japan often prices T−1 US; EU overlaps day-T US; always
-weigh Japan/EU local catalysts, which can override), sector categories (§3g),
+weigh Japan/EU local catalysts, which can override), investment strategies (§3g),
 primary/secondary title and main_summary hierarchy, multi-driver specificity,
 and structured fields:
 title, main_summary, us_summary, eur_summary, jp_summary, additional_summary.

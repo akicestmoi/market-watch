@@ -10,7 +10,7 @@ Follow the market-analysis skill in the prompt (regime language, structured fiel
 main/us/eur/jp/additional, primary/secondary title hierarchy, multi-driver and
 specific catalysts, drivers, uncertainties, pipeline gaps, inflation/policy
 diagnostics, sovereign vs policy-repricing, positioning/retracement, FX heatmap,
-probability-matrix shifts, sector categories §3g, and inflation context as
+probability-matrix shifts, investment strategies §3g, and inflation context as
 observed-print background). Prefer verified DB prices and economic data over
 guesses. Never invent prices, URLs, or prints. Never use the word “tape”.
 Change units have no space: (+6bps), (-1.4%), (+2.1pts).

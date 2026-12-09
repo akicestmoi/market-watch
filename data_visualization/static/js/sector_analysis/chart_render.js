@@ -30,6 +30,7 @@ function destroyChartRef(chartRefName) {
     performersBarChart,
     performersHistoryChart,
     lineChart,
+    strategyLineChart,
   }[chartRefName];
   if (!chart) {
     return;
@@ -47,6 +48,8 @@ function destroyChartRef(chartRefName) {
     performersHistoryChart = null;
   } else if (chartRefName === "lineChart") {
     lineChart = null;
+  } else if (chartRefName === "strategyLineChart") {
+    strategyLineChart = null;
   }
 }
 
@@ -188,9 +191,8 @@ function updateTopMoversCard(subsectorDay, subsectorName, canvas) {
   updateSelectedSubsectorHighlight(subsectorName);
 }
 
-function updateSubsectorPie(subsectorDay, sectorName, topMoversCanvas) {
+function updateSubsectorPieFromSlices(slices, sectorName, topMoversCanvas) {
   selectedSectorName = sectorName;
-  const slices = listSubsectorSlicesForSector(subsectorDay, sectorName);
   if (subsectorPieTitle) {
     subsectorPieTitle.textContent = getSubsectorPieTitle(sectorName);
   }
@@ -217,7 +219,21 @@ function updateSubsectorPie(subsectorDay, sectorName, topMoversCanvas) {
     slices.map((slice) => slice.name),
   );
   subsectorPieChart.update();
-  updateTopMoversCard(subsectorDay, selectedSubsectorName, topMoversCanvas);
+  updateTopMoversCard(slices, selectedSubsectorName, topMoversCanvas);
+}
+
+function updateSubsectorPie(subsectorDay, sectorName, topMoversCanvas) {
+  updateSubsectorPieFromSlices(
+    listSubsectorSlicesForSector(subsectorDay, sectorName),
+    sectorName,
+    topMoversCanvas,
+  );
+}
+
+function focusStrategyCharts(strategyName) {
+  selectedStrategyName = strategyName;
+  updateSelectedStrategyHighlight(strategyName);
+  selectStrategyLineChart(strategyName);
 }
 
 function renderPerformersHistoryChart(canvas, windowPoints, sectorNames, startDate) {
@@ -320,6 +336,24 @@ function refreshPerformersHistoryChart(mode) {
   performersHistoryChart.update();
 }
 
+function getStrategyHistoryWindowForPeriod(period, customStartIso) {
+  const historyDates = listSortedHistoryDates(strategyLineHistoryPoints);
+  const startDate = findPeriodStartDate(
+    pageAsOfDate,
+    period,
+    historyDates,
+    customStartIso,
+  );
+  return {
+    startDate,
+    windowPoints: filterHistoryPointsToPeriod(
+      strategyLineHistoryPoints,
+      startDate,
+      pageAsOfDate,
+    ),
+  };
+}
+
 function refreshHistoricalLineChart(sectorNames) {
   if (sectorNames) {
     selectedLineSectorNames = [...sectorNames];
@@ -368,6 +402,56 @@ function refreshHistoricalLineChart(sectorNames) {
   lineChart.data.labels = labels;
   lineChart.data.datasets = datasets;
   lineChart.update();
+}
+
+function refreshStrategyHistoricalLineChart(strategyNames) {
+  if (strategyNames) {
+    selectedLineStrategyNames = [...strategyNames];
+  }
+  if (!strategyHistoricalLineCanvas) {
+    return;
+  }
+  const { startDate, windowPoints } = getStrategyHistoryWindowForPeriod(
+    strategyHistoricalLinePeriod,
+    strategyHistoricalLineCustomStart,
+  );
+  const labels = getPerformersHistoryChartLabels(windowPoints, startDate);
+  const datasets = buildIndexedLineDatasets(
+    windowPoints,
+    selectedLineStrategyNames,
+    startDate,
+    HISTORICAL_LINE_PALETTE,
+  );
+  if (!strategyLineChart) {
+    destroyChartRef("strategyLineChart");
+    strategyLineChart = new Chart(strategyHistoricalLineCanvas.getContext("2d"), {
+      type: "line",
+      data: { labels, datasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        resizeDelay: 50,
+        interaction: { ...POINT_INTERSECT_HOVER },
+        plugins: {
+          legend: {
+            display: true,
+            position: "bottom",
+            labels: { boxWidth: 10, font: { size: 10 } },
+          },
+          tooltip: { ...POINT_INTERSECT_HOVER },
+        },
+        scales: {
+          x: { ticks: { maxTicksLimit: 6 } },
+          y: { title: { display: true, text: "Index (100 = window start)" } },
+        },
+      },
+    });
+    chartInstances.push(strategyLineChart);
+    return;
+  }
+  strategyLineChart.data.labels = labels;
+  strategyLineChart.data.datasets = datasets;
+  strategyLineChart.update();
 }
 
 function defaultPeriodStartDateValue() {
